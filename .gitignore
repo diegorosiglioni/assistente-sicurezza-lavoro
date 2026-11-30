@@ -1,0 +1,36 @@
+# Configurazione locale e segreti
+.env
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Dati generati (si rigenerano con gli script di ingestion / seed)
+*.sqlite
+*.sqlite3
+*.db
+qdrant_storage/
+data/index/
+data/processed/
+
+# Modelli scaricati
+models/
+*.gguf
+
+# Node (se usato dal frontend)
+node_modules/
+dist/
+
+# Editor e sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

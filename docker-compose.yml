@@ -1,0 +1,69 @@
+# Proprietario: Gabriele. Ogni componente propone le modifiche al proprio servizio tramite PR.
+# Avvio dell'intero sistema:  docker compose up --build
+# LM Studio NON è un servizio: gira sul PC host (vedi LLM_BASE_URL in .env).
+#
+# STATO: scheletro. I Dockerfile dei servizi sono segnaposto che stampano un messaggio ed escono;
+# ogni proprietario li sostituisce con quello reale.
+
+services:
+  # --- Diego: database vettoriale ---
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  # --- Diego: ingestion (esecuzione singola, idempotente) ---
+  ingest:
+    build:
+      context: .
+      dockerfile: retrieval/Dockerfile
+    env_file: .env
+    depends_on:
+      - qdrant
+    restart: "no"
+
+  # --- Federica: server MCP (contesto = radice, perché importa retrieval/) ---
+  mcp_server:
+    build:
+      context: .
+      dockerfile: mcp_server/Dockerfile
+    env_file: .env
+    ports:
+      - "8001:8001"
+    volumes:
+      - registro_data:/data/registro
+    depends_on:
+      - qdrant
+
+  # --- Federica: agente ---
+  agent:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    env_file: .env
+    ports:
+      - "8002:8002"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # necessario su Linux per raggiungere LM Studio
+    depends_on:
+      - mcp_server
+
+  # --- Gabriele: interfaccia web + DB conversazioni ---
+  app:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - app_data:/data/app
+    depends_on:
+      - agent
+
+volumes:
+  qdrant_data:
+  registro_data:
+  app_data:

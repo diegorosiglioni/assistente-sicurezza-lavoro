@@ -1,0 +1,21 @@
+# Revisori assegnati automaticamente alle Pull Request in base ai file modificati.
+# L'ultima regola che corrisponde a un file ha la precedenza.
+
+# File condivisi: tutti
+*                        @diegorosiglioni @federicacanton25 @gabrielefranz25-create
+
+# Diego: documenti e retrieval
+/retrieval/              @diegorosiglioni
+/data/raw/               @diegorosiglioni
+
+# Federica: agente e strumenti
+/agent/                  @federicacanton25
+/mcp_server/             @federicacanton25
+/data/registro/          @federicacanton25
+
+# Gabriele: applicazione
+/app/                    @gabrielefranz25-create
+/docker-compose.yml      @gabrielefranz25-create
+
+# Contratti: tutti (cambiano solo con l'accordo di tutti)
+/docs/contratti.md       @diegorosiglioni @federicacanton25 @gabrielefranz25-create

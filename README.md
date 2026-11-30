@@ -1,0 +1,114 @@
+# Assistente per la sicurezza sul lavoro (Traccia A)
+
+Prototipo di **assistente agentico con recupero documentale** per il responsabile della sicurezza di una
+piccola azienda metalmeccanica fittizia. L'assistente:
+
+- risponde a quesiti sul **D.Lgs. 81/2008** (Testo Unico sicurezza), citando **articolo e comma**;
+- verifica, sul **registro della formazione** aziendale (dati fittizi), la regolarità della formazione dei dipendenti.
+
+Progetto finale del corso. Consegna: **16 dicembre 2026**. Traccia completa: [`docs/traccia/`](docs/traccia/);
+requisiti riassunti e assegnati: [`docs/requisiti.md`](docs/requisiti.md).
+
+> ⚠️ Le risposte dell'assistente non sostituiscono la consulenza di un professionista.
+
+---
+
+## Gruppo e ruoli
+
+| Componente | Ruolo | Cartelle di competenza | GitHub |
+|---|---|---|---|
+| Diego | **Documenti e retrieval** | `retrieval/`, `data/raw/` | `diegorosiglioni` |
+| Federica | **Agente e strumenti** | `agent/`, `mcp_server/`, `data/registro/` | `federicacanton25` |
+| Gabriele | **Applicazione** | `app/`, `docker-compose.yml` | `gabrielefranz25-create` |
+
+File condivisi (modificabili solo via PR approvata dagli interessati): `README.md`, `CLAUDE.md`,
+`.env.example`, `docs/`. Dettagli in [`docs/workflow-git.md`](docs/workflow-git.md).
+
+---
+
+## Architettura
+
+```
+ [Browser] ──► app (Gabriele) ──HTTP POST /chat──► agent (Federica) ──► LM Studio (sul PC host, API OpenAI)
+                  │                                   │
+          DB conversazioni                      MCP server (Federica)
+          (volume Docker)                        ├─ registro_formazione ─► SQLite registro (Federica)
+                                                 ├─ calcola_scadenza     (deterministico, solo codice)
+                                                 └─ cerca_normativa ─────► retrieval (Diego) ─► Qdrant (Diego)
+```
+
+| Servizio Docker | Proprietario | Porta | Descrizione |
+|---|---|---|---|
+| `qdrant` | Diego | 6333 | Database vettoriale con i frammenti del D.Lgs. 81/2008 |
+| `ingest` | Diego | – | Esecuzione singola: parsing, chunking, embedding, indicizzazione. Salta se l'indice esiste già |
+| `mcp_server` | Federica | 8001 | Server MCP con i 3 strumenti minimi |
+| `agent` | Federica | 8002 | Ciclo dell'agente + API `POST /chat` |
+| `app` | Gabriele | 8000 | Interfaccia web + API conversazioni + DB conversazioni |
+
+LM Studio **non** gira in Docker: è avviato sul PC host ed è raggiunto dai container tramite
+`host.docker.internal`.
+
+### Contratti tra i componenti
+
+I formati scambiati tra i componenti sono definiti in [`docs/contratti.md`](docs/contratti.md):
+
+1. `cerca_normativa` → risultato della ricerca (Diego → Federica)
+2. `registro_formazione`, `calcola_scadenza` → risultati degli strumenti (Federica)
+3. `POST /chat` → messaggi tra interfaccia e agente (Federica ↔ Gabriele)
+
+**I contratti si modificano prima nel documento, con l'accordo di chi li usa, e solo dopo nel codice.**
+
+### Scelte tecniche (proposte, da confermare da parte del proprietario)
+
+| Ambito | Proposta | Stato |
+|---|---|---|
+| Linguaggio | Python 3.12 per tutti i componenti | proposta |
+| Modello linguistico | LM Studio, modello con supporto ai tool call (es. Qwen 2.5/3 7B Instruct) | da decidere (Federica) |
+| Framework agente | LangGraph | da decidere (Federica) |
+| Server MCP | SDK MCP Python (FastMCP), trasporto streamable HTTP | da decidere (Federica) |
+| Embedding | modello multilingue (bge-m3 o multilingual-e5) | da decidere (Diego) |
+| Database vettoriale | Qdrant | proposta (Diego) |
+| Backend app | FastAPI | da decidere (Gabriele) |
+| Frontend | HTML/JS (con libreria Markdown) servito dal backend | da decidere (Gabriele) |
+| DB conversazioni | SQLite su volume Docker (in alternativa Postgres) | da decidere (Gabriele) |
+
+---
+
+## Prerequisiti
+
+- Docker Desktop (con Docker Compose v2)
+- LM Studio, con:
+  - un modello di chat caricato (vedi `LLM_MODEL` in `.env.example`)
+  - il server locale avviato (Developer → Start Server, porta predefinita `1234`)
+- Git
+
+## Configurazione
+
+```bash
+cp .env.example .env
+# modificare .env se necessario (nome del modello, porte...)
+```
+
+## Ingestion dei documenti
+
+> Da completare (Diego): fonte, data di vigenza, procedura.
+
+- **Fonte:** D.Lgs. 9 aprile 2008, n. 81, testo vigente da Normattiva
+- **Data di vigenza del testo utilizzato:** _da indicare_
+- **Comando:** _da indicare_ (l'ingestion parte anche automaticamente con il servizio `ingest`)
+
+## Dati strutturati (registro della formazione)
+
+> Da completare (Federica): script di generazione e casi presenti (in regola / scaduti / in scadenza).
+
+## Avvio
+
+```bash
+docker compose up --build
+```
+
+Interfaccia: <http://localhost:8000>
+
+## Casi di prova e limiti noti
+
+Vedi [`docs/rapporto_valutazione.md`](docs/rapporto_valutazione.md).
