@@ -13,7 +13,7 @@ Ultimo aggiornamento: **2026-11-30**, fine della prima sessione. Consegna del pr
 
 ### Branch e commit (nessun push ancora fatto)
 
-- `retrieval/mock-cerca-normativa` (branch di lavoro), 3 commit locali non pushati:
+- `retrieval/mock-cerca-normativa` (branch di lavoro), commit locali non pushati (più il commit di questo handoff, `28155c3`):
   - `11e7dfe` testo vigente del D.Lgs. 81/2008 da Normattiva
   - `0fe9d13` design e piano del mock
   - `1402227` compito 1: scheletro di `search.py` con titoli e allegati validi
