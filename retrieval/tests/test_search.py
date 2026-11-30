@@ -1,6 +1,8 @@
 """Test di cerca_normativa (retrieval/search.py) rispetto al contratto (docs/contratti.md, sezione 1)."""
 
-from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI
+import pytest
+
+from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI, cerca_normativa
 
 # --- Valori validi dei filtri -------------------------------------------------------------
 
@@ -18,3 +20,34 @@ def test_allegati_validi():
     assert ALLEGATI_VALIDI[:5] == ["I", "I-bis", "II", "3A", "3B"]
     assert ALLEGATI_VALIDI[-1] == "LI"
     assert {"XLIII-bis", "XLIII-ter"} <= set(ALLEGATI_VALIDI) and "III" not in ALLEGATI_VALIDI
+
+
+# --- Compito 2: forma della risposta e PARAMETRI_NON_VALIDI ---------------------------------
+
+def test_risposta_ha_le_chiavi_del_contratto():
+    r = cerca_normativa("formazione")
+    assert set(r) == {"query", "filtri", "risultati", "errore"}
+    assert r["filtri"] == {"titolo": None, "allegato": None}
+
+
+@pytest.mark.parametrize("query", ["", "   ", None, 42])
+def test_query_vuota_o_non_stringa(query):
+    r = cerca_normativa(query)
+    assert r["errore"]["codice"] == "PARAMETRI_NON_VALIDI" and r["risultati"] == []
+
+
+@pytest.mark.parametrize("k", [0, 21, -1, "5", 2.5, True])
+def test_k_fuori_intervallo_o_non_intero(k):
+    # True è escluso di proposito: in Python bool è una sottoclasse di int (True == 1).
+    assert cerca_normativa("formazione", k=k)["errore"]["codice"] == "PARAMETRI_NON_VALIDI"
+
+
+@pytest.mark.parametrize("k", [1, 20])
+def test_k_agli_estremi_accettato(k):
+    assert cerca_normativa("formazione", k=k)["errore"] is None
+
+
+def test_titolo_e_allegato_insieme():
+    r = cerca_normativa("formazione", titolo="III", allegato="VI")
+    assert r["errore"]["codice"] == "PARAMETRI_NON_VALIDI"
+    assert set(r["errore"]) == {"codice", "messaggio"}
