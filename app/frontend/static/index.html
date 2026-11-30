@@ -1,0 +1,35 @@
+<!doctype html>
+<!--
+  Librerie in vendor/ (scaricate da cdnjs, versioni fissate):
+  - marked 18.3.0      https://cdnjs.cloudflare.com/ajax/libs/marked/18.3.0/lib/marked.umd.min.js
+  - DOMPurify 3.5.0    https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.5.0/purify.min.js
+-->
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assistente sicurezza sul lavoro</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside>
+    <button id="nuova" type="button">+ Nuova conversazione</button>
+    <ul id="elenco"></ul>
+  </aside>
+
+  <main>
+    <h2 id="titolo">Crea o seleziona una conversazione</h2>
+    <div id="messaggi"></div>
+    <div id="attesa" hidden>Elaborazione in corso…</div>
+    <div id="avviso" hidden></div>
+    <form id="modulo">
+      <textarea id="testo" rows="3" placeholder="Scrivi una domanda (Invio per inviare, Shift+Invio per andare a capo)" disabled></textarea>
+      <button id="invia" type="submit" disabled>Invia</button>
+    </form>
+  </main>
+
+  <script src="vendor/marked.min.js"></script>
+  <script src="vendor/purify.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

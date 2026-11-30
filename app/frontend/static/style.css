@@ -1,0 +1,105 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  font-family: system-ui, sans-serif;
+  color: #222;
+  background: #f5f5f5;
+}
+
+/* Colonna sinistra: elenco conversazioni */
+aside {
+  width: 280px;
+  padding: 12px;
+  background: #e9edf2;
+  border-right: 1px solid #ccc;
+  overflow-y: auto;
+}
+
+#nuova {
+  width: 100%;
+  padding: 10px;
+  margin-bottom: 12px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+#elenco { list-style: none; margin: 0; padding: 0; }
+
+#elenco li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+#elenco li:hover { background: #dde3ea; }
+#elenco li.selezionata { background: #1f5fa8; color: white; }
+#elenco .testo { flex: 1; min-width: 0; }
+#elenco .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#elenco .data { font-size: 0.75rem; opacity: 0.75; }
+#elenco .elimina { border: none; background: none; color: inherit; font-size: 1.1rem; cursor: pointer; }
+
+/* Colonna destra: conversazione aperta */
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+  min-width: 0;
+}
+
+#titolo { margin: 0 0 8px; font-size: 1.2rem; }
+
+#messaggi {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.messaggio {
+  max-width: 80%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.messaggio.user {
+  align-self: flex-end;
+  background: #1f5fa8;
+  color: white;
+  white-space: pre-wrap;
+}
+
+.messaggio.assistant { align-self: flex-start; background: white; border: 1px solid #ddd; }
+
+.messaggio.errore {
+  align-self: flex-start;
+  background: #fdecea;
+  color: #a12622;
+  border: 1px solid #e0a39f;
+}
+
+.messaggio table { border-collapse: collapse; margin: 6px 0; }
+.messaggio th, .messaggio td { border: 1px solid #ccc; padding: 4px 8px; }
+
+.fonti { margin-top: 8px; padding-top: 6px; border-top: 1px solid #eee; font-size: 0.85rem; }
+.fonti strong { display: block; }
+.fonti ul, .strumenti ul { margin: 4px 0 0; padding-left: 18px; }
+.strumenti { margin-top: 6px; font-size: 0.85rem; }
+.strumenti summary { cursor: pointer; }
+
+#attesa { padding: 6px 0; font-style: italic; color: #555; }
+#avviso { padding: 8px; margin-bottom: 6px; background: #fff3cd; border: 1px solid #e6c66b; border-radius: 6px; }
+
+#modulo { display: flex; gap: 8px; }
+#testo { flex: 1; padding: 8px; font: inherit; resize: vertical; }
+#invia { padding: 0 20px; font-size: 1rem; cursor: pointer; }
