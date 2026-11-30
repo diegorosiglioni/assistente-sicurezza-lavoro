@@ -27,6 +27,8 @@ Ultimo aggiornamento: **2026-11-30**, fine della seconda sessione. Consegna del 
 - `docs/contratto-cerca-normativa` (da `main`): `eb8c9b3`, sezione 1 di `docs/contratti.md` allineata al
   testo vigente.
 
+**Per ripartire:** incollare il prompt della sezione "Prompt per ripartire", verso la fine di questo file.
+
 ### Documenti da leggere per ripartire
 
 1. `retrieval/docs/2026-11-30-mock-cerca-normativa-design.md`: design approvato (rev. 2)
@@ -58,6 +60,10 @@ pause previste:
    Federica) e il mock (`retrieval/...`). Il mock rispetta il contratto **della bozza**: le due PR vanno
    insieme.
 4. Dopo la PR, cancellare il registro `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`.
+5. **Decisione aperta**: in `docs/requisiti.md` (file condiviso) la riga 23 "Testo vigente del D.Lgs. 81/2008
+   da Normattiva; data di vigenza nel README" è già soddisfatta (`data/raw/README.md`) ma non spuntata.
+   Per la regola 1 di CLAUDE.md va chiesto a Diego; se dice sì, va su un branch `docs/...` con una PR a parte
+   (o insieme alla PR del contratto, che è già un branch `docs/`).
 
 ## Decisioni prese durante l'esecuzione (dal registro)
 
@@ -104,6 +110,32 @@ Prima `superpowers:brainstorming`, poi `superpowers:writing-plans`.
 - Comandi: `.venv/Scripts/python -m pytest retrieval/tests -v` (il venv `.venv` è già creato, pytest 9.2).
 - Nota tecnica: nella seconda sessione i heredoc passati allo strumento Bash hanno dimezzato le barre
   rovesciate (`\\` → `\`); per testo con `\n` o regex usare lo strumento di modifica dei file.
+
+## Prompt per ripartire (da incollare all'inizio della prossima sessione)
+
+```text
+Riprendiamo la mia parte (Documenti e retrieval). Leggi prima, in quest'ordine:
+retrieval/docs/HANDOFF.md, CLAUDE.local.md, retrieval/README.md, il design e il piano in
+retrieval/docs/, data/raw/README.md e la sezione 1 di docs/contratti.md sul branch
+docs/contratto-cerca-normativa (git show docs/contratto-cerca-normativa:docs/contratti.md).
+Controlla il registro .superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/progress.md
+e git log per vedere cosa è già fatto. Fai git fetch e dimmi se Federica o Gabriele hanno
+pushato qualcosa di nuovo.
+
+Il mock di cerca_normativa è finito (compiti 1-6, 47 test) e pushato, ma senza le pause.
+Oggi, in sessione e passo per passo:
+1. Mostrami i 10 testi del corpus (_FRAMMENTI in retrieval/search.py) uno alla volta,
+   accanto al punto dell'XML da cui vengono, e li controlliamo insieme.
+2. Fammi le domande di verifica dei compiti 1-6 elencate nell'HANDOFF, UNA ALLA VOLTA:
+   aspetta la mia risposta, correggimi e spiegami cosa non ho capito prima di passare alla
+   successiva.
+3. Chiedimi se spuntare la riga 23 di docs/requisiti.md (file condiviso).
+4. Poi superpowers:requesting-code-review e superpowers:finishing-a-development-branch
+   per le due PR (contratto e mock), spiegandomi ogni passo. Non aprire le PR senza il mio ok.
+5. Se resta tempo: superpowers:brainstorming per retrieval/ingest/parse.py.
+
+Prima di ogni passo spiegami cosa facciamo e perché, con le alternative scartate.
+```
 
 ## Squadra
 
