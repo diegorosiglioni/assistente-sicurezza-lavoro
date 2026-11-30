@@ -11,6 +11,8 @@ QUESTA È LA VERSIONE MOCK (provvisoria). Il file contiene due tipi di parti:
   codice e un punteggio calcolato contando le parole in comune tra domanda e testo.
 """
 
+import math
+import os
 import re
 
 # --- Valori validi dei filtri (parte VERA) -------------------------------------------------
@@ -34,6 +36,21 @@ ALLEGATI_VALIDI: list[str] = [
 
 # Soglia minima di punteggio: i passaggi sotto non sono restituiti.
 SOGLIA_PREDEFINITA: float = 0.45
+
+
+
+def _soglia() -> float:
+    """Soglia letta da RETRIEVAL_SOGLIA_PUNTEGGIO a OGNI chiamata (così i test possono cambiarla).
+
+    Se la variabile manca, è vuota o non è un numero finito ("abc", "nan") si usa la predefinita:
+    una configurazione sbagliata non deve mai far sollevare un'eccezione verso l'agente.
+    """
+    try:
+        valore = float(os.environ.get("RETRIEVAL_SOGLIA_PUNTEGGIO", ""))
+    except ValueError:
+        return SOGLIA_PREDEFINITA
+    return valore if math.isfinite(valore) else SOGLIA_PREDEFINITA
+
 
 # Limiti del parametro k (numero di risultati), come da contratto.
 K_MINIMO: int = 1
@@ -472,7 +489,20 @@ def cerca_normativa(
         )
         return _risposta(query, titolo, allegato, [], errore)
 
-    # 3. Ricerca, 4. soglia, poi i primi k.
+    # 3. Ricerca.
     trovati = _cerca(query, titolo, allegato)
-    sopra_soglia = [r for r in trovati if r["punteggio"] >= SOGLIA_PREDEFINITA]
+
+    # 4. Soglia: meglio nessun risultato che un passaggio poco pertinente, che spingerebbe l'agente
+    #    a citare un articolo che non risponde alla domanda (regola 6 di CLAUDE.md).
+    soglia = _soglia()
+    sopra_soglia = [r for r in trovati if r["punteggio"] >= soglia]
+    if not sopra_soglia:
+        # trovati è vuoto se il filtro esclude tutto (es. allegato "VII", solo immagini): niente max([]).
+        massimo = trovati[0]["punteggio"] if trovati else 0.0
+        messaggio = (
+            f"Nessun passaggio pertinente trovato "
+            f"(punteggio massimo {massimo:.2f} < soglia {soglia:.2f})."
+        )
+        return _risposta(query, titolo, allegato, [], _errore("NESSUN_RISULTATO", messaggio))
+
     return _risposta(query, titolo, allegato, sopra_soglia[:k], None)

@@ -147,3 +147,39 @@ def test_k_limita_i_risultati():
 def test_corpus_non_modificato():
     cerca_normativa("formazione carrello elevatore")
     assert all("punteggio" not in f for f in _FRAMMENTI)
+
+
+# --- Compito 5: soglia configurabile e NESSUN_RISULTATO -------------------------------------
+
+
+def test_domanda_fuori_tema_bloccata_dalla_soglia():
+    # Verifica lo STRUMENTO: anche se l'agente cerca quando non dovrebbe, la soglia non restituisce nulla.
+    r = cerca_normativa("come si prepara la carbonara")
+    assert r["risultati"] == [] and r["errore"]["codice"] == "NESSUN_RISULTATO"
+    assert "soglia 0.45" in r["errore"]["messaggio"]
+
+
+def test_domanda_pertinente_ma_non_coperta():
+    # Caso realistico: l'agente fa bene a cercare, ma il D.Lgs. 81/2008 non contiene la risposta.
+    assert cerca_normativa("Quanti giorni di ferie spettano?")["errore"]["codice"] == "NESSUN_RISULTATO"
+
+
+def test_solo_parole_vuote():
+    assert cerca_normativa("il di la")["errore"]["codice"] == "NESSUN_RISULTATO"
+
+
+def test_allegato_valido_senza_frammenti():
+    e = cerca_normativa("attrezzature", allegato="VII")["errore"]
+    assert e["codice"] == "NESSUN_RISULTATO" and "punteggio massimo 0.00" in e["messaggio"]
+
+
+def test_soglia_da_variabile_ambiente(monkeypatch):
+    monkeypatch.setenv("RETRIEVAL_SOGLIA_PUNTEGGIO", "1.01")
+    r = cerca_normativa("formazione carrello elevatore")
+    assert r["errore"]["codice"] == "NESSUN_RISULTATO" and "< soglia 1.01" in r["errore"]["messaggio"]
+
+
+@pytest.mark.parametrize("valore", ["abc", "nan", ""])
+def test_soglia_non_numerica_usa_predefinita(monkeypatch, valore):
+    monkeypatch.setenv("RETRIEVAL_SOGLIA_PUNTEGGIO", valore)
+    assert cerca_normativa("formazione carrello elevatore")["errore"] is None
