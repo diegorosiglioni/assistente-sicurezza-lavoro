@@ -51,3 +51,36 @@ def test_titolo_e_allegato_insieme():
     r = cerca_normativa("formazione", titolo="III", allegato="VI")
     assert r["errore"]["codice"] == "PARAMETRI_NON_VALIDI"
     assert set(r["errore"]) == {"codice", "messaggio"}
+
+
+# --- Compito 3: filtri e FILTRO_NON_VALIDO --------------------------------------------------
+
+
+@pytest.mark.parametrize("ricevuto,canonico", [(" iii ", "III"), ("x-BIS", "X-bis")])
+def test_titolo_normalizzato(ricevuto, canonico):
+    r = cerca_normativa("formazione", titolo=ricevuto)
+    assert r["errore"] is None or r["errore"]["codice"] == "NESSUN_RISULTATO"
+    assert r["filtri"] == {"titolo": canonico, "allegato": None}
+
+
+def test_allegato_normalizzato():
+    assert cerca_normativa("valori", allegato="xliii-TER")["filtri"]["allegato"] == "XLIII-ter"
+
+
+@pytest.mark.parametrize("vuoto", ["", "  "])
+def test_filtro_vuoto_equivale_a_nessun_filtro(vuoto):
+    r = cerca_normativa("attrezzature", titolo=vuoto, allegato="VI")
+    assert r["errore"] is None
+    assert r["filtri"] == {"titolo": None, "allegato": "VI"}
+
+
+@pytest.mark.parametrize("titolo", ["XIV", "3", 3, "ABC"])
+def test_titolo_inesistente(titolo):
+    e = cerca_normativa("formazione", titolo=titolo)["errore"]
+    assert e["codice"] == "FILTRO_NON_VALIDO" and e["valori_validi"] == TITOLI_VALIDI
+
+
+@pytest.mark.parametrize("allegato", ["LII", "III"])
+def test_allegato_inesistente(allegato):
+    e = cerca_normativa("formazione", allegato=allegato)["errore"]
+    assert e["codice"] == "FILTRO_NON_VALIDO" and e["valori_validi"] == ALLEGATI_VALIDI

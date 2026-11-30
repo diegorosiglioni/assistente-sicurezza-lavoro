@@ -49,8 +49,8 @@ def _errore(codice: str, messaggio: str, **altri_campi: object) -> dict:
 
 def _risposta(
     query: object,
-    titolo: str | None,
-    allegato: str | None,
+    titolo: object,  # forma canonica, None, oppure il valore non valido così come è arrivato
+    allegato: object,
     risultati: list[dict],
     errore: dict | None,
 ) -> dict:
@@ -77,8 +77,8 @@ def _controlla_parametri(query: object, titolo: object, allegato: object, k: obj
     # isinstance(True, int) è vero e k=True passerebbe come k=1.
     if type(k) is not int or not K_MINIMO <= k <= K_MASSIMO:
         return f"k deve essere un numero intero tra {K_MINIMO} e {K_MASSIMO} (ricevuto: {k!r})."
-    # Basta che entrambi siano "pieni": una stringa vuota o di soli spazi vale come nessun filtro.
-    if _pieno(titolo) and _pieno(allegato):
+    # Qui titolo e allegato sono già normalizzati: None vuol dire "nessun filtro".
+    if titolo is not None and allegato is not None:
         return (
             "Usare un solo filtro tra 'titolo' e 'allegato': i frammenti degli articoli non hanno "
             "allegato e quelli degli allegati non hanno titolo, quindi insieme non trovano mai nulla."
@@ -86,11 +86,31 @@ def _controlla_parametri(query: object, titolo: object, allegato: object, k: obj
     return None
 
 
-def _pieno(valore: object) -> bool:
-    """Vero se il filtro è stato davvero indicato (non None, non stringa vuota o di soli spazi)."""
-    if valore is None:
-        return False
-    return not (isinstance(valore, str) and not valore.strip())
+# --- Filtri (parte VERA) ---------------------------------------------------------------------
+
+
+def _normalizza_filtro(valore: object, validi: list[str]) -> tuple[object, bool]:
+    """Porta un filtro alla forma canonica del contratto.
+
+    Restituisce ``(forma_canonica, True)`` se il valore è valido, ``(valore_ricevuto, False)`` se no.
+    ``None``, ``""`` e stringhe di soli spazi valgono come "nessun filtro": ``(None, True)``.
+    Il confronto ignora maiuscole/minuscole e spazi agli estremi: ``" x-BIS "`` → ``"X-bis"``.
+    """
+    if valore is None or (isinstance(valore, str) and not valore.strip()):
+        return None, True
+    cercato = str(valore).strip().upper()  # str(): anche un numero (titolo=3) si confronta senza crash
+    for canonico in validi:
+        if canonico.upper() == cercato:
+            return canonico, True
+    return valore, False
+
+
+def _messaggio_filtro(nome: str, valore: object) -> str:
+    """Messaggio per FILTRO_NON_VALIDO, con un suggerimento per l'errore più probabile."""
+    messaggio = f"Valore non valido per il filtro '{nome}': {valore!r}. Usare uno dei valori_validi."
+    if nome == "allegato" and str(valore).strip().upper() == "III":
+        messaggio += " Nel testo vigente l'allegato III è diviso in '3A' e '3B'."
+    return messaggio
 
 
 # --- Funzione pubblica ----------------------------------------------------------------------
@@ -107,8 +127,28 @@ def cerca_normativa(
     Non solleva mai eccezioni: gli errori sono restituiti nel campo ``errore``.
     Ordine dei controlli: parametri → filtri → servizio → ricerca → soglia.
     """
+    # 0. Normalizzazione dei filtri, prima di tutto: così in "filtri" va sempre la forma canonica
+    #    (o il valore ricevuto, se non è valido) e "" conta come nessun filtro in ogni controllo.
+    titolo, titolo_valido = _normalizza_filtro(titolo, TITOLI_VALIDI)
+    allegato, allegato_valido = _normalizza_filtro(allegato, ALLEGATI_VALIDI)
+
+    # 1. Parametri.
     messaggio = _controlla_parametri(query, titolo, allegato, k)
     if messaggio is not None:
         return _risposta(query, titolo, allegato, [], _errore("PARAMETRI_NON_VALIDI", messaggio))
+
+    # 2. Filtri: l'errore riporta l'elenco completo, così il modello può scegliere un valore giusto.
+    if not titolo_valido:
+        errore = _errore(
+            "FILTRO_NON_VALIDO", _messaggio_filtro("titolo", titolo), valori_validi=list(TITOLI_VALIDI)
+        )
+        return _risposta(query, titolo, allegato, [], errore)
+    if not allegato_valido:
+        errore = _errore(
+            "FILTRO_NON_VALIDO",
+            _messaggio_filtro("allegato", allegato),
+            valori_validi=list(ALLEGATI_VALIDI),
+        )
+        return _risposta(query, titolo, allegato, [], errore)
 
     return _risposta(query, titolo, allegato, [], None)
