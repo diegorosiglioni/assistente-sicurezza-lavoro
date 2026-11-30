@@ -183,3 +183,22 @@ def test_soglia_da_variabile_ambiente(monkeypatch):
 def test_soglia_non_numerica_usa_predefinita(monkeypatch, valore):
     monkeypatch.setenv("RETRIEVAL_SOGLIA_PUNTEGGIO", valore)
     assert cerca_normativa("formazione carrello elevatore")["errore"] is None
+
+
+# --- Compito 6: guasto simulato (SERVIZIO_NON_DISPONIBILE) ----------------------------------
+
+
+def test_guasto_simulato(monkeypatch):
+    monkeypatch.setenv("RETRIEVAL_MOCK_GUASTO", "1")
+    r = cerca_normativa("formazione carrello elevatore")
+    assert r["errore"]["codice"] == "SERVIZIO_NON_DISPONIBILE" and r["risultati"] == []
+
+
+def test_parametri_controllati_prima_del_guasto(monkeypatch):
+    monkeypatch.setenv("RETRIEVAL_MOCK_GUASTO", "1")
+    assert cerca_normativa("")["errore"]["codice"] == "PARAMETRI_NON_VALIDI"
+
+
+def test_guasto_disattivato_con_valore_diverso_da_1(monkeypatch):
+    monkeypatch.setenv("RETRIEVAL_MOCK_GUASTO", "0")
+    assert cerca_normativa("formazione carrello elevatore")["errore"] is None

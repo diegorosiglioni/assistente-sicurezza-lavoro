@@ -90,7 +90,7 @@ def test_allegati_validi():
 - `_errore(codice: str, messaggio: str, **altri_campi) -> dict`
 - `_risposta(query: object, titolo: str | None, allegato: str | None, risultati: list[dict], errore: dict | None) -> dict`
 
-- [ ] **Passo 1: test che falliscono**
+- [x] **Passo 1: test che falliscono**
 
 ```python
 import pytest
@@ -120,11 +120,11 @@ def test_titolo_e_allegato_insieme():
     assert set(r["errore"]) == {"codice", "messaggio"}
 ```
 
-- [ ] **Passo 2: verificare che falliscano.**
-- [ ] **Passo 3: implementare.** `k` è valido solo se `type(k) is int` e `1 <= k <= 20` (`type(...) is int`
+- [x] **Passo 2: verificare che falliscano.**
+- [x] **Passo 3: implementare.** `k` è valido solo se `type(k) is int` e `1 <= k <= 20` (`type(...) is int`
   esclude i `bool`). I messaggi devono dire cosa correggere. `query` viene restituita così come è arrivata.
-- [ ] **Passo 4: verificare che passino** (tutta la suite).
-- [ ] **Passo 5: commit** `retrieval: validazione dei parametri di cerca_normativa`.
+- [x] **Passo 4: verificare che passino** (tutta la suite).
+- [x] **Passo 5: commit** `retrieval: validazione dei parametri di cerca_normativa`.
 
 ### Task 3 (compito 3): filtri e `FILTRO_NON_VALIDO`
 
@@ -136,7 +136,7 @@ che restituisce la forma canonica e un flag "valido". `None`, `""` e stringhe di
 dei valori validi (`"X-BIS"` → `"X-bis"`). La normalizzazione avviene **prima** di tutti i controlli, e in
 `filtri` va la forma canonica oppure, se il filtro non è valido, il valore ricevuto.
 
-- [ ] **Passo 1: test che falliscono**
+- [x] **Passo 1: test che falliscono**
 
 ```python
 @pytest.mark.parametrize("ricevuto,canonico", [(" iii ", "III"), ("x-BIS", "X-bis")])
@@ -165,11 +165,11 @@ def test_allegato_inesistente(allegato):
     assert e["codice"] == "FILTRO_NON_VALIDO" and e["valori_validi"] == ALLEGATI_VALIDI
 ```
 
-- [ ] **Passo 2: verificare che falliscano.**
-- [ ] **Passo 3: implementare** il controllo dopo quello dei parametri. Per `"III"` come allegato, il
+- [x] **Passo 2: verificare che falliscano.**
+- [x] **Passo 3: implementare** il controllo dopo quello dei parametri. Per `"III"` come allegato, il
   messaggio deve suggerire `3A`/`3B`.
-- [ ] **Passo 4: verificare che passino** (tutta la suite).
-- [ ] **Passo 5: commit** `retrieval: filtri titolo e allegato con FILTRO_NON_VALIDO`.
+- [x] **Passo 4: verificare che passino** (tutta la suite).
+- [x] **Passo 5: commit** `retrieval: filtri titolo e allegato con FILTRO_NON_VALIDO`.
 
 ### Task 4 (compito 4): corpus vero, punteggio e ricerca
 
@@ -205,8 +205,8 @@ tutela e obblighi"; sezione I/III/IV = "Formazione, informazione e addestramento
 (soglia fissa in questo compito), si ordinano in modo decrescente con ordinamento stabile e si prendono i
 primi `k`. Ogni risultato è una **copia** con `punteggio` aggiunto.
 
-- [ ] **Passo 1: estrarre i 10 testi** con lo script e mostrarli a Diego.
-- [ ] **Passo 2: test che falliscono**
+- [x] **Passo 1: estrarre i 10 testi** con lo script e mostrarli a Diego. (Generati dall'XML con lo script; **da rileggere insieme** alla prossima sessione.)
+- [x] **Passo 2: test che falliscono**
 
 ```python
 from retrieval.search import _FRAMMENTI
@@ -262,12 +262,12 @@ def test_corpus_non_modificato():
     assert all("punteggio" not in f for f in _FRAMMENTI)
 ```
 
-- [ ] **Passo 3: verificare che falliscano.**
-- [ ] **Passo 4: implementare** il corpus, le parole chiave, `_parole_significative`, `_punteggio` e la ricerca.
-- [ ] **Passo 5: verificare che passino** (tutta la suite). Se un test di ricerca fallisce per come è scritto
+- [x] **Passo 3: verificare che falliscano.**
+- [x] **Passo 4: implementare** il corpus, le parole chiave, `_parole_significative`, `_punteggio` e la ricerca.
+- [x] **Passo 5: verificare che passino** (tutta la suite). Se un test di ricerca fallisce per come è scritto
   il testo vero (per esempio una parola che manca), si usa superpowers:systematic-debugging e si decide
   insieme se cambiare la query del test o le parole chiave, **mai** il testo di legge.
-- [ ] **Passo 6: commit** `retrieval: corpus di commi veri e ricerca per parole in comune`.
+- [x] **Passo 6: commit** `retrieval: corpus di commi veri e ricerca per parole in comune`.
 
 ### Task 5 (compito 5): soglia configurabile e `NESSUN_RISULTATO`
 
@@ -276,7 +276,7 @@ def test_corpus_non_modificato():
 **Interfacce prodotte:** `_soglia() -> float`, che legge `RETRIEVAL_SOGLIA_PUNTEGGIO` e restituisce 0.45
 se la variabile manca o non è un numero.
 
-- [ ] **Passo 1: test che falliscono**
+- [x] **Passo 1: test che falliscono**
 
 ```python
 def test_domanda_fuori_tema_bloccata_dalla_soglia():
@@ -306,18 +306,18 @@ def test_soglia_non_numerica_usa_predefinita(monkeypatch):
     assert cerca_normativa("formazione carrello elevatore")["errore"] is None
 ```
 
-- [ ] **Passo 2: verificare che falliscano** (quelli sulla variabile d'ambiente e sul messaggio).
-- [ ] **Passo 3: implementare.** Messaggio esatto:
+- [x] **Passo 2: verificare che falliscano** (quelli sulla variabile d'ambiente e sul messaggio).
+- [x] **Passo 3: implementare.** Messaggio esatto:
   `f"Nessun passaggio pertinente trovato (punteggio massimo {massimo:.2f} < soglia {soglia:.2f})."`,
   dove `massimo` vale 0.0 se dopo il filtro non resta nessun frammento.
-- [ ] **Passo 4: verificare che passino** (tutta la suite).
-- [ ] **Passo 5: commit** `retrieval: soglia di punteggio e NESSUN_RISULTATO`.
+- [x] **Passo 4: verificare che passino** (tutta la suite).
+- [x] **Passo 5: commit** `retrieval: soglia di punteggio e NESSUN_RISULTATO`.
 
 ### Task 6 (compito 6): guasto simulato, README e verifica finale
 
 **File:** modifica `retrieval/search.py`, `retrieval/tests/test_search.py` e `retrieval/README.md`
 
-- [ ] **Passo 1: test che falliscono**
+- [x] **Passo 1: test che falliscono**
 
 ```python
 def test_guasto_simulato(monkeypatch):
@@ -334,20 +334,20 @@ def test_guasto_disattivato_con_valore_diverso_da_1(monkeypatch):
     assert cerca_normativa("formazione carrello elevatore")["errore"] is None
 ```
 
-- [ ] **Passo 2: verificare che falliscano.**
-- [ ] **Passo 3: implementare** il controllo dopo i filtri e prima della ricerca. Messaggio:
+- [x] **Passo 2: verificare che falliscano.**
+- [x] **Passo 3: implementare** il controllo dopo i filtri e prima della ricerca. Messaggio:
   `"Servizio di ricerca non disponibile (simulato con RETRIEVAL_MOCK_GUASTO=1)."`.
-- [ ] **Passo 4: verificare che passino** (tutta la suite).
-- [ ] **Passo 5: aggiornare `retrieval/README.md`.** Aggiungere una sezione "Mock di cerca_normativa" con:
+- [x] **Passo 4: verificare che passino** (tutta la suite).
+- [x] **Passo 5: aggiornare `retrieval/README.md`.** Aggiungere una sezione "Mock di cerca_normativa" con:
   come importarla, come avviare i test, cosa è finto (compreso il trucco delle parole chiave), l'uso di
   `RETRIEVAL_MOCK_GUASTO` e una query di esempio per ogni codice di errore. Per `NESSUN_RISULTATO` l'esempio è
   "Quanti giorni di ferie spettano?" (pertinente ma non coperta dal decreto), non una domanda fuori tema.
   Annotare in una sezione "Query per la valutazione" le domande pertinenti ma non coperte (ferie, fumo in
   ufficio, durata del corso per il carrello elevatore → Accordo Stato-Regioni), che serviranno al compito 8.
   Spuntare il mock nella sezione Stato.
-- [ ] **Passo 6: verifica finale.**
+- [x] **Passo 6: verifica finale.**
   - `.venv/Scripts/python -m pytest retrieval/tests -v`: tutti verdi.
   - Prova manuale: `.venv/Scripts/python -c "import json; from retrieval.search import cerca_normativa; print(json.dumps(cerca_normativa('formazione carrello elevatore', titolo='III', k=2), ensure_ascii=False, indent=2))"`,
     da confrontare con l'esempio del contratto.
-- [ ] **Passo 7: commit** `retrieval: guasto simulato e documentazione del mock`
+- [x] **Passo 7: commit** `retrieval: guasto simulato e documentazione del mock`
   (insieme a design e piano in `retrieval/docs/` e alla nota sui commi lunghi in `data/raw/README.md`).

@@ -489,10 +489,20 @@ def cerca_normativa(
         )
         return _risposta(query, titolo, allegato, [], errore)
 
-    # 3. Ricerca.
+    # 3. Servizio. PARTE FINTA: nella versione vera questo errore nasce quando Qdrant o il modello di
+    #    embedding non rispondono; qui si simula con RETRIEVAL_MOCK_GUASTO=1, così Federica può provare
+    #    come reagisce l'agente. Si legge a ogni chiamata, come la soglia.
+    if os.environ.get("RETRIEVAL_MOCK_GUASTO") == "1":
+        errore = _errore(
+            "SERVIZIO_NON_DISPONIBILE",
+            "Servizio di ricerca non disponibile (simulato con RETRIEVAL_MOCK_GUASTO=1).",
+        )
+        return _risposta(query, titolo, allegato, [], errore)
+
+    # 4. Ricerca.
     trovati = _cerca(query, titolo, allegato)
 
-    # 4. Soglia: meglio nessun risultato che un passaggio poco pertinente, che spingerebbe l'agente
+    # 5. Soglia: meglio nessun risultato che un passaggio poco pertinente, che spingerebbe l'agente
     #    a citare un articolo che non risponde alla domanda (regola 6 di CLAUDE.md).
     soglia = _soglia()
     sopra_soglia = [r for r in trovati if r["punteggio"] >= soglia]
