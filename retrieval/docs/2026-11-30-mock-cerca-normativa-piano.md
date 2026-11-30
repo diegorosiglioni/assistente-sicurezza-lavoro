@@ -43,7 +43,7 @@ funzione pubblica.
 
 ---
 
-### Compito 1: ambiente, scheletro e costanti
+### Task 1 (compito 1): ambiente, scheletro e costanti
 
 **File:**
 - Crea: `retrieval/requirements-dev.txt` (`pytest>=8`), `retrieval/__init__.py` (vuoto),
@@ -80,7 +80,7 @@ def test_allegati_validi():
 - [ ] **Passo 6: verificare che passino.** Atteso `2 passed`.
 - [ ] **Passo 7: commit** `retrieval: scheletro di search.py con titoli e allegati validi`.
 
-### Compito 2: `cerca_normativa` e `PARAMETRI_NON_VALIDI`
+### Task 2 (compito 2): `cerca_normativa` e `PARAMETRI_NON_VALIDI`
 
 **File:** modifica `retrieval/search.py` e `retrieval/tests/test_search.py`
 
@@ -126,7 +126,7 @@ def test_titolo_e_allegato_insieme():
 - [ ] **Passo 4: verificare che passino** (tutta la suite).
 - [ ] **Passo 5: commit** `retrieval: validazione dei parametri di cerca_normativa`.
 
-### Compito 3: filtri e `FILTRO_NON_VALIDO`
+### Task 3 (compito 3): filtri e `FILTRO_NON_VALIDO`
 
 **File:** modifica `retrieval/search.py` e `retrieval/tests/test_search.py`
 
@@ -171,7 +171,7 @@ def test_allegato_inesistente(allegato):
 - [ ] **Passo 4: verificare che passino** (tutta la suite).
 - [ ] **Passo 5: commit** `retrieval: filtri titolo e allegato con FILTRO_NON_VALIDO`.
 
-### Compito 4: corpus vero, punteggio e ricerca
+### Task 4 (compito 4): corpus vero, punteggio e ricerca
 
 **File:** modifica `retrieval/search.py` e `retrieval/tests/test_search.py`
 
@@ -269,7 +269,7 @@ def test_corpus_non_modificato():
   insieme se cambiare la query del test o le parole chiave, **mai** il testo di legge.
 - [ ] **Passo 6: commit** `retrieval: corpus di commi veri e ricerca per parole in comune`.
 
-### Compito 5: soglia configurabile e `NESSUN_RISULTATO`
+### Task 5 (compito 5): soglia configurabile e `NESSUN_RISULTATO`
 
 **File:** modifica `retrieval/search.py` e `retrieval/tests/test_search.py`
 
@@ -313,7 +313,7 @@ def test_soglia_non_numerica_usa_predefinita(monkeypatch):
 - [ ] **Passo 4: verificare che passino** (tutta la suite).
 - [ ] **Passo 5: commit** `retrieval: soglia di punteggio e NESSUN_RISULTATO`.
 
-### Compito 6: guasto simulato, README e verifica finale
+### Task 6 (compito 6): guasto simulato, README e verifica finale
 
 **File:** modifica `retrieval/search.py`, `retrieval/tests/test_search.py` e `retrieval/README.md`
 
