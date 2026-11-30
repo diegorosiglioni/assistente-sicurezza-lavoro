@@ -54,11 +54,11 @@ funzione pubblica.
 nello stesso ordine e scritti per esteso: con `X-bis`, `I-bis`, `3A` e `3B` un generatore di numeri
 romani non serve.
 
-- [ ] **Passo 1: ambiente.** `python -m venv .venv && .venv/Scripts/python -m pip install -r retrieval/requirements-dev.txt`.
+- [x] **Passo 1: ambiente.** `python -m venv .venv && .venv/Scripts/python -m pip install -r retrieval/requirements-dev.txt`.
   Atteso: `.venv/Scripts/python -m pytest --version` stampa `pytest 8.x`.
-- [ ] **Passo 2: `conftest.py`** con una fixture `autouse` che toglie `RETRIEVAL_MOCK_GUASTO` e
+- [x] **Passo 2: `conftest.py`** con una fixture `autouse` che toglie `RETRIEVAL_MOCK_GUASTO` e
   `RETRIEVAL_SOGLIA_PUNTEGGIO` tramite `monkeypatch.delenv(..., raising=False)`.
-- [ ] **Passo 3: test che falliscono**
+- [x] **Passo 3: test che falliscono**
 
 ```python
 from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI
@@ -75,10 +75,10 @@ def test_allegati_validi():
     assert {"XLIII-bis", "XLIII-ter"} <= set(ALLEGATI_VALIDI) and "III" not in ALLEGATI_VALIDI
 ```
 
-- [ ] **Passo 4: verificare che falliscano.** Comando: `.venv/Scripts/python -m pytest retrieval/tests -v`. Atteso: errore di import.
-- [ ] **Passo 5: `retrieval/search.py`** con una docstring di modulo che spiega quali parti sono vere e quali finte, più le due costanti.
-- [ ] **Passo 6: verificare che passino.** Atteso `2 passed`.
-- [ ] **Passo 7: commit** `retrieval: scheletro di search.py con titoli e allegati validi`.
+- [x] **Passo 4: verificare che falliscano.** Comando: `.venv/Scripts/python -m pytest retrieval/tests -v`. Atteso: errore di import.
+- [x] **Passo 5: `retrieval/search.py`** con una docstring di modulo che spiega quali parti sono vere e quali finte, più le due costanti.
+- [x] **Passo 6: verificare che passino.** Atteso `2 passed`.
+- [x] **Passo 7: commit** `retrieval: scheletro di search.py con titoli e allegati validi`.
 
 ### Task 2 (compito 2): `cerca_normativa` e `PARAMETRI_NON_VALIDI`
 
