@@ -26,8 +26,8 @@ Utilizzatore: **Federica** (lo espone come strumento MCP in `mcp_server/`, senza
 ```python
 def cerca_normativa(
     query: str,
-    titolo: str | None = None,    # filtro facoltativo, numero romano: "I" ... "XIII"
-    allegato: str | None = None,  # filtro facoltativo, numero romano: "I" ... "LI"
+    titolo: str | None = None,    # filtro facoltativo: uno dei 14 titoli, es. "III", "X-bis"
+    allegato: str | None = None,  # filtro facoltativo: uno dei 55 allegati, es. "VI", "XLIII-bis", "3B"
     k: int = 5,                   # numero di risultati, 1..20
 ) -> dict: ...
 ```
@@ -36,8 +36,27 @@ Descrizione per il modello (da usare come `description` dello strumento MCP):
 
 > Cerca passaggi del D.Lgs. 81/2008 (Testo Unico sulla salute e sicurezza nei luoghi di lavoro).
 > Restituisce i passaggi più pertinenti con articolo, comma, titolo e punteggio. Usare i filtri
-> `titolo` o `allegato` (numeri romani) per restringere la ricerca. Citare solo articoli presenti
-> nei risultati.
+> `titolo` o `allegato` (numeri romani, es. "III", "X-bis") per restringere la ricerca. Citare solo
+> articoli presenti nei risultati.
+
+### Valori validi dei filtri
+
+Ricavati dal testo vigente scaricato da Normattiva (`data/raw/dlgs81_2008_akn.xml`, vigenza 2026-11-30).
+
+- `titolo` (14): `I`, `II`, `III`, `IV`, `V`, `VI`, `VII`, `VIII`, `IX`, `X`, `X-bis`, `XI`, `XII`, `XIII`.
+- `allegato` (55): `I`, `I-bis`, `II`, `3A`, `3B`, `IV`, `V`, `VI`, `VII`, `VIII`, `IX`, `X`, `XI`, `XII`,
+  `XIII`, `XIV`, `XV`, `XVI`, `XVII`, `XVIII`, `XIX`, `XX`, `XXI`, `XXII`, `XXIII`, `XXIV`, `XXV`, `XXVI`,
+  `XXVII`, `XXVIII`, `XXIX`, `XXX`, `XXXI`, `XXXII`, `XXXIII`, `XXXIV`, `XXXV`, `XXXVI`, `XXXVII`,
+  `XXXVIII`, `XXXIX`, `XL`, `XLI`, `XLII`, `XLIII`, `XLIII-bis`, `XLIII-ter`, `XLIV`, `XLV`, `XLVI`,
+  `XLVII`, `XLVIII`, `XLIX`, `L`, `LI`.
+  L'allegato III nel testo vigente è diviso in **3A** e **3B** (nomi ufficiali): `"III"` non è un valore valido.
+
+Il confronto ignora maiuscole/minuscole e spazi agli estremi (`" x-BIS "` equivale a `"X-bis"`); in
+`filtri` viene restituita la forma canonica qui sopra. Una stringa vuota equivale a nessun filtro.
+
+Alcuni allegati sono validi come filtro ma **non hanno testo indicizzabile** (solo immagini
+"Parte di provvedimento in formato grafico" o abrogati): 3A, VII, XXXVII, XXXVIII, XXXIX, XLIII, XLV, LI.
+Filtrando su di essi si ottiene `NESSUN_RISULTATO`.
 
 ### Risultato (successo)
 
@@ -53,6 +72,8 @@ Descrizione per il modello (da usare come `description` dello strumento MCP):
       "titolo_nome": "Uso delle attrezzature di lavoro e dei dispositivi di protezione individuale",
       "capo": "I",
       "capo_nome": "Uso delle attrezzature di lavoro",
+      "sezione": null,
+      "sezione_nome": null,
       "articolo": "73",
       "articolo_rubrica": "Informazione, formazione e addestramento",
       "comma": "4",
@@ -70,13 +91,14 @@ Note sui campi:
 
 | Campo | Tipo | Note |
 |---|---|---|
-| `id` | string | univoco e stabile tra un'ingestion e l'altra. Formato: `art{N}_c{M}` per i commi, `all{N}_p{M}` per i passaggi degli allegati |
+| `id` | string | univoco e stabile tra un'ingestion e l'altra. Formato: `art{articolo}_c{comma}` per i commi (`art73_c4-bis`; solo `art{articolo}` se `comma` è `null`), `all{allegato}_p{M}` per i passaggi degli allegati, con `{allegato}` come nel campo `allegato` e `M` = numero progressivo del passaggio nell'allegato da 1 (`allVI_p3`, `allXLIII-bis_p1`) |
 | `testo` | string | testo del frammento, **preceduto** dall'intestazione dell'articolo o dell'allegato |
-| `titolo`, `capo` | string \| null | numeri romani; `null` per i frammenti degli allegati |
+| `titolo`, `capo` | string \| null | numeri romani (anche `"X-bis"`); `null` per i frammenti degli allegati |
+| `sezione`, `sezione_nome` | string \| null | **facoltativi**: alcuni capi sono divisi in sezioni (es. Titolo I, Capo III, Sezione IV "Formazione, informazione e addestramento"); `null` se il capo non ha sezioni o per gli allegati |
 | `articolo` | string \| null | stringa, perché esistono articoli come `"73-bis"`; `null` per gli allegati |
 | `comma` | string \| null | stringa (es. `"1"`, `"4-bis"`); `null` se l'articolo non è diviso in commi o per gli allegati |
-| `allegato` | string \| null | numero romano dell'allegato; `null` per gli articoli |
-| `fonte` | string | stringa già pronta da citare: è ciò che l'agente riporta nella risposta e l'app mostra sotto la risposta |
+| `allegato` | string \| null | uno dei valori validi del filtro `allegato` (es. `"VI"`, `"3B"`); `null` per gli articoli |
+| `fonte` | string | stringa già pronta da citare: è ciò che l'agente riporta nella risposta e l'app mostra sotto la risposta. Formati: `"D.Lgs. 81/2008, art. 73, comma 4"`; `"D.Lgs. 81/2008, art. 5"` se `comma` è `null`; `"D.Lgs. 81/2008, Allegato VI"` per gli allegati, eventualmente seguito da `", punto 1.3"` se il passaggio corrisponde a un punto numerato |
 | `url` | string \| null | collegamento alla pagina Normattiva, se disponibile |
 | `punteggio` | number | similarità 0..1, risultati ordinati dal più alto |
 
@@ -89,7 +111,7 @@ Note sui campi:
 | Codice | Quando |
 |---|---|
 | `NESSUN_RISULTATO` | nessun passaggio supera la soglia minima di punteggio (`RETRIEVAL_SOGLIA_PUNTEGGIO`) |
-| `FILTRO_NON_VALIDO` | `titolo` o `allegato` inesistente. Aggiunge il campo `valori_validi` (lista) a `errore` |
+| `FILTRO_NON_VALIDO` | `titolo` o `allegato` inesistente. Aggiunge il campo `valori_validi` (lista dei valori validi del filtro, nell'ordine indicato sopra) a `errore` |
 | `PARAMETRI_NON_VALIDI` | `query` vuota, `k` fuori da 1..20, `titolo` e `allegato` passati insieme |
 | `SERVIZIO_NON_DISPONIBILE` | Qdrant o il servizio di embedding non raggiungibili |
 
