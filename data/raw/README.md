@@ -43,6 +43,9 @@ Annotazioni per chi scrive il parser (`retrieval/ingest/parse.py`):
     la divisione in punti va fatta sul testo.
   - Alcuni sono **solo immagini** ("Parte di provvedimento in formato grafico"), es. VII, XXXVIII, XLV, 3A;
     il XXXIX è **abrogato**.
+- **Lunghezza dei commi molto variabile**: art. 2 c.1 = 10.124 caratteri, art. 18 c.1 = 6.796,
+  art. 15 c.1 = 2.653, mentre art. 77 c.5 = 209. Molti modelli di embedding leggono al massimo ~512
+  token (~2.000 caratteri) e ignorano il resto: il chunking dovrà dividere i commi lunghi (es. per lettera).
 - La parola **"carrello" non compare in nessun articolo** (solo 3 volte negli allegati): la domanda
   "carrello elevatore" deve trovare l'art. 73 (attrezzature che richiedono conoscenze particolari)
   per significato, non per parola.
