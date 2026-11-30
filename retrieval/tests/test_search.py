@@ -2,7 +2,11 @@
 
 import pytest
 
-from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI, cerca_normativa
+from retrieval.search import _FRAMMENTI, ALLEGATI_VALIDI, TITOLI_VALIDI, cerca_normativa
+
+# Campi di ogni risultato, come da contratto.
+CAMPI = {"id", "testo", "titolo", "titolo_nome", "capo", "capo_nome", "sezione", "sezione_nome",
+         "articolo", "articolo_rubrica", "comma", "allegato", "fonte", "url", "punteggio"}
 
 # --- Valori validi dei filtri -------------------------------------------------------------
 
@@ -84,3 +88,62 @@ def test_titolo_inesistente(titolo):
 def test_allegato_inesistente(allegato):
     e = cerca_normativa("formazione", allegato=allegato)["errore"]
     assert e["codice"] == "FILTRO_NON_VALIDO" and e["valori_validi"] == ALLEGATI_VALIDI
+
+
+# --- Compito 4: corpus vero, punteggio e ricerca --------------------------------------------
+
+
+def test_corpus_rispetta_il_contratto():
+    assert len(_FRAMMENTI) == 10
+    for f in _FRAMMENTI:
+        assert set(f) == CAMPI - {"punteggio"}
+        assert "((" not in f["testo"] and "))" not in f["testo"]
+        if f["allegato"] is None:
+            assert f["id"] == f"art{f['articolo']}_c{f['comma']}"
+            assert f["fonte"] == f"D.Lgs. 81/2008, art. {f['articolo']}, comma {f['comma']}"
+            assert f["testo"].startswith(f"Art. {f['articolo']} - {f['articolo_rubrica']}\n{f['comma']}.")
+        else:
+            assert f["id"].startswith(f"all{f['allegato']}_p") and f["titolo"] is None
+
+
+def test_testo_verbatim_art73_c4():
+    f = next(x for x in _FRAMMENTI if x["id"] == "art73_c4")
+    assert "conoscenze e responsabilita' particolari di cui all'articolo 71, comma 7" in f["testo"]
+
+
+def test_carrello_elevatore_trova_art73():
+    r = cerca_normativa("formazione carrello elevatore")
+    ids = [x["id"] for x in r["risultati"]]
+    assert r["errore"] is None and "art73_c4" in ids and "art71_c7" in ids
+    assert all(set(x) == CAMPI for x in r["risultati"])
+    assert all("carrello" not in x["testo"].lower() for x in r["risultati"])  # parole chiave mai restituite
+
+
+def test_risultati_ordinati_e_sopra_soglia():
+    p = [x["punteggio"] for x in cerca_normativa("formazione dei lavoratori")["risultati"]]
+    assert len(p) >= 2 and p == sorted(p, reverse=True) and min(p) >= 0.45
+
+
+def test_filtro_titolo_applicato():
+    r = cerca_normativa("formazione lavoratori", titolo="III")
+    assert r["risultati"] and all(x["titolo"] == "III" for x in r["risultati"])
+
+
+def test_filtro_allegato_applicato():
+    r = cerca_normativa("attrezzature di lavoro", allegato="VI")
+    assert [x["id"] for x in r["risultati"]] == ["allVI_p1"]
+
+
+def test_sezione_valorizzata():
+    r = cerca_normativa("formazione lavoratori", titolo="I")
+    art37 = next(x for x in r["risultati"] if x["id"] == "art37_c1")
+    assert art37["sezione"] == "IV"
+
+
+def test_k_limita_i_risultati():
+    assert len(cerca_normativa("formazione lavoratori", k=1)["risultati"]) == 1
+
+
+def test_corpus_non_modificato():
+    cerca_normativa("formazione carrello elevatore")
+    assert all("punteggio" not in f for f in _FRAMMENTI)
