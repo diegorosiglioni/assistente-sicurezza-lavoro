@@ -9,9 +9,13 @@ Design: retrieval/docs/2026-12-01-parse-design.md.
 """
 
 import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
 from retrieval.ingest.testo import nome_leggibile, pulisci_testo
+
+# Spazio dei nomi di Akoma Ntoso: tutti i tag dell'XML di Normattiva sono in questo namespace.
+NS = "http://docs.oasis-open.org/legaldocml/ns/akn/3.0"
 
 # --- Dati restituiti -------------------------------------------------------------
 
@@ -98,3 +102,99 @@ def dividi_intestazione(num: str, heading: str) -> list[tuple[str, str, str | No
         nome = testo[trovato.end() : fine].strip().rstrip(".").strip()
         livelli.append((trovato.group(1), trovato.group(2), nome_leggibile(nome) if nome else None))
     return livelli
+
+
+# --- Articoli, commi e lettere ---------------------------------------------------
+
+# "Art. 20." -> "20"; "Art. 73-bis." -> "73-bis"
+_NUMERO_ARTICOLO = re.compile(r"Art\.\s*(\d+(?:-[a-z]+)?)\.?")
+
+# Per i paragrafi SENZA <num>: il numero del comma o la lettera sono all'inizio del testo.
+_COMMA_NEL_TESTO = re.compile(r"^(\d+(?:-[a-z]+)?)\.\s+")  # "4-bis. Il Ministero..."
+_LETTERA_NEL_TESTO = re.compile(r"^([a-z]{1,2}(?:-[a-z]+)?)\)\s+")  # "a) le motivazioni..."
+
+
+def _tag(nome: str) -> str:
+    """Nome completo di un tag Akoma Ntoso: ElementTree vuole il namespace tra graffe."""
+    return f"{{{NS}}}{nome}"
+
+
+def _testo(elemento: ET.Element | None) -> str:
+    """Tutto il testo di un elemento, compreso quello dei tag figli, già pulito ("" se manca)."""
+    if elemento is None:
+        return ""
+    return pulisci_testo("".join(elemento.itertext()))
+
+
+def _comma_numerato(paragrafo: ET.Element, num: ET.Element) -> Comma:
+    """Paragrafo regolare: <num> + <content>, oppure <num> + <list> (introduzione + lettere)."""
+    numero = _testo(num).rstrip(".")  # "4-bis." -> "4-bis"
+    lista = paragrafo.find(_tag("list"))
+    if lista is None:
+        return Comma(numero, _testo(paragrafo.find(_tag("content"))), [])
+    lettere = [
+        Lettera(_testo(punto.find(_tag("num"))).rstrip(")"), _testo(punto.find(_tag("content"))))
+        for punto in lista.findall(_tag("point"))
+    ]
+    return Comma(numero, _testo(lista.find(_tag("intro"))), lettere)
+
+
+def leggi_articolo(elemento: ET.Element, posizione: Posizione, avvisi: list[str]) -> Articolo:
+    """Legge un <article>: numero, rubrica, commi e lettere, nella posizione data.
+
+    I casi che non si sanno interpretare con certezza vengono aggiunti ad `avvisi`, mai scartati in silenzio.
+    """
+    testo_num = _testo(elemento.find(_tag("num")))
+    trovato = _NUMERO_ARTICOLO.search(testo_num)
+    numero = trovato.group(1) if trovato else testo_num
+
+    def avvisa(descrizione: str, testo: str) -> None:
+        avvisi.append(f"art. {numero}: {descrizione} ({testo[:60]})")
+
+    if trovato is None:
+        avvisa("numero dell'articolo non riconosciuto", testo_num)
+
+    commi: list[Comma] = []
+    abrogato = False
+    # findall cerca solo tra i figli diretti: le <section> con le "Note all'art. N" restano fuori.
+    for paragrafo in elemento.findall(_tag("paragraph")):
+        num = paragrafo.find(_tag("num"))
+        if num is not None:
+            commi.append(_comma_numerato(paragrafo, num))
+            continue
+
+        # Paragrafo senza <num>: si decide guardando il testo pulito. L'ordine dei controlli conta.
+        testo = _testo(paragrafo)
+        if not testo:  # era solo "((" o "))" o una nota AGGIORNAMENTO
+            continue
+        if testo.startswith("ARTICOLO ABROGATO"):
+            abrogato = True
+        elif corrispondenza := _COMMA_NEL_TESTO.match(testo):
+            commi.append(Comma(corrispondenza.group(1), testo[corrispondenza.end() :], []))
+        elif corrispondenza := _LETTERA_NEL_TESTO.match(testo):
+            # Lettera finita in un paragrafo a sé (artt. 208, 212): appartiene al comma precedente.
+            if commi:
+                commi[-1].lettere.append(Lettera(corrispondenza.group(1), testo[corrispondenza.end() :]))
+            else:
+                avvisa("lettera senza un comma prima a cui attaccarla", testo)
+        else:
+            commi.append(Comma(None, testo, []))
+
+    # Un comma senza numero va bene solo se è l'unico dell'articolo (art. 211).
+    if len(commi) > 1:
+        for comma in commi:
+            if comma.numero is None:
+                avvisa("comma senza numero in un articolo con più commi", comma.testo)
+
+    return Articolo(
+        numero=numero,
+        rubrica=_testo(elemento.find(_tag("heading"))),  # "" negli articoli abrogati
+        titolo=posizione.titolo,
+        titolo_nome=posizione.titolo_nome,
+        capo=posizione.capo,
+        capo_nome=posizione.capo_nome,
+        sezione=posizione.sezione,
+        sezione_nome=posizione.sezione_nome,
+        commi=commi,
+        abrogato=abrogato,
+    )
