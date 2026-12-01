@@ -219,6 +219,25 @@ def test_prima_riga_non_intestazione_tenuta_con_avviso() -> None:
     assert len(avvisi) == 1 and "allegato VI" in avvisi[0]
 
 
+def test_riga_che_inizia_con_allegato_ma_non_e_l_intestazione() -> None:
+    # "ALLEGATO ABROGATO ..." inizia con "allegato" ma non è "ALLEGATO XXXIX": toglierla perderebbe
+    # proprio la riga che dice che l'allegato è abrogato.
+    avvisi: list[str] = []
+    allegato = leggi_allegato(
+        _allegato("Allegato XXXIX", ["ALLEGATO ABROGATO DAL D.LGS. 4 SETTEMBRE 2024, N. 135"]), avvisi
+    )
+    assert allegato.testo == "ALLEGATO ABROGATO DAL D.LGS. 4 SETTEMBRE 2024, N. 135"
+    assert allegato.abrogato is True
+    assert len(avvisi) == 1 and "allegato XXXIX" in avvisi[0]
+
+
+def test_allegato_senza_testo() -> None:
+    avvisi: list[str] = []
+    allegato = leggi_allegato(ET.fromstring(f'<doc xmlns="{NS}" name="Allegato VI"></doc>'), avvisi)
+    assert allegato.testo == ""
+    assert avvisi == ["allegato VI: senza testo"]
+
+
 def test_nome_dopo_riferimento_articolo() -> None:
     allegato = leggi_allegato(
         _allegato("Allegato I", ["ALLEGATO I", "(articolo 14, comma 1)", "Fattispecie di violazione"]),

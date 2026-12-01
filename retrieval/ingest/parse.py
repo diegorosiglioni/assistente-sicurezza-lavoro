@@ -269,9 +269,13 @@ def leggi_allegato(doc: ET.Element, avvisi: list[str]) -> Allegato:
     # Qui le note stanno nello stesso testo che si pulisce, ma il criterio è lo stesso degli articoli.
     testo_intero = pulisci_testo(grezzo, a_capo=True, note=numeri_note(grezzo))
     righe = testo_intero.split("\n")
-    # La prima riga è l'intestazione ("ALLEGATO VI" o "Allegato VIII"): si toglie, ma solo dopo averla
-    # controllata. Altrimenti resta: meglio una riga in più che testo vero perso in silenzio.
-    if righe[0].lower().startswith("allegato"):
+    # La prima riga è l'intestazione, "Allegato" + il numero ("ALLEGATO VI", "Allegato 3A"): si toglie, ma
+    # solo se è esattamente quella (sul file vero lo è in tutti i 55 allegati). Basta che inizi con
+    # "allegato" non basterebbe: "ALLEGATO ABROGATO DAL ..." verrebbe tolta. Se non lo è, resta: meglio
+    # una riga in più che testo vero perso in silenzio.
+    if not testo_intero:
+        avvisi.append(f"allegato {numero}: senza testo")
+    elif righe[0].lower() == f"allegato {numero}".lower():
         righe = righe[1:]
     else:
         avvisi.append(f"allegato {numero}: la prima riga non è l'intestazione, tenuta ({righe[0][:60]})")
