@@ -125,9 +125,14 @@ def test_testo_pulito(decreto: Decreto) -> None:
     for testo in _tutti_i_testi(decreto):
         assert "((" not in testo and "))" not in testo
         assert "AGGIORNAMENTO (" not in testo
-        # Vocale + apostrofo non seguito da lettera, anche nelle parole di una lettera ("e'", "c'e'").
-        rimasti.update(m.lower() for m in re.findall(r"(\w*[aeiou])'(?![A-Za-z])", testo, re.IGNORECASE))
-    assert rimasti <= {"po", "gru", "autogru", "occorrere", "raccomandato"}
+        # Vocale + apostrofo non seguito da lettera, anche nelle parole di una lettera ("e'", "c'e'"),
+        # e anche dopo una vocale già accentata ("attività'": accento convertito ma apostrofo rimasto).
+        rimasti.update(
+            m.lower() for m in re.findall(r"(\w*[aeiouàèéìòù])'(?![A-Za-z])", testo, re.IGNORECASE)
+        )
+    # "attività": refuso dell'originale nell'Allegato XXXV ("dell'attivita'' svolta", due apostrofi),
+    # lasciato com'è come "gru'" e "occorrere'".
+    assert rimasti <= {"po", "gru", "autogru", "occorrere", "raccomandato", "attività"}
 
 
 def test_allegati_speciali(decreto: Decreto) -> None:
