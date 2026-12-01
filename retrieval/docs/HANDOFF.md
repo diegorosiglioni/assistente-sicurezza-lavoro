@@ -1,6 +1,6 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-01**, fine della terza sessione. Consegna del progetto: 16 dicembre 2026.
+Ultimo aggiornamento: **2026-12-01**, quarta sessione. Consegna del progetto: 16 dicembre 2026.
 
 ## Dove siamo
 
@@ -9,7 +9,7 @@ Ultimo aggiornamento: **2026-12-01**, fine della terza sessione. Consegna del pr
 | Download del D.Lgs. 81/2008 vigente + ricognizione della struttura | **fatto** (`data/raw/`) |
 | Contratto `cerca_normativa` | **in `main`**: PR #1 unita da Federica il 2026-12-01 (merge commit `930b065`) |
 | Mock di `cerca_normativa` | **in `main`**: PR #2 unita da Federica il 2026-12-01 (merge commit `bb878bc`) |
-| Parser `retrieval/ingest/parse.py` (compito 3) | **fatto ma con 1 correzione critica da fare** (sotto): 98 test verdi, branch `retrieval/parsing-normattiva` **pushato**, PR **non ancora aperta** |
+| Parser `retrieval/ingest/parse.py` (compito 3) | **finito e rivisto due volte**: 123 test verdi, artt. 37 e 138 identici a Normattiva; PR verso `main` da aprire con l'ok di Diego |
 | `docker compose build ingest` | verificato il 2026-12-01 (Dockerfile ancora segnaposto); `.env` creato da `.env.example` |
 
 Su entrambe le PR GitHub non registra nessuna revisione, solo il merge: probabilmente Federica approva
@@ -18,93 +18,86 @@ senza premere "Submit review". Per la PR del parser chiederle di inviare la revi
 ### Branch `retrieval/parsing-normattiva`
 
 Creato da `retrieval/mock-cerca-normativa`. Poiché la #2 è stata unita con un **merge commit**, il branch
-**non va riallineato**: la PR verso `main` mostra solo i suoi commit (base attuale `feb2918`).
+**non va riallineato**: la PR verso `main` mostra solo i suoi commit e si unisce senza conflitti.
 
-- `29f0f21` design del parser (approvato)
-- `68c85ad` piano di implementazione
-- `fc50705` compito 1: pulizia del testo e accenti (`ingest/testo.py`)
-- `55ca4a2` compito 2: dataclass e intestazioni di titoli, capi, sezioni
-- `c824822` compito 3: articoli, commi e lettere (`leggi_articolo`)
-- `0f6d486` compito 4: allegati (`leggi_allegato`)
-- `48758cd` compito 5: `leggi_decreto` sul file vero (11 test sul file vero)
-- `6f32040` compito 6: comando di controllo e README
-- `ff865df`, `7b96cfb` e il commit di questo handoff
+- `29f0f21` design, `68c85ad` piano, `fc50705`…`6f32040` compiti 1–6 (terza sessione)
+- quarta sessione (correzioni dalle due revisioni):
+  - `aa96569` `((N))` tolto solo se esiste la nota N (problema critico, art. 138 e Allegato I-bis)
+  - `6a88433` + `1a3ffcd` intestazione degli allegati controllata (esattamente "Allegato N"), avviso se manca
+  - `0cc3f3d` controllo degli apostrofi anche dopo vocale accentata (refuso dell'Allegato XXXV)
+  - `e04f159` test di capi e sezioni su 7 articoli
+  - `13c104e` errata del design e README
+  - `19d6bd6` rubrica con le note; `831b13f` i `((N))` tenuti come valori vanno negli avvisi; `d630d24` riordino
 
 Risultato sul file vero (`.venv/Scripts/python -m retrieval.ingest.parse --articolo 37`): 14 titoli,
 321 articoli (6 abrogati), 1.102 commi, 1.074 lettere, 55 allegati (1 abrogato, 7 solo immagini),
-un solo avviso, corretto: Titolo IX, Capo II apre la Sezione II senza una Sezione I.
+**3 avvisi, tutti corretti**: Titolo IX, Capo II apre la Sezione II senza una Sezione I; `((20))` nell'art. 138
+e `((5))` nell'Allegato I-bis tenuti come valori (non hanno nota).
 
-## Revisione del reviewer separato (2026-12-01): "Con correzioni"
+## Revisioni del parser
 
-Fatta con `superpowers:requesting-code-review` (subagente in sola lettura) su `feb2918..7b96cfb`.
-Il reviewer ha verificato sul file vero: nessuna parola persa nella parte strutturale (confronto parola per
-parola), note AGGIORNAMENTO sempre in fondo, 195 forme di accento tutte corrette, 58 gruppi
-titolo/capo/sezione corretti, tutte le decisioni ("Ruling") fondate.
+**Prima revisione** (`feb2918..7b96cfb`, verdetto "Con correzioni"): nessuna parola persa nella parte
+strutturale, 195 forme di accento corrette, 58 gruppi titolo/capo/sezione corretti. Un problema critico:
+`((20))` dell'art. 138 c.2 cancellato ("non superiore a centimetri").
 
-### CRITICO, da correggere prima della PR (verificato anche da Claude sul file)
+**Come è stato corretto (e perché non con la regex proposta).** Il reviewer proponeva di togliere `((N))` solo
+se sulla stessa riga non segue una parola (`(?![ \t]*\w)`). Guardando tutte le 21 occorrenze nel corpo è
+emerso un secondo caso: nella tabella dell'**Allegato I-bis** (patente a crediti, fattispecie 21) `((5))` è un
+valore da solo nella sua cella, seguito da un a capo, e quella regex l'avrebbe cancellato. Regola adottata:
+**un rinvio rimanda a una nota che esiste**. `((N))` si toglie solo se l'articolo o allegato ha la nota
+`AGGIORNAMENTO (N)` (`testo.numeri_note`, parametro `note` di `pulisci_testo`); negli articoli le note stanno
+fuori dai commi, quindi si cercano sull'articolo intero. Sul file: 19 rinvii tolti, 2 valori tenuti (e segnalati
+negli avvisi con `testo.valori_modificati`). Limite noto: un valore uguale al numero di una nota dello stesso
+elemento verrebbe tolto (oggi non succede).
 
-**`testo.py`, `_RINVIO_NOTA`: cancella un numero di legge.** Nell'art. 138, comma 2 l'XML dice
-"non superiore a `((20))` centimetri": qui `((20))` è una **modifica** (il valore è stato cambiato in 20),
-non un rinvio a nota. La regex `\(\(\d+\)\)` lo toglie e il parser produce "non superiore a centimetri".
-Le altre 20 occorrenze di `((N))` sono a fine riga (dopo `.` o `;`); questa è l'unica seguita da testo.
+**Seconda revisione mirata** (`125d57e..13c104e`, verdetto "Pronto per il merge: Sì"): nessun critico né
+importante; 5 minori, tutti corretti (`1a3ffcd`, `19d6bd6`, `831b13f`, `d630d24` e questo handoff).
 
-Correzione proposta (da fare **in TDD, insieme a Diego**):
-1. test in `test_testo.py`: `pulisci_testo("non superiore a ((20)) centimetri.") == "non superiore a 20 centimetri."`,
-   più un test che conferma che `"cura. ((15))"` perde ancora il rinvio;
-2. test di regressione in `test_parse_decreto.py`: `"non superiore a 20 centimetri"` nel comma 2 dell'art. 138;
-3. vederli fallire, poi cambiare la regex in `\(\(\d+\)\)(?![ \t]*\w)` (si toglie solo se sulla stessa riga
-   non segue una parola); suite verde; commit `retrieval: non cancella i numeri modificati tra ((...))`;
-4. ricontrollare sul file che le altre 20 occorrenze siano ancora tolte.
+**Confronto con Normattiva** (2026-12-01, pagina HTML del sito, normalizzazione neutra su entrambi i lati,
+confronto parola per parola con `difflib`): art. 138 identico (168 parole), art. 37 identico (1.456 parole;
+3 differenze solo apparenti, spazi dove sul sito c'è un link). Normattiva: ultimo aggiornamento 14/11/2026.
 
-### Minori (rimandati o da decidere)
+### Minori rimasti (decisi con Diego)
 
-- Rinvii a nota tra parentesi **singole** a fine comma, es. `"... cibernetico. (6) (9)"` (18 nei commi, 4 negli
-  allegati): rinviano a note tolte. Toglierli negli articoli o decidere in `chunk.py`.
-- `leggi_allegato` toglie sempre la prima riga senza controllarla (oggi tutte e 55 iniziano con "Allegato"):
-  aggiungere una guardia con avviso.
-- Oltre ai 7 commi "COMMA ABROGATO" c'è una **lettera** abrogata con `<num>` (art. 41 c.2 `e-bis`): per `chunk.py`.
-- `test_testo_pulito` non vede apostrofi dopo una vocale già accentata (refuso originale `dell'attivita''` →
-  `dell'attività'`): aggiungerlo alle eccezioni o allargare la classe a `[aeiouàèéìòù]`.
-- Il punto critico 1 (livelli finti) è testato solo sui titoli: aggiungere un test sui 58 gruppi
-  titolo/capo/sezione o su qualche capo/sezione in più.
-- 40 spazi prima della punteggiatura (`centimetri .`) e 9 `...` da `((...))`: innocui.
-- Il design (§5.1) dice ancora "8 articoli abrogati": aggiungere una riga di errata (sono 6).
+- Rinvii a nota tra parentesi **singole** a fine comma, es. `"... salute. (14)"` (18 nei commi, 4 negli
+  allegati): **dopo la PR**, in un branch piccolo prima di `chunk.py`. Si può usare lo stesso criterio delle
+  note, ma prima va fatta l'analisi dei dati (un `(1)` può essere testo vero).
+- Lettera abrogata con `<num>` (art. 41 c.2 `e-bis`), oltre ai 7 commi "COMMA ABROGATO": **in `chunk.py`**.
+- 40 spazi prima della punteggiatura (`centimetri .`) e 9 `...` da `((...))`: **lasciati** (innocui; `...` indica
+  testo soppresso, come su Normattiva).
 
-## Cose da fare nella prossima sessione, in ordine
+## Cose da fare, in ordine
 
-1. **Correggere il problema critico** (sopra), in TDD, spiegando prima cosa e perché.
-2. Decidere con Diego quali **minori** correggere ora (consigliati: guardia su `leggi_allegato`, test sui gruppi
-   titolo/capo/sezione, errata del design) e quali lasciare a `chunk.py`.
-3. **Confrontare con Normattiva** l'art. 37 (passo 4 del compito 6) e l'**art. 138** (quello del problema critico),
-   con il comando di controllo.
-4. `superpowers:finishing-a-development-branch`, poi **aprire la PR** del parser verso `main` (revisore
-   Federica, che deve premere "Submit review"). Non aprirla senza l'ok di Diego.
-5. **Domande di verifica**, una alla volta, aspettando la risposta:
-   - **mock** (le 1–3 sono fatte): perché `type(k) is int` e non `isinstance`; perché `titolo` + `allegato`
-     insieme è `PARAMETRI_NON_VALIDI` e non `NESSUN_RISULTATO`; perché la normalizzazione dei filtri avviene
-     prima di tutti i controlli; come le parole chiave nascoste fanno trovare l'art. 73 senza mai comparire nel
-     `testo`; perché "quanto dura il corso per il carrello" deve dare `NESSUN_RISULTATO`;
-   - **parser** (saltate il 2026-12-01 su richiesta di Diego): compito 1, perché i rinvii `((15))` si tolgono
-     prima dei marcatori e perché la regola degli accenti esclude l'apostrofo di apertura ma non quello di
-     elisione; compito 2, perché un `<chapter>` può aprire due livelli e perché `Posizione` è `frozen`;
-     compito 3, perché l'ordine dei controlli sui paragrafi senza `<num>` conta e perché le lettere isolate si
-     riattaccano al comma precedente; compito 4, perché `solo_immagini` è un elenco fisso; compito 5, perché gli
-     artt. 233–234 hanno `sezione=None` e perché i test sul file vero confrontano con valori indipendenti dal
-     parser. In più: perché il problema dell'art. 138 è sfuggito ai test.
-6. Poi `superpowers:brainstorming` per `retrieval/ingest/chunk.py` (compito 4).
-7. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte), da chiedere a Diego.
-8. Dopo il merge del parser: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/` e
+1. **PR del parser** verso `main` (revisore Federica, che deve premere "Submit review"), dopo l'ok di Diego.
+2. **Domande di verifica**, una alla volta, aspettando la risposta:
+   - **mock** (le 1–3 sono fatte, la 4 è stata posta il 2026-12-01): perché `type(k) is int` e non `isinstance`;
+     perché `titolo` + `allegato` insieme è `PARAMETRI_NON_VALIDI` e non `NESSUN_RISULTATO`; perché la
+     normalizzazione dei filtri avviene prima di tutti i controlli; come le parole chiave nascoste fanno trovare
+     l'art. 73 senza mai comparire nel `testo`; perché "quanto dura il corso per il carrello" deve dare
+     `NESSUN_RISULTATO`;
+   - **parser**: compito 1, perché i `((N))` si trattano prima dei marcatori e perché la regola degli accenti
+     esclude l'apostrofo di apertura ma non quello di elisione; compito 2, perché un `<chapter>` può aprire due
+     livelli e perché `Posizione` è `frozen`; compito 3, perché l'ordine dei controlli sui paragrafi senza
+     `<num>` conta e perché le lettere isolate si riattaccano al comma precedente; compito 4, perché
+     `solo_immagini` è un elenco fisso; compito 5, perché gli artt. 233–234 hanno `sezione=None` e perché i test
+     sul file vero confrontano con valori indipendenti dal parser;
+   - **correzione di oggi**: perché il problema dell'art. 138 è sfuggito ai test; perché la regex del reviewer
+     non bastava; perché a metà correzione la suite era verde anche se l'art. 137 finiva con "6".
+3. `superpowers:brainstorming` per `retrieval/ingest/chunk.py` (compito 4).
+4. Branch piccolo per i rinvii a parentesi singole (vedi Minori rimasti).
+5. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte), da chiedere a Diego.
+6. Dopo il merge del parser: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/` e
    `.superpowers/sdd/2026-12-01-parse-piano/`.
 
 ## Decisioni prese durante l'esecuzione del parser (dal registro)
 
 - **Accenti dopo un'elisione.** La regola del piano saltava ~290 parole (`l'attivita'` 107 volte, `c'e'`...).
   Ora si esclude solo l'apostrofo **di apertura**. Il reviewer l'ha giudicato un miglioramento vero.
-- **Articoli abrogati: 6, non 8** (103, 166, 171, 179, 265, 303): il design aveva un errore di conteggio.
+- **Articoli abrogati: 6, non 8** (103, 166, 171, 179, 265, 303): errata aggiunta nel design.
 - **Punto finale tolto dai nomi dei livelli** ("Ponteggi in legname e altre opere provvisionali.").
 - **Nomi degli allegati corretti a mano: 4** (XXII, XXVIII, XLIII-ter, XLIX) invece di 2.
-- **Controllo degli apostrofi rimasti** più severo (vede anche `e'`), anche se non vede quelli dopo una vocale
-  già accentata (vedi Minori).
+- **Controllo degli apostrofi rimasti** più severo: vede anche `e'` e le vocali già accentate; unica eccezione
+  nuova il refuso dell'originale `dell'attivita''` (Allegato XXXV).
 - Lo script `task-start` della skill vuole intestazioni "Task N": nei prossimi piani usare `### Task N: ...`.
 
 Registri completi (locali, ignorati da git): `.superpowers/sdd/2026-12-01-parse-piano/progress.md` e
@@ -121,12 +114,13 @@ Registri completi (locali, ignorati da git): `.superpowers/sdd/2026-12-01-parse-
   container il percorso andrà letto da una variabile d'ambiente (regola 7 di CLAUDE.md), non da `__file__`.
 - **Commi oltre 2.000 caratteri: 7** (art. 3 c.2, 11 c.4-bis, 14 c.1, 18 c.3, 19 c.1, 29 c.4, 237 c.1); art. 2
   c.1 ha le lettere separate (10.124 caratteri in totale). Dividere per lettera dove ci sono (`Comma.lettere`).
-- **Lettere scritte dentro il testo**, non separate nell'XML: art. 19 c.1, art. 37 c.11, art. 237 c.1,
-  art. 250 c.2 (19 c.1 = 2.358 e 237 c.1 = 2.903 caratteri): serve un piano B (dividere per `;` o per lunghezza).
+- **Lettere scritte dentro il testo**, non separate nell'XML: art. 19 c.1, art. 37 c.11 (`minimi:a)`, senza
+  spazio già nell'XML), art. 237 c.1, art. 250 c.2 (19 c.1 = 2.358 e 237 c.1 = 2.903 caratteri): serve un
+  piano B (dividere per `;` o per lunghezza).
 - Da decidere cosa indicizzare: 6 articoli abrogati (rubrica vuota, nessun comma), 7 commi "COMMA ABROGATO",
   1 lettera abrogata (art. 41 c.2 `e-bis`), allegato XXXIX abrogato, 7 allegati `solo_immagini`.
 - Allegati: testo intero con gli a capo che separano i punti; alcuni hanno più punti sulla stessa riga
-  (Allegato II); `nome` è `None` per 9 allegati.
+  (Allegato II); `nome` è `None` per 9 allegati. Le tabelle (es. Allegato I-bis) arrivano una cella per riga.
 - `comma.numero` è `None` solo per l'art. 211 (comma unico senza numero).
 
 ## Come lavorare con Diego
@@ -136,31 +130,29 @@ Registri completi (locali, ignorati da git): `.superpowers/sdd/2026-12-01-parse-
   va bene, Diego l'ha chiesto). Con executing-plans: **pausa alla fine di ogni compito** con 2-3 domande di
   verifica, una alla volta, salvo quando chiede di saltarle o di finire tutto.
 - Prima di scrivere codice che legge il file vero, **guardare i dati**: il 2026-12-01 ha scoperto 3 errori del
-  piano; il reviewer ne ha trovato un quarto (art. 138) che i test non vedevano.
+  piano; il reviewer ne ha trovato un quarto (art. 138) e guardando i dati ne è emerso un quinto (Allegato I-bis)
+  che la correzione proposta non avrebbe coperto.
+- Nei test di regressione aggiunti dopo il codice: provare a **rompere apposta** il codice per vederli fallire.
 - Comandi: `.venv/Scripts/python -m pytest retrieval/tests -v` (venv `.venv`, pytest 9.2); comando di controllo
   `.venv/Scripts/python -m retrieval.ingest.parse --articolo N`; per stampare accenti in Git Bash
   `PYTHONIOENCODING=utf-8`.
-- Per scrivere file con regex, `\n` o apostrofi usare gli strumenti Write/Edit, non heredoc in Bash.
+- Per scrivere file con regex, `\n` o apostrofi usare gli strumenti Write/Edit, non heredoc in Bash. Python su
+  Windows scrive i file con CRLF: dopo uno script che riscrive un file, riportarlo a LF.
+- Normattiva: lo strumento di lettura web taglia le pagine; per un confronto parola per parola scaricare l'HTML
+  con `curl` in una cartella temporanea e leggere `<div class="bodyTesto">`.
 
 ## Prompt per ripartire (da incollare all'inizio della prossima sessione)
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima, in quest'ordine:
-CLAUDE.local.md e retrieval/docs/HANDOFF.md (soprattutto "Revisione del reviewer separato"
-e "Cose da fare nella prossima sessione"). Siamo sul branch retrieval/parsing-normattiva
-(pushato, PR non ancora aperta; le PR #1 e #2 sono già in main). Fai git fetch e dimmi se
-Federica o Gabriele hanno pushato qualcosa di nuovo.
+CLAUDE.local.md e retrieval/docs/HANDOFF.md (soprattutto "Dove siamo" e "Cose da fare").
+Fai git fetch e dimmi se Federica o Gabriele hanno pushato qualcosa di nuovo e a che punto
+è la PR del parser.
 
 Oggi, in sessione e passo per passo:
-1. Correggiamo il problema CRITICO trovato dal reviewer (art. 138 c.2: "((20))" cancellato
-   da pulisci_testo) con superpowers:test-driven-development: spiegami prima cosa e perché,
-   poi test che fallisce, correzione, suite verde
-   (.venv/Scripts/python -m pytest retrieval/tests -v), verifica sul file vero.
-2. Proponimi quali minori del reviewer correggere ora e quali lasciare a chunk.py; decido io.
-3. Confrontiamo insieme con Normattiva gli artt. 37 e 138 (comando di controllo).
-4. superpowers:finishing-a-development-branch e PR del parser verso main: non aprirla senza il mio ok.
-5. Domande di verifica dell'HANDOFF (mock e parser), UNA ALLA VOLTA, aspettando la mia risposta.
-6. Se resta tempo: superpowers:brainstorming per retrieval/ingest/chunk.py.
+1. Domande di verifica rimaste dell'HANDOFF, UNA ALLA VOLTA, aspettando la mia risposta.
+2. superpowers:brainstorming per retrieval/ingest/chunk.py (compito 4), poi
+   superpowers:writing-plans; non scrivere codice prima che io approvi il design.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
 ```
