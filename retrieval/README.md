@@ -100,8 +100,10 @@ Comando di controllo (statistiche, avvisi e un articolo completo):
 
 Decisioni principali:
 
-- **Pulizia** (`testo.py`): via i marcatori di modifica `((` `))`, i rinvii a nota `((15))` e le note
-  `---- AGGIORNAMENTO (n) ...` (sempre in fondo al testo: si taglia fino alla fine).
+- **Pulizia** (`testo.py`): via i marcatori di modifica `((` `))` e le note `---- AGGIORNAMENTO (n) ...`
+  (sempre in fondo al testo: si taglia fino alla fine). Un numero tra doppie parentesi `((15))` si toglie
+  solo se l'articolo o l'allegato ha la nota `AGGIORNAMENTO (15)` (è un rinvio); altrimenti è un valore
+  modificato e resta: art. 138 c.2 "non superiore a ((20)) centimetri" → "20 centimetri".
 - **Accenti**: nel file le lettere accentate sono scritte con l'apostrofo (`e'`, `attivita'`, `perche'`).
   Vocale + apostrofo a fine parola diventa accento: acuto per `-ché`, `né`, `sé`, grave negli altri casi
   (anche dopo un'elisione: `l'attivita'` → `l'attività`, `c'e'` → `c'è`). Restano come sono `po'` e i
@@ -112,7 +114,8 @@ Decisioni principali:
 - **Commi irregolari**: numero dentro il testo (`((4-bis. ...`), lettere in paragrafi separati (artt. 208,
   212: riattaccate al comma precedente), comma unico senza numero (art. 211), 6 articoli abrogati.
 - **Allegati**: numero nella forma del contratto (`I-bis`, `3A`, `XLIII-ter`), testo intero con gli a capo
-  (la divisione in punti è di `chunk.py`), nome dalla prima riga con 4 correzioni a mano (XXII, XXVIII,
+  (la divisione in punti è di `chunk.py`; la prima riga "ALLEGATO X" si toglie solo dopo averla controllata,
+  altrimenti resta e va negli avvisi), nome dalla prima riga con 4 correzioni a mano (XXII, XXVIII,
   XLIII-ter, XLIX). `solo_immagini` sugli allegati elencati nel contratto, `abrogato` su XXXIX.
 - **Avvisi**: ciò che non si interpreta con certezza va in `Decreto.avvisi`, mai scartato in silenzio. Oggi
   c'è un solo avviso, corretto: nel Titolo IX, Capo II l'XML apre la Sezione II senza una Sezione I

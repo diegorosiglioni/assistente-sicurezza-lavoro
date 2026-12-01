@@ -87,7 +87,7 @@ class Articolo:
     sezione: str | None
     sezione_nome: str | None
     commi: list[Comma]
-    abrogato: bool         # True per gli 8 articoli "ARTICOLO ABROGATO ..."
+    abrogato: bool         # True per i 6 articoli "ARTICOLO ABROGATO ..." (non 8: vedi Errata)
 
 @dataclass
 class Allegato:
@@ -169,3 +169,17 @@ verificando tutti i 55.
 - Regola esatta per il `nome` degli allegati (5.5) e per riconoscere `solo_immagini`.
 - Dove mettere il comando di controllo (`if __name__ == "__main__"` in `parse.py` o un `__main__.py`).
 - Aggiornare `retrieval/README.md` (sezione "Ingestion", parte parsing).
+
+## Errata (dopo l'approvazione)
+
+Correzioni scoperte durante l'esecuzione e la revisione; il testo sopra resta com'era stato approvato,
+salvo il rimando nel commento di `abrogato`.
+
+- **2026-12-01, articoli abrogati: 6, non 8** (103, 166, 171, 179, 265, 303), contati sul file.
+- **2026-12-01, `((N))` non è sempre un rinvio a nota** (5.4, punto 2). Nell'art. 138 c.2
+  ("non superiore a ((20)) centimetri") e nella tabella dell'Allegato I-bis (fattispecie 21, "((5))" crediti)
+  è un valore modificato. Regola adottata: `((N))` si toglie solo se l'articolo o l'allegato contiene la
+  nota `AGGIORNAMENTO (N)`, altrimenti resta `N` (`testo.numeri_note`, parametro `note` di `pulisci_testo`).
+  Verificata su tutte le 21 occorrenze del corpo: 19 rinvii tolti, 2 valori tenuti.
+- **2026-12-01, intestazione degli allegati** (5.5). La prima riga si toglie solo se inizia con "Allegato";
+  altrimenti resta nel testo e finisce in `Decreto.avvisi`.

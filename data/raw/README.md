@@ -37,7 +37,8 @@ Annotazioni per chi scrive il parser (`retrieval/ingest/parse.py`):
 - **Lettere** `a)`, `b)`: `<point>` dentro `<list>` del comma, con un `<intro>` iniziale.
 - `<section>` dentro 9 articoli = "Note all'art. N" redazionali: da **scartare**.
 - **Accenti come apostrofi** (`e'`, `affinche'`, `responsabilita'`) e marcatori di modifica `(( ... ))`,
-  `((15))` (rinvio a nota) dentro il testo.
+  `((15))` dentro il testo: di solito rinvio alla nota `AGGIORNAMENTO (15)`, ma 2 volte su 21 è un valore
+  modificato senza nota (art. 138 c.2 `((20))` centimetri; Allegato I-bis, fattispecie 21, `((5))` crediti).
 - **55 allegati** (non 51): esistono `I-bis`, `XLIII-bis`, `XLIII-ter`; l'allegato III è diviso in `3A` e `3B`.
   - Ogni allegato è **un unico blocco di testo** con a capo, numerato internamente (`1`, `1.1`, `1.0.1`, `1.3.1`...):
     la divisione in punti va fatta sul testo.
