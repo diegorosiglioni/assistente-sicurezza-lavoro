@@ -9,7 +9,7 @@ Ultimo aggiornamento: **2026-12-01**, fine della terza sessione. Consegna del pr
 | Download del D.Lgs. 81/2008 vigente + ricognizione della struttura | **fatto** (`data/raw/`) |
 | Modifica del contratto `cerca_normativa` | **PR #1 aperta** il 2026-12-01 (`docs/contratto-cerca-normativa`), revisori Federica e Gabriele: al 2026-12-01 sera **nessuna revisione né commento** |
 | Mock di `cerca_normativa` | **PR #2 aperta** il 2026-12-01 (`retrieval/mock-cerca-normativa`), revisore Federica: **nessuna revisione né commento**. Corpus riletto e confrontato con l'XML (corretto) |
-| Parser `retrieval/ingest/parse.py` (compito 3) | **fatto**: 6 compiti del piano, **98 test verdi**, branch `retrieval/parsing-normattiva` **solo locale, non pushato** |
+| Parser `retrieval/ingest/parse.py` (compito 3) | **fatto**: 6 compiti del piano, **98 test verdi**, branch `retrieval/parsing-normattiva` **pushato** il 2026-12-01, PR non ancora aperta |
 
 ### Branch `retrieval/parsing-normattiva` (creato da `retrieval/mock-cerca-normativa`)
 
@@ -61,7 +61,7 @@ Risultato sul file vero (`.venv/Scripts/python -m retrieval.ingest.parse --artic
    commenti di Federica e Gabriele con `superpowers:receiving-code-review`.
 4. **Prima della PR del parser**: `superpowers:requesting-code-review` (la revisione finale di oggi è stata
    un'auto-revisione) e `superpowers:finishing-a-development-branch`. La PR va aperta **dopo il merge della
-   #2** (o con base `retrieval/mock-cerca-normativa`), da decidere con Diego. Non pushare senza il suo ok.
+   #2** (o con base `retrieval/mock-cerca-normativa`), da decidere con Diego. Non aprire la PR senza il suo ok.
 5. **Decisione aperta**: in `docs/requisiti.md` (file condiviso) la riga 23 "Testo vigente del D.Lgs. 81/2008
    da Normattiva; data di vigenza nel README" è soddisfatta ma non spuntata. Va chiesto a Diego; se dice sì,
    su un branch `docs/...` con una PR a parte.
@@ -130,7 +130,7 @@ frammenti, divisione per lettera, intestazione del frammento, cosa saltare), poi
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima, in quest'ordine:
 CLAUDE.local.md, retrieval/docs/HANDOFF.md e la sezione "Ingestion" di retrieval/README.md.
-Siamo sul branch retrieval/parsing-normattiva (solo locale). Fai git fetch e dimmi se Federica
+Siamo sul branch retrieval/parsing-normattiva (pushato, PR non ancora aperta). Fai git fetch e dimmi se Federica
 o Gabriele hanno pushato qualcosa o commentato/approvato le PR #1 e #2
 (gh pr view 1 --comments e gh pr view 2 --comments).
 
