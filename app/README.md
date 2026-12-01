@@ -34,8 +34,11 @@ app/
 │   │   ├── schemi.py         formati JSON delle API
 │   │   └── db.py, config.py  collegamento al DB e variabili d'ambiente
 │   ├── tests/            test con agente simulato (nessun servizio esterno)
-│   └── requirements.txt
-└── frontend/static/      index.html, style.css, app.js, vendor/
+│   ├── requirements.txt      dipendenze dell'immagine
+│   └── requirements-dev.txt  + pytest, solo per lo sviluppo
+├── frontend/static/      index.html, style.css, app.js, vendor/
+└── strumenti_dev/
+    └── agente_finto.py   finto POST /chat per provare l'interfaccia (non entra nell'immagine)
 ```
 
 ## API (sotto `/api`)
@@ -57,10 +60,30 @@ app/
 
 ```powershell
 py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r app/backend/requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r app/backend/requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest app/backend/tests   # test con agente simulato
 docker compose up --build app                          # interfaccia su http://localhost:8000
 ```
+
+## Prova con l'agente finto (in locale, senza Docker)
+
+Serve per vedere nel browser risposta, fonti, strumenti ed errori finché l'agente vero non è pronto.
+Due terminali, dalla radice della repo:
+
+```powershell
+# 1) agente finto sulla porta 8002 (il valore predefinito di AGENT_URL)
+.\.venv\Scripts\python.exe -m uvicorn agente_finto:app --app-dir app/strumenti_dev --port 8002
+# 2) app sulla porta 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir app/backend --port 8000
+```
+
+La risposta dipende da parole chiave nella domanda. Ci sono gli scenari delle 7 tipologie del rapporto
+di valutazione (Bianchi/carrello, Verdi, Rossi, Neri, ...) e quelli tecnici (`errore modello`, `lento`,
+`html`, `json rotto`, `http 500`, `risposta lunga`...). Per `lento` conviene avviare entrambi con
+`$env:AGENT_TIMEOUT_SECONDI="5"`.
+Domande pronte e lista di controllo dell'interfaccia: [`strumenti_dev/domande_di_prova.md`](strumenti_dev/domande_di_prova.md).
+`tests/test_agente_finto.py` verifica che l'agente finto rispetti il contratto e prova l'app collegata a
+lui, senza rete.
 
 ## Stato
 

@@ -1,0 +1,3 @@
+# Dipendenze per sviluppo e test (non entrano nell'immagine Docker).
+-r requirements.txt
+pytest==9.2.0
