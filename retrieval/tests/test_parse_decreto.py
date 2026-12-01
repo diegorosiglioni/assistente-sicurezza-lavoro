@@ -136,6 +136,15 @@ def test_allegato_I_bis_tiene_il_valore_modificato(decreto: Decreto) -> None:
     assert "per ciascun lavoratore:\n5\n22\n" in allegato.testo
 
 
+def test_avvisi_del_file_vero(decreto: Decreto) -> None:
+    # Esattamente 3 avvisi, tutti verificati a mano sull'XML il 2026-12-01: la Sezione II senza Sezione I
+    # (Titolo IX, Capo II) e i due "((N))" senza nota, tenuti come valori. Un avviso nuovo va guardato.
+    assert len(decreto.avvisi) == 3
+    assert any("Titolo IX" in avviso for avviso in decreto.avvisi)
+    assert any(avviso.startswith("art. 138: ((20))") for avviso in decreto.avvisi)
+    assert any(avviso.startswith("allegato I-bis: ((5))") for avviso in decreto.avvisi)
+
+
 @pytest.mark.parametrize(
     ("articolo", "comma", "fine"),
     [

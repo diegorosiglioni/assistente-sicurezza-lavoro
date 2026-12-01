@@ -27,6 +27,8 @@ _NUMERO_NOTA = re.compile(r"-{3,}\s*AGGIORNAMENTO\s*\((\d+)\)")
 # - un valore modificato da una legge successiva, es. art. 138 c.2 "non superiore a ((20)) centimetri"
 #   o la tabella dell'Allegato I-bis: va tenuto ("20").
 # Si distinguono solo guardando se la nota esiste (parametro `note` di pulisci_testo).
+# Limite: un valore uguale al numero di una nota dello stesso elemento verrebbe tolto (sul file vero
+# non succede, verificato il 2026-12-01); i valori tenuti finiscono negli avvisi (valori_modificati).
 # Va trattato PRIMA dei marcatori, altrimenti resterebbe "15" anche per i rinvii.
 _NUMERO_TRA_DOPPIE = re.compile(r"\(\((\d+)\)\)")
 
@@ -78,6 +80,14 @@ def numeri_note(testo: str) -> frozenset[str]:
     Va chiamata sul testo dell'elemento INTERO: negli articoli le note stanno fuori dai commi.
     """
     return frozenset(_NUMERO_NOTA.findall(testo))
+
+
+def valori_modificati(testo: str, note: frozenset[str]) -> list[str]:
+    """Numeri "((N))" del testo che NON sono rinvii (manca la nota N): pulisci_testo li tiene come valori.
+
+    È una deduzione (vedi _NUMERO_TRA_DOPPIE), per questo parse.py li mette negli avvisi.
+    """
+    return [numero for numero in _NUMERO_TRA_DOPPIE.findall(testo) if numero not in note]
 
 
 def pulisci_testo(testo: str, a_capo: bool = False, note: frozenset[str] = frozenset()) -> str:

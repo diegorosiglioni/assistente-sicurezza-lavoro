@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from retrieval.ingest.testo import nome_leggibile, numeri_note, pulisci_testo
+from retrieval.ingest.testo import nome_leggibile, numeri_note, pulisci_testo, valori_modificati
 
 # Spazio dei nomi di Akoma Ntoso: tutti i tag dell'XML di Normattiva sono in questo namespace.
 NS = "http://docs.oasis-open.org/legaldocml/ns/akn/3.0"
@@ -162,7 +162,10 @@ def leggi_articolo(elemento: ET.Element, posizione: Posizione, avvisi: list[str]
 
     # Le note "AGGIORNAMENTO (N)" stanno fuori dai commi che le richiamano: si cercano nell'articolo intero,
     # poi si passano a ogni comma perché "((N))" sia tolto solo se è davvero un rinvio a una nota.
-    note = numeri_note(_testo_grezzo(elemento))
+    grezzo = _testo_grezzo(elemento)
+    note = numeri_note(grezzo)
+    for valore in valori_modificati(grezzo, note):
+        avvisi.append(f"art. {numero}: (({valore})) tenuto come valore, manca la nota AGGIORNAMENTO ({valore})")
 
     commi: list[Comma] = []
     abrogato = False
@@ -267,7 +270,12 @@ def leggi_allegato(doc: ET.Element, avvisi: list[str]) -> Allegato:
     corpo = doc.find(_tag("mainBody"))
     grezzo = _testo_grezzo(corpo)
     # Qui le note stanno nello stesso testo che si pulisce, ma il criterio è lo stesso degli articoli.
-    testo_intero = pulisci_testo(grezzo, a_capo=True, note=numeri_note(grezzo))
+    note = numeri_note(grezzo)
+    for valore in valori_modificati(grezzo, note):
+        avvisi.append(
+            f"allegato {numero}: (({valore})) tenuto come valore, manca la nota AGGIORNAMENTO ({valore})"
+        )
+    testo_intero = pulisci_testo(grezzo, a_capo=True, note=note)
     righe = testo_intero.split("\n")
     # La prima riga è l'intestazione, "Allegato" + il numero ("ALLEGATO VI", "Allegato 3A"): si toglie, ma
     # solo se è esattamente quella (sul file vero lo è in tutti i 55 allegati). Basta che inizi con

@@ -3,7 +3,22 @@
 Sono funzioni su semplici stringhe: i test non hanno bisogno di XML.
 """
 
-from retrieval.ingest.testo import converti_accenti, nome_leggibile, numeri_note, pulisci_testo
+from retrieval.ingest.testo import (
+    converti_accenti,
+    nome_leggibile,
+    numeri_note,
+    pulisci_testo,
+    valori_modificati,
+)
+
+
+# --- valori_modificati -----------------------------------------------------------
+
+
+def test_valori_modificati_sono_i_numeri_senza_nota() -> None:
+    # "((20))" non ha la nota 20: è un valore. "((6))" ha la nota 6: è un rinvio, quindi non compare.
+    testo = "non superiore a ((20)) centimetri. elementi inefficienti. ((6))"
+    assert valori_modificati(testo, frozenset({"6"})) == ["20"]
 
 
 # --- numeri_note -----------------------------------------------------------------

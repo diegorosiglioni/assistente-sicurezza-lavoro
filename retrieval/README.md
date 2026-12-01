@@ -118,8 +118,9 @@ Decisioni principali:
   altrimenti resta e va negli avvisi), nome dalla prima riga con 4 correzioni a mano (XXII, XXVIII,
   XLIII-ter, XLIX). `solo_immagini` sugli allegati elencati nel contratto, `abrogato` su XXXIX.
 - **Avvisi**: ciò che non si interpreta con certezza va in `Decreto.avvisi`, mai scartato in silenzio. Oggi
-  c'è un solo avviso, corretto: nel Titolo IX, Capo II l'XML apre la Sezione II senza una Sezione I
-  (gli artt. 233–234 restano senza sezione).
+  ci sono 3 avvisi, tutti verificati e corretti: nel Titolo IX, Capo II l'XML apre la Sezione II senza una
+  Sezione I (gli artt. 233–234 restano senza sezione); `((20))` nell'art. 138 e `((5))` nell'Allegato I-bis
+  sono tenuti come valori perché non hanno una nota (vedi "Pulizia"). Un avviso nuovo va guardato a mano.
 - **Da sapere per il chunking**: alcune lettere sono scritte dentro il testo del comma, senza struttura
   nell'XML (es. art. 37, comma 11: "contenuti minimi:a) ... b) ..."); restano nel testo del comma.
 

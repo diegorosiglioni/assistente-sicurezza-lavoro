@@ -103,6 +103,14 @@ def test_rinvio_nella_rubrica_tolto() -> None:
     assert leggi_articolo(elemento, POS, []).rubrica == "Obblighi dei lavoratori"
 
 
+def test_valore_tenuto_finisce_negli_avvisi() -> None:
+    # "((20))" senza nota è tenuto come valore: è una deduzione, quindi va resa visibile.
+    avvisi: list[str] = []
+    art = leggi_articolo(_articolo(_par("non superiore a ((20)) centimetri.", "1.")), POS, avvisi)
+    assert art.commi[0].testo == "non superiore a 20 centimetri."
+    assert len(avvisi) == 1 and "art. 20" in avvisi[0] and "((20))" in avvisi[0]
+
+
 def test_comma_con_lettere() -> None:
     lista = (
         "<paragraph><num>2.</num><list><intro><p>I lavoratori devono: </p></intro>"
@@ -239,6 +247,14 @@ def test_riga_che_inizia_con_allegato_ma_non_e_l_intestazione() -> None:
     assert allegato.testo == "ALLEGATO ABROGATO DAL D.LGS. 4 SETTEMBRE 2024, N. 135"
     assert allegato.abrogato is True
     assert len(avvisi) == 1 and "allegato XXXIX" in avvisi[0]
+
+
+def test_valore_tenuto_nell_allegato_finisce_negli_avvisi() -> None:
+    avvisi: list[str] = []
+    righe = ["ALLEGATO I-BIS", "per ciascun lavoratore:", "((5))"]
+    allegato = leggi_allegato(_allegato("Allegato I bis", righe), avvisi)
+    assert allegato.testo == "per ciascun lavoratore:\n5"
+    assert len(avvisi) == 1 and "allegato I-bis" in avvisi[0] and "((5))" in avvisi[0]
 
 
 def test_allegato_senza_testo() -> None:
