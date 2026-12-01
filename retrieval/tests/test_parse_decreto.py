@@ -91,6 +91,40 @@ def test_art2_nota_tolta(decreto: Decreto) -> None:
     assert not any("AGGIORNAMENTO" in t for t in testi)
 
 
+@pytest.mark.parametrize(
+    ("articolo", "atteso"),
+    [
+        # Valori scritti a mano dalle intestazioni dei <chapter> dell'XML (num | heading), non dal parser.
+        # Un <chapter> apre due livelli: "Capo IV | Disposizioni penali Sezione I SANZIONI".
+        ("55", ("I", "IV", "Disposizioni penali", "I", "Sanzioni")),
+        # Un nuovo Titolo azzera la sezione (prima: Capo IV, Sezione II). "Titolo II | ... Capo I ...".
+        ("62", ("II", "I", "Disposizioni generali", None, None)),
+        # Un nuovo Capo azzera la sezione (prima: Sezione VIII). "Capo III | Sanzioni".
+        ("157", ("IV", "III", "Sanzioni", None, None)),
+        # Sezione tra "((...))" con il punto finale: "((Sezione IV | Ponteggi in legname ... provvisionali.))".
+        (
+            "122",
+            (
+                "IV",
+                "II",
+                "Norme per la prevenzione degli infortuni sul lavoro nelle costruzioni e nei lavori in quota",
+                "IV",
+                "Ponteggi in legname e altre opere provvisionali",
+            ),
+        ),
+        # Capo senza nome: "Titolo X | ESPOSIZIONE AD AGENTI BIOLOGICI Capo I".
+        ("266", ("X", "I", None, None, None)),
+        # Titolo senza capi, dopo il Capo IV del Titolo X: "((Titolo X-bis | PROTEZIONE ...))".
+        ("286-bis", ("X-bis", None, None, None, None)),
+        # Capo tra "((...))": "((Capo III | Sanzioni))".
+        ("297", ("XI", "III", "Sanzioni", None, None)),
+    ],
+)
+def test_posizione_nei_livelli(decreto: Decreto, articolo: str, atteso: tuple[str | None, ...]) -> None:
+    art = _articolo(decreto, articolo)
+    assert (art.titolo, art.capo, art.capo_nome, art.sezione, art.sezione_nome) == atteso
+
+
 def test_art138_tiene_il_valore_modificato(decreto: Decreto) -> None:
     # XML: "non superiore a <ins>((20))</ins> centimetri." -> "((20))" è un valore, non esiste una nota 20.
     assert "non superiore a 20 centimetri" in _comma(_articolo(decreto, "138"), "2").testo
