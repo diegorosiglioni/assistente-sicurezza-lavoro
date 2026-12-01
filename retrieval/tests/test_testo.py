@@ -3,17 +3,51 @@
 Sono funzioni su semplici stringhe: i test non hanno bisogno di XML.
 """
 
-from retrieval.ingest.testo import converti_accenti, nome_leggibile, pulisci_testo
+from retrieval.ingest.testo import converti_accenti, nome_leggibile, numeri_note, pulisci_testo
+
+
+# --- numeri_note -----------------------------------------------------------------
+
+
+def test_numeri_note_trova_tutte_le_note() -> None:
+    testo = (
+        "elementi inefficienti. ((6))\n"
+        "-------------\nAGGIORNAMENTO (6)\nIl D.Lgs. 3 agosto 2009, n. 106 ha disposto...\n"
+        "-------------\nAGGIORNAMENTO (15)\nLa L. 7 luglio 2009, n. 88 ha disposto..."
+    )
+    assert numeri_note(testo) == frozenset({"6", "15"})
+
+
+def test_numeri_note_ignora_cio_che_non_e_una_nota() -> None:
+    # Testo vero ("MODULO DI AGGIORNAMENTO"), un valore "((20))" e un rinvio "(14)": nessuna nota.
+    testo = "7. MODULO DI AGGIORNAMENTO\nnon superiore a ((20)) centimetri. (14)"
+    assert numeri_note(testo) == frozenset()
 
 
 # --- pulisci_testo ---------------------------------------------------------------
 
 
 def test_toglie_marcatori_e_rinvii_e_compatta_spazi() -> None:
-    # "((15))" è un rinvio a nota: deve sparire del tutto, senza lasciare "15".
+    # "((15))" è un rinvio alla nota 15, che esiste: deve sparire del tutto, senza lasciare "15".
     assert (
-        pulisci_testo("((Ogni lavoratore))  deve\n prendersi cura ((15))")
+        pulisci_testo("((Ogni lavoratore))  deve\n prendersi cura ((15))", note=frozenset({"15"}))
         == "Ogni lavoratore deve prendersi cura"
+    )
+
+
+def test_tiene_il_numero_modificato_se_non_ce_la_nota() -> None:
+    # Art. 138, comma 2: "((20))" è il valore modificato, non un rinvio (non esiste una nota 20).
+    assert (
+        pulisci_testo("non superiore a ((20)) centimetri.")
+        == "non superiore a 20 centimetri."
+    )
+
+
+def test_tiene_il_numero_se_le_note_hanno_altri_numeri() -> None:
+    # Conta il numero della nota, non il fatto che ci siano note: la 15 non rende "((20))" un rinvio.
+    assert (
+        pulisci_testo("non superiore a ((20)) centimetri.", note=frozenset({"15"}))
+        == "non superiore a 20 centimetri."
     )
 
 

@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from retrieval.ingest.testo import nome_leggibile, pulisci_testo
+from retrieval.ingest.testo import nome_leggibile, numeri_note, pulisci_testo
 
 # Spazio dei nomi di Akoma Ntoso: tutti i tag dell'XML di Normattiva sono in questo namespace.
 NS = "http://docs.oasis-open.org/legaldocml/ns/akn/3.0"
@@ -122,24 +122,27 @@ def _tag(nome: str) -> str:
     return f"{{{NS}}}{nome}"
 
 
-def _testo(elemento: ET.Element | None) -> str:
-    """Tutto il testo di un elemento, compreso quello dei tag figli, già pulito ("" se manca)."""
+def _testo(elemento: ET.Element | None, note: frozenset[str] = frozenset()) -> str:
+    """Tutto il testo di un elemento, compreso quello dei tag figli, già pulito ("" se manca).
+
+    `note`: numeri delle note dell'articolo che contiene l'elemento (vedi testo.numeri_note).
+    """
     if elemento is None:
         return ""
-    return pulisci_testo("".join(elemento.itertext()))
+    return pulisci_testo("".join(elemento.itertext()), note=note)
 
 
-def _comma_numerato(paragrafo: ET.Element, num: ET.Element) -> Comma:
+def _comma_numerato(paragrafo: ET.Element, num: ET.Element, note: frozenset[str]) -> Comma:
     """Paragrafo regolare: <num> + <content>, oppure <num> + <list> (introduzione + lettere)."""
     numero = _testo(num).rstrip(".")  # "4-bis." -> "4-bis"
     lista = paragrafo.find(_tag("list"))
     if lista is None:
-        return Comma(numero, _testo(paragrafo.find(_tag("content"))), [])
+        return Comma(numero, _testo(paragrafo.find(_tag("content")), note), [])
     lettere = [
-        Lettera(_testo(punto.find(_tag("num"))).rstrip(")"), _testo(punto.find(_tag("content"))))
+        Lettera(_testo(punto.find(_tag("num"))).rstrip(")"), _testo(punto.find(_tag("content")), note))
         for punto in lista.findall(_tag("point"))
     ]
-    return Comma(numero, _testo(lista.find(_tag("intro"))), lettere)
+    return Comma(numero, _testo(lista.find(_tag("intro")), note), lettere)
 
 
 def leggi_articolo(elemento: ET.Element, posizione: Posizione, avvisi: list[str]) -> Articolo:
@@ -157,17 +160,21 @@ def leggi_articolo(elemento: ET.Element, posizione: Posizione, avvisi: list[str]
     if trovato is None:
         avvisa("numero dell'articolo non riconosciuto", testo_num)
 
+    # Le note "AGGIORNAMENTO (N)" stanno fuori dai commi che le richiamano: si cercano nell'articolo intero,
+    # poi si passano a ogni comma perché "((N))" sia tolto solo se è davvero un rinvio a una nota.
+    note = numeri_note(_testo_grezzo(elemento))
+
     commi: list[Comma] = []
     abrogato = False
     # findall cerca solo tra i figli diretti: le <section> con le "Note all'art. N" restano fuori.
     for paragrafo in elemento.findall(_tag("paragraph")):
         num = paragrafo.find(_tag("num"))
         if num is not None:
-            commi.append(_comma_numerato(paragrafo, num))
+            commi.append(_comma_numerato(paragrafo, num, note))
             continue
 
         # Paragrafo senza <num>: si decide guardando il testo pulito. L'ordine dei controlli conta.
-        testo = _testo(paragrafo)
+        testo = _testo(paragrafo, note)
         if not testo:  # era solo "((" o "))" o una nota AGGIORNAMENTO
             continue
         if testo.startswith("ARTICOLO ABROGATO"):
@@ -255,7 +262,9 @@ def leggi_allegato(doc: ET.Element) -> Allegato:
     """Legge un <doc name="Allegato ..."> degli <attachments>."""
     numero = numero_allegato(doc.get("name", ""))
     corpo = doc.find(_tag("mainBody"))
-    testo_intero = pulisci_testo("".join(corpo.itertext()) if corpo is not None else "", a_capo=True)
+    grezzo = _testo_grezzo(corpo)
+    # Qui le note stanno nello stesso testo che si pulisce, ma il criterio è lo stesso degli articoli.
+    testo_intero = pulisci_testo(grezzo, a_capo=True, note=numeri_note(grezzo))
     righe = testo_intero.split("\n")[1:]  # la prima riga è "ALLEGATO VI": la togliamo
     testo = "\n".join(righe)
     return Allegato(

@@ -91,6 +91,29 @@ def test_art2_nota_tolta(decreto: Decreto) -> None:
     assert not any("AGGIORNAMENTO" in t for t in testi)
 
 
+def test_art138_tiene_il_valore_modificato(decreto: Decreto) -> None:
+    # XML: "non superiore a <ins>((20))</ins> centimetri." -> "((20))" è un valore, non esiste una nota 20.
+    assert "non superiore a 20 centimetri" in _comma(_articolo(decreto, "138"), "2").testo
+
+
+def test_allegato_I_bis_tiene_il_valore_modificato(decreto: Decreto) -> None:
+    # Tabella della patente a crediti: la fattispecie 21 toglie "((5))" crediti; la riga dopo è la 22.
+    allegato = next(a for a in decreto.allegati if a.numero == "I-bis")
+    assert "per ciascun lavoratore:\n5\n22\n" in allegato.testo
+
+
+@pytest.mark.parametrize(
+    ("articolo", "comma", "fine"),
+    [
+        ("137", "1", "elementi inefficienti."),  # XML: "inefficienti. ((6))", nota 6 nell'articolo
+        ("232", "1", "politiche sociali."),  # XML: "sociali. ((59))", nota 59
+        ("30", "5-ter", "bilancio dell'INAIL."),  # XML: "INAIL. ((70))", nota 70
+    ],
+)
+def test_rinvii_a_nota_tolti(decreto: Decreto, articolo: str, comma: str, fine: str) -> None:
+    assert _comma(_articolo(decreto, articolo), comma).testo.endswith(fine)
+
+
 def test_art233_sezione_mancante(decreto: Decreto) -> None:
     art = _articolo(decreto, "233")
     assert (art.titolo, art.capo, art.sezione) == ("IX", "II", None)

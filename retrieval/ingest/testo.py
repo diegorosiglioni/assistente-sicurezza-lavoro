@@ -4,7 +4,8 @@ Solo funzioni su stringhe (niente XML), così si testano in una riga. Le usa `pa
 
 Cosa c'è da pulire nel testo di Normattiva:
 - `((` e `))` racchiudono le parti modificate da leggi successive: sono marcatori, non testo;
-- `((15))` è un rinvio a una nota: va tolto del tutto, numero compreso;
+- `((15))` è un rinvio a una nota se la nota 15 esiste (va tolto del tutto, numero compreso),
+  altrimenti è un valore modificato da tenere: art. 138 c.2 "non superiore a ((20)) centimetri";
 - `---- AGGIORNAMENTO (6) ...` è una nota redazionale messa in fondo: va tolta fino alla fine;
 - le lettere accentate sono scritte con l'apostrofo (`e'`, `attivita'`, `perche'`): le convertiamo
   in accenti veri, più vicini alle domande degli utenti e più leggibili nelle fonti mostrate.
@@ -17,8 +18,17 @@ import re
 # re.DOTALL: il "." prende anche gli a capo, così si taglia fino alla fine del testo.
 _NOTA_AGGIORNAMENTO = re.compile(r"-{3,}\s*AGGIORNAMENTO\s*\(\d+\).*", re.DOTALL)
 
-# Rinvio a nota, es. "((15))". Va tolto PRIMA dei marcatori, altrimenti resterebbe "15".
-_RINVIO_NOTA = re.compile(r"\(\(\d+\)\)")
+# Stessa intestazione, senza il ".*" finale: trova il numero di OGNI nota (gruppo 1).
+# Sul file vero tutte le 51 note "AGGIORNAMENTO (N)" sono precedute dai trattini (verificato il 2026-12-01).
+_NUMERO_NOTA = re.compile(r"-{3,}\s*AGGIORNAMENTO\s*\((\d+)\)")
+
+# Numero tra doppie parentesi, es. "((15))". Può essere due cose diverse:
+# - un rinvio alla nota "AGGIORNAMENTO (15)": va tolto del tutto, numero compreso;
+# - un valore modificato da una legge successiva, es. art. 138 c.2 "non superiore a ((20)) centimetri"
+#   o la tabella dell'Allegato I-bis: va tenuto ("20").
+# Si distinguono solo guardando se la nota esiste (parametro `note` di pulisci_testo).
+# Va trattato PRIMA dei marcatori, altrimenti resterebbe "15" anche per i rinvii.
+_NUMERO_TRA_DOPPIE = re.compile(r"\(\((\d+)\)\)")
 
 # Marcatori di modifica.
 _MARCATORE = re.compile(r"\(\(|\)\)")
@@ -61,14 +71,32 @@ def converti_accenti(testo: str) -> str:
     return _ACCENTO.sub(_metti_accento, testo)
 
 
-def pulisci_testo(testo: str, a_capo: bool = False) -> str:
+def numeri_note(testo: str) -> frozenset[str]:
+    """Numeri delle note "AGGIORNAMENTO (N)" presenti nel testo grezzo di un articolo o allegato.
+
+    Serve a pulisci_testo per distinguere un rinvio "((15))" (la nota 15 esiste) da un valore "((20))".
+    Va chiamata sul testo dell'elemento INTERO: negli articoli le note stanno fuori dai commi.
+    """
+    return frozenset(_NUMERO_NOTA.findall(testo))
+
+
+def pulisci_testo(testo: str, a_capo: bool = False, note: frozenset[str] = frozenset()) -> str:
     """Toglie marcatori, rinvii e note, converte gli accenti e compatta gli spazi.
 
     Con `a_capo=True` (usato per gli allegati) gli a capo restano, perché separano i punti:
     ogni riga viene compattata e le righe vuote eliminate.
+
+    `note` sono i numeri delle note "AGGIORNAMENTO (N)" dell'articolo o allegato da cui viene il testo:
+    "((N))" si toglie come rinvio solo se N è tra queste; altrimenti è un valore e resta "N".
     """
+
+    def rinvio_o_valore(corrispondenza: re.Match[str]) -> str:
+        if corrispondenza.group(1) in note:
+            return ""  # rinvio a una nota che esiste: via
+        return corrispondenza.group(0)  # valore: restano "((20))", le parentesi le toglie _MARCATORE
+
     testo = _NOTA_AGGIORNAMENTO.sub("", testo)
-    testo = _RINVIO_NOTA.sub("", testo)
+    testo = _NUMERO_TRA_DOPPIE.sub(rinvio_o_valore, testo)
     testo = _MARCATORE.sub("", testo)
     testo = converti_accenti(testo)
     if a_capo:
