@@ -10,7 +10,8 @@ Design: retrieval/docs/2026-12-01-parse-design.md.
 
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 from retrieval.ingest.testo import nome_leggibile, pulisci_testo
 
@@ -262,3 +263,65 @@ def leggi_allegato(doc: ET.Element) -> Allegato:
         abrogato=testo.startswith("ALLEGATO ABROGATO"),
         solo_immagini=numero in ALLEGATI_SOLO_IMMAGINI,
     )
+
+
+# --- Il decreto intero ---------------------------------------------------------------
+
+# Il file nella repo, ricavato dalla posizione di questo file (retrieval/ingest/parse.py -> radice
+# della repo): nessun percorso assoluto scritto nel codice. Usato dal comando di controllo e dai test.
+PERCORSO_PREDEFINITO: Path = Path(__file__).resolve().parents[2] / "data" / "raw" / "dlgs81_2008_akn.xml"
+
+
+def _testo_grezzo(elemento: ET.Element | None) -> str:
+    """Testo di un elemento così com'è (lo pulisce poi dividi_intestazione)."""
+    return "".join(elemento.itertext()) if elemento is not None else ""
+
+
+def _apri_livello(
+    posizione: Posizione | None, livello: str, numero: str, nome: str | None, avvisi: list[str]
+) -> Posizione | None:
+    """Nuova posizione dopo l'apertura di un livello. Titolo azzera capo e sezione; Capo azzera la sezione."""
+    if livello == "Titolo":
+        return Posizione(numero, nome or "")
+    if posizione is None:
+        avvisi.append(f"{livello} {numero} aperto prima di qualsiasi Titolo")
+        return None
+    if livello == "Capo":
+        return replace(posizione, capo=numero, capo_nome=nome, sezione=None, sezione_nome=None)
+    # Sezione. Nel Titolo IX, Capo II l'XML apre la Sezione II senza una Sezione I: lo segnaliamo
+    # e gli articoli prima restano con sezione None (non inventiamo una sezione che il testo non dice).
+    if numero != "I" and posizione.sezione is None:
+        avvisi.append(
+            f"Titolo {posizione.titolo}, Capo {posizione.capo}: si apre la Sezione {numero} senza le precedenti"
+        )
+    return replace(posizione, sezione=numero, sezione_nome=nome)
+
+
+def leggi_decreto(percorso: Path) -> Decreto:
+    """Legge tutto il decreto: articoli con la loro posizione, allegati e avvisi.
+
+    Nell'XML i <chapter> sono piatti (una "Sezione II" viene DOPO il suo Capo, non dentro): per sapere
+    dove si trova un articolo si scorrono i <chapter> in ordine ricordando cosa si è aperto prima.
+    """
+    radice = ET.parse(percorso).getroot()
+    avvisi: list[str] = []
+    articoli: list[Articolo] = []
+    posizione: Posizione | None = None
+
+    for capitolo in radice.iterfind(f".//{_tag('body')}/{_tag('chapter')}"):
+        livelli = dividi_intestazione(
+            _testo_grezzo(capitolo.find(_tag("num"))), _testo_grezzo(capitolo.find(_tag("heading")))
+        )
+        if not livelli:
+            avvisi.append(f"intestazione senza Titolo, Capo o Sezione ({_testo_grezzo(capitolo)[:60]})")
+        for livello, numero, nome in livelli:
+            posizione = _apri_livello(posizione, livello, numero, nome, avvisi)
+
+        for elemento in capitolo.findall(_tag("article")):
+            if posizione is None:
+                avvisi.append(f"articolo fuori da un Titolo, non letto ({_testo_grezzo(elemento)[:60]})")
+                continue
+            articoli.append(leggi_articolo(elemento, posizione, avvisi))
+
+    allegati = [leggi_allegato(doc) for doc in radice.iterfind(f".//{_tag('attachments')}//{_tag('doc')}")]
+    return Decreto(articoli=articoli, allegati=allegati, avvisi=avvisi)

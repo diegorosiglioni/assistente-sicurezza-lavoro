@@ -1,0 +1,114 @@
+"""Test del parser sul file VERO (data/raw/dlgs81_2008_akn.xml).
+
+I valori attesi non vengono dal parser: sono i valori del contratto (TITOLI_VALIDI, ALLEGATI_VALIDI),
+conteggi fatti sul file e metadati già verificati a mano su Normattiva per il mock.
+Se uno di questi test fallisce si cerca la causa (systematic-debugging): mai adattare il test al risultato.
+"""
+
+import re
+
+import pytest
+
+from retrieval.ingest.parse import (
+    ALLEGATI_SOLO_IMMAGINI,
+    PERCORSO_PREDEFINITO,
+    Articolo,
+    Comma,
+    Decreto,
+    leggi_decreto,
+)
+from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI
+
+
+@pytest.fixture(scope="module")
+def decreto() -> Decreto:
+    """Il decreto letto una sola volta per tutti i test del file (scope="module")."""
+    return leggi_decreto(PERCORSO_PREDEFINITO)
+
+
+def _articolo(decreto: Decreto, numero: str) -> Articolo:
+    return next(a for a in decreto.articoli if a.numero == numero)
+
+
+def _comma(articolo: Articolo, numero: str) -> Comma:
+    return next(c for c in articolo.commi if c.numero == numero)
+
+
+def _tutti_i_testi(decreto: Decreto) -> list[str]:
+    """Ogni testo del decreto: allegati, rubriche, commi e lettere."""
+    testi = [a.testo for a in decreto.allegati]
+    for articolo in decreto.articoli:
+        testi.append(articolo.rubrica)
+        for comma in articolo.commi:
+            testi.append(comma.testo)
+            testi.extend(lettera.testo for lettera in comma.lettere)
+    return testi
+
+
+def test_titoli_come_nel_contratto(decreto: Decreto) -> None:
+    # dict.fromkeys tiene i valori distinti nell'ordine in cui compaiono.
+    assert list(dict.fromkeys(a.titolo for a in decreto.articoli)) == TITOLI_VALIDI
+
+
+def test_allegati_come_nel_contratto(decreto: Decreto) -> None:
+    assert [a.numero for a in decreto.allegati] == ALLEGATI_VALIDI
+
+
+def test_numero_articoli(decreto: Decreto) -> None:
+    assert len(decreto.articoli) == 321
+    # 6 articoli "ARTICOLO ABROGATO" (contati sul file il 2026-12-01; il design diceva 8 per errore).
+    assert [a.numero for a in decreto.articoli if a.abrogato] == ["103", "166", "171", "179", "265", "303"]
+    assert len({a.numero for a in decreto.articoli}) == 321  # numeri unici
+
+
+def test_art20_come_nel_mock(decreto: Decreto) -> None:
+    art = _articolo(decreto, "20")
+    assert (art.titolo, art.titolo_nome) == ("I", "Principi comuni")
+    assert (art.capo, art.capo_nome) == ("III", "Gestione della prevenzione nei luoghi di lavoro")
+    assert (art.sezione, art.sezione_nome) == ("I", "Misure di tutela e obblighi")
+    assert art.rubrica == "Obblighi dei lavoratori"
+    assert art.commi[0].testo.startswith("Ogni lavoratore deve prendersi cura della propria salute")
+
+
+def test_art73_comma_4(decreto: Decreto) -> None:
+    art = _articolo(decreto, "73")
+    assert (art.titolo, art.capo, art.sezione) == ("III", "I", None)
+    assert "attrezzature in modo idoneo e sicuro" in _comma(art, "4").testo
+
+
+def test_art37_comma_2_lettere(decreto: Decreto) -> None:
+    assert [l.numero for l in _comma(_articolo(decreto, "37"), "2").lettere] == ["a", "b", "b-bis"]
+
+
+def test_art208_lettere_riattaccate(decreto: Decreto) -> None:
+    assert [l.numero for l in _comma(_articolo(decreto, "208"), "6").lettere] == list("abcdefg")
+
+
+def test_art2_nota_tolta(decreto: Decreto) -> None:
+    art = _articolo(decreto, "2")
+    testi = [c.testo for c in art.commi] + [l.testo for c in art.commi for l in c.lettere]
+    assert not any("AGGIORNAMENTO" in t for t in testi)
+
+
+def test_art233_sezione_mancante(decreto: Decreto) -> None:
+    art = _articolo(decreto, "233")
+    assert (art.titolo, art.capo, art.sezione) == ("IX", "II", None)
+    assert any("Titolo IX" in avviso for avviso in decreto.avvisi)
+
+
+def test_testo_pulito(decreto: Decreto) -> None:
+    rimasti: set[str] = set()
+    for testo in _tutti_i_testi(decreto):
+        assert "((" not in testo and "))" not in testo
+        assert "AGGIORNAMENTO (" not in testo
+        # Vocale + apostrofo non seguito da lettera, anche nelle parole di una lettera ("e'", "c'e'").
+        rimasti.update(m.lower() for m in re.findall(r"(\w*[aeiou])'(?![A-Za-z])", testo, re.IGNORECASE))
+    assert rimasti <= {"po", "gru", "autogru", "occorrere", "raccomandato"}
+
+
+def test_allegati_speciali(decreto: Decreto) -> None:
+    assert {a.numero for a in decreto.allegati if a.solo_immagini} == ALLEGATI_SOLO_IMMAGINI
+    assert [a.numero for a in decreto.allegati if a.abrogato] == ["XXXIX"]
+    nomi = {a.numero: a.nome for a in decreto.allegati}
+    assert nomi["VI"] == "Disposizioni concernenti l'uso delle attrezzature di lavoro"
+    assert nomi["XVII"] == "Idoneità tecnico professionale"

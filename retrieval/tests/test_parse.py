@@ -5,6 +5,7 @@ test_parse_decreto.py.
 """
 
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 from retrieval.ingest.parse import (
     Comma,
@@ -13,6 +14,7 @@ from retrieval.ingest.parse import (
     dividi_intestazione,
     leggi_allegato,
     leggi_articolo,
+    leggi_decreto,
     numero_allegato,
 )
 
@@ -248,3 +250,59 @@ def test_nota_in_fondo_tolta() -> None:
     righe = ["ALLEGATO IV", "REQUISITI", "1. Testo vero", "-----------", "AGGIORNAMENTO (70)", "La L. 11 marzo 2026"]
     allegato = leggi_allegato(_allegato("Allegato IV", righe))
     assert allegato.testo == "REQUISITI\n1. Testo vero"
+
+
+# --- leggi_decreto (XML piccolo) ----------------------------------------------------
+
+
+def _capitolo(num: str, heading: str, *articoli: str) -> str:
+    """Un <chapter> con gli articoli dati (numeri), ognuno con un comma."""
+    interno = "".join(
+        f"<article><num>Art. {n}.</num><heading>Rubrica {n}</heading>{_par('Testo', '1.')}</article>"
+        for n in articoli
+    )
+    return f"<chapter><num>{num}</num><heading>{heading}</heading>{interno}</chapter>"
+
+
+def _decreto(cartella: Path, capitoli: str, allegati: str = "") -> Path:
+    """Scrive un piccolo XML Akoma Ntoso nella cartella temporanea del test e ne restituisce il percorso."""
+    xml = (
+        f'<akomaNtoso xmlns="{NS}"><act><body>{capitoli}</body>'
+        f"<attachments>{allegati}</attachments></act></akomaNtoso>"
+    )
+    percorso = cartella / "decreto.xml"
+    percorso.write_text(xml, encoding="utf-8")
+    return percorso
+
+
+def test_posizione_si_eredita_e_si_azzera(tmp_path: Path) -> None:
+    # tmp_path: cartella temporanea fornita da pytest, diversa per ogni test.
+    capitoli = (
+        _capitolo("Titolo I", "PRINCIPI COMUNI Capo I Disposizioni generali", "1")
+        + _capitolo("Capo II", "Sistema istituzionale", "5")
+        + _capitolo("Titolo II", "LUOGHI DI LAVORO", "62")
+    )
+    decreto = leggi_decreto(_decreto(tmp_path, capitoli))
+    art1, art5, art62 = decreto.articoli
+    assert (art1.titolo, art1.capo, art1.capo_nome) == ("I", "I", "Disposizioni generali")
+    assert (art5.titolo, art5.titolo_nome, art5.capo) == ("I", "Principi comuni", "II")
+    assert (art62.titolo, art62.titolo_nome, art62.capo) == ("II", "Luoghi di lavoro", None)
+    assert decreto.avvisi == []
+
+
+def test_sezione_mancante_genera_avviso(tmp_path: Path) -> None:
+    capitoli = (
+        _capitolo("Titolo IX", "SOSTANZE PERICOLOSE Capo II Protezione da agenti cancerogeni", "233")
+        + _capitolo("Sezione II", "Obblighi del datore di lavoro", "235")
+    )
+    decreto = leggi_decreto(_decreto(tmp_path, capitoli))
+    art233, art235 = decreto.articoli
+    assert art233.sezione is None  # non si inventa una "Sezione I"
+    assert (art235.sezione, art235.sezione_nome) == ("II", "Obblighi del datore di lavoro")
+    assert len(decreto.avvisi) == 1 and "Sezione II" in decreto.avvisi[0]
+
+
+def test_legge_gli_allegati_in_ordine(tmp_path: Path) -> None:
+    allegato = '<attachment><doc name="Allegato I"><mainBody><p>ALLEGATO I\nNome</p></mainBody></doc></attachment>'
+    decreto = leggi_decreto(_decreto(tmp_path, _capitolo("Titolo I", "PRINCIPI COMUNI", "1"), allegato))
+    assert [a.numero for a in decreto.allegati] == ["I"]
