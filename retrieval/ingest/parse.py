@@ -8,7 +8,9 @@ scartato in silenzio: finisce in `Decreto.avvisi`.
 Design: retrieval/docs/2026-12-01-parse-design.md.
 """
 
+import argparse
 import re
+import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -325,3 +327,55 @@ def leggi_decreto(percorso: Path) -> Decreto:
 
     allegati = [leggi_allegato(doc) for doc in radice.iterfind(f".//{_tag('attachments')}//{_tag('doc')}")]
     return Decreto(articoli=articoli, allegati=allegati, avvisi=avvisi)
+
+
+# --- Comando di controllo ------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Stampa statistiche, avvisi e un articolo, per controllare a occhio il risultato del parser.
+
+    Uso: python -m retrieval.ingest.parse [percorso] [--articolo 37]
+    `argv` serve ai test (None = argomenti veri della riga di comando).
+    """
+    parser = argparse.ArgumentParser(description="Controllo del parser del D.Lgs. 81/2008.")
+    parser.add_argument("percorso", nargs="?", type=Path, default=PERCORSO_PREDEFINITO, help="file XML")
+    parser.add_argument("--articolo", default="20", help='articolo da stampare, es. "37" o "73-bis"')
+    argomenti = parser.parse_args(argv)
+
+    decreto = leggi_decreto(argomenti.percorso)
+    articoli, allegati = decreto.articoli, decreto.allegati
+    commi = [c for a in articoli for c in a.commi]
+
+    print(f"Titoli: {len({a.titolo for a in articoli})}")
+    print(f"Articoli: {len(articoli)} (abrogati: {sum(a.abrogato for a in articoli)})")
+    print(f"Commi: {len(commi)}, lettere: {sum(len(c.lettere) for c in commi)}")
+    print(
+        f"Allegati: {len(allegati)} (abrogati: {sum(a.abrogato for a in allegati)}, "
+        f"solo immagini: {sum(a.solo_immagini for a in allegati)})"
+    )
+    print(f"Avvisi: {len(decreto.avvisi)}")
+    for avviso in decreto.avvisi:
+        print(f"  - {avviso}")
+
+    scelto = next((a for a in articoli if a.numero == argomenti.articolo), None)
+    if scelto is None:
+        print(f"\nArticolo {argomenti.articolo} non trovato.")
+        return
+    print(f"\nArt. {scelto.numero} - {scelto.rubrica}")
+    print(f"Titolo {scelto.titolo} ({scelto.titolo_nome})")
+    if scelto.capo:
+        print(f"Capo {scelto.capo} ({scelto.capo_nome})")
+    if scelto.sezione:
+        print(f"Sezione {scelto.sezione} ({scelto.sezione_nome})")
+    for comma in scelto.commi:
+        print(f"\n  [{comma.numero or '-'}] {comma.testo}")
+        for lettera in comma.lettere:
+            print(f"      {lettera.numero}) {lettera.testo}")
+
+
+if __name__ == "__main__":
+    # Accenti leggibili anche quando l'uscita è rediretta su file o in una pipe (su Windows
+    # altrimenti si userebbe la codifica di sistema).
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    main()

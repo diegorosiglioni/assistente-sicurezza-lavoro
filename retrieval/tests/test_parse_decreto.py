@@ -16,6 +16,7 @@ from retrieval.ingest.parse import (
     Comma,
     Decreto,
     leggi_decreto,
+    main,
 )
 from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI
 
@@ -112,3 +113,12 @@ def test_allegati_speciali(decreto: Decreto) -> None:
     nomi = {a.numero: a.nome for a in decreto.allegati}
     assert nomi["VI"] == "Disposizioni concernenti l'uso delle attrezzature di lavoro"
     assert nomi["XVII"] == "Idoneità tecnico professionale"
+
+
+def test_comando_di_controllo(capsys: pytest.CaptureFixture[str]) -> None:
+    # capsys cattura ciò che main() stampa, così il test può leggerlo.
+    main(["--articolo", "73"])
+    uscita = capsys.readouterr().out
+    assert "Articoli: 321" in uscita
+    assert "Allegati: 55" in uscita
+    assert "Art. 73 - Informazione, formazione e addestramento" in uscita
