@@ -198,7 +198,7 @@ def leggi_articolo(elemento: ET.Element, posizione: Posizione, avvisi: list[str]
 
     return Articolo(
         numero=numero,
-        rubrica=_testo(elemento.find(_tag("heading"))),  # "" negli articoli abrogati
+        rubrica=_testo(elemento.find(_tag("heading")), note),  # "" negli articoli abrogati
         titolo=posizione.titolo,
         titolo_nome=posizione.titolo_nome,
         capo=posizione.capo,

@@ -93,6 +93,16 @@ def test_comma_semplice() -> None:
     assert avvisi == []
 
 
+def test_rinvio_nella_rubrica_tolto() -> None:
+    # Le note valgono per tutto l'articolo: anche un rinvio nella rubrica va tolto.
+    nota = _par("---------- AGGIORNAMENTO (15) La L. 7 luglio 2009, n. 88 ha disposto...")
+    elemento = ET.fromstring(
+        f'<article xmlns="{NS}"><num>Art. 20.</num><heading>Obblighi dei lavoratori ((15))</heading>'
+        f'{_par("Testo.", "1.")}{nota}</article>'
+    )
+    assert leggi_articolo(elemento, POS, []).rubrica == "Obblighi dei lavoratori"
+
+
 def test_comma_con_lettere() -> None:
     lista = (
         "<paragraph><num>2.</num><list><intro><p>I lavoratori devono: </p></intro>"
