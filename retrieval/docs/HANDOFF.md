@@ -1,6 +1,6 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-01**, quarta sessione. Consegna del progetto: 16 dicembre 2026.
+Ultimo aggiornamento: **2026-12-01**, fine della quarta sessione. Consegna del progetto: 16 dicembre 2026.
 
 ## Dove siamo
 
@@ -9,7 +9,7 @@ Ultimo aggiornamento: **2026-12-01**, quarta sessione. Consegna del progetto: 16
 | Download del D.Lgs. 81/2008 vigente + ricognizione della struttura | **fatto** (`data/raw/`) |
 | Contratto `cerca_normativa` | **in `main`**: PR #1 unita da Federica il 2026-12-01 (merge commit `930b065`) |
 | Mock di `cerca_normativa` | **in `main`**: PR #2 unita da Federica il 2026-12-01 (merge commit `bb878bc`) |
-| Parser `retrieval/ingest/parse.py` (compito 3) | **finito e rivisto due volte**: 123 test verdi, artt. 37 e 138 identici a Normattiva; PR verso `main` da aprire con l'ok di Diego |
+| Parser `retrieval/ingest/parse.py` (compito 3) | **finito e rivisto due volte**: 123 test verdi, artt. 37 e 138 identici a Normattiva; branch **pushato** (22 commit verso `main`, nessun conflitto). **PR non ancora aperta**: Diego non ha ancora dato l'ok |
 | `docker compose build ingest` | verificato il 2026-12-01 (Dockerfile ancora segnaposto); `.env` creato da `.env.example` |
 
 Su entrambe le PR GitHub non registra nessuna revisione, solo il merge: probabilmente Federica approva
@@ -68,9 +68,16 @@ confronto parola per parola con `difflib`): art. 138 identico (168 parole), art.
 
 ## Cose da fare, in ordine
 
-1. **PR del parser** verso `main` (revisore Federica, che deve premere "Submit review"), dopo l'ok di Diego.
+1. **PR del parser** verso `main`: mostrare a Diego la bozza e aprirla **solo dopo il suo ok**. Bozza pronta
+   (locale, ignorata da git): `.superpowers/sdd/2026-12-01-parse-piano/pr-descrizione.md`. Titolo proposto
+   `retrieval: parser del D.Lgs. 81/2008 da Normattiva (parse.py)`, revisore `federicacanton25` (che deve
+   premere "Submit review"). Comando: `gh pr create --base main --head retrieval/parsing-normattiva
+   --reviewer federicacanton25 --title "..." --body-file <bozza>`. Prima ricontrollare test e numeri
+   (la bozza dice 123 test e 3 avvisi).
 2. **Domande di verifica**, una alla volta, aspettando la risposta:
-   - **mock** (le 1–3 sono fatte, la 4 è stata posta il 2026-12-01): perché `type(k) is int` e non `isinstance`;
+   - **mock** (le 1–3 sono fatte; la 4 è stata **posta il 2026-12-01 ma Diego non ha ancora risposto**: ripartire
+     da lì): perché `type(k) is int` e non `isinstance` (`search.py:100`; con `isinstance`, `k=True` passerebbe
+     come `k=1` perché `bool` è sottoclasse di `int`);
      perché `titolo` + `allegato` insieme è `PARAMETRI_NON_VALIDI` e non `NESSUN_RISULTATO`; perché la
      normalizzazione dei filtri avviene prima di tutti i controlli; come le parole chiave nascoste fanno trovare
      l'art. 73 senza mai comparire nel `testo`; perché "quanto dura il corso per il carrello" deve dare
@@ -138,20 +145,25 @@ Registri completi (locali, ignorati da git): `.superpowers/sdd/2026-12-01-parse-
   `PYTHONIOENCODING=utf-8`.
 - Per scrivere file con regex, `\n` o apostrofi usare gli strumenti Write/Edit, non heredoc in Bash. Python su
   Windows scrive i file con CRLF: dopo uno script che riscrive un file, riportarlo a LF.
-- Normattiva: lo strumento di lettura web taglia le pagine; per un confronto parola per parola scaricare l'HTML
-  con `curl` in una cartella temporanea e leggere `<div class="bodyTesto">`.
+- Normattiva: lo strumento di lettura web taglia le pagine e l'estensione Chrome non era collegata; per un
+  confronto parola per parola scaricare l'HTML con `curl` in una cartella temporanea e leggere
+  `<div class="bodyTesto">` (attenzione: i link spezzano `dell'<a>articolo`). Confronto di tutti i 321 articoli
+  possibile, ma sono 321 richieste al sito: non fatto senza l'ok di Diego.
 
 ## Prompt per ripartire (da incollare all'inizio della prossima sessione)
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima, in quest'ordine:
 CLAUDE.local.md e retrieval/docs/HANDOFF.md (soprattutto "Dove siamo" e "Cose da fare").
-Fai git fetch e dimmi se Federica o Gabriele hanno pushato qualcosa di nuovo e a che punto
-è la PR del parser.
+Siamo sul branch retrieval/parsing-normattiva (pushato, PR del parser NON ancora aperta).
+Fai git fetch e dimmi se Federica o Gabriele hanno pushato qualcosa di nuovo.
 
 Oggi, in sessione e passo per passo:
-1. Domande di verifica rimaste dell'HANDOFF, UNA ALLA VOLTA, aspettando la mia risposta.
-2. superpowers:brainstorming per retrieval/ingest/chunk.py (compito 4), poi
+1. Ricontrolla test e numeri, mostrami la bozza della PR del parser
+   (.superpowers/sdd/2026-12-01-parse-piano/pr-descrizione.md) e aprila solo dopo il mio ok.
+2. Domande di verifica dell'HANDOFF, UNA ALLA VOLTA, aspettando la mia risposta:
+   si riparte dalla 4 del mock (type(k) is int), poi parser e correzione dell'art. 138.
+3. superpowers:brainstorming per retrieval/ingest/chunk.py (compito 4), poi
    superpowers:writing-plans; non scrivere codice prima che io approvi il design.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
