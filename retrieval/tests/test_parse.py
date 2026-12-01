@@ -6,7 +6,15 @@ test_parse_decreto.py.
 
 import xml.etree.ElementTree as ET
 
-from retrieval.ingest.parse import Comma, Lettera, Posizione, dividi_intestazione, leggi_articolo
+from retrieval.ingest.parse import (
+    Comma,
+    Lettera,
+    Posizione,
+    dividi_intestazione,
+    leggi_allegato,
+    leggi_articolo,
+    numero_allegato,
+)
 
 # Spazio dei nomi di Akoma Ntoso: tutti i tag dell'XML di Normattiva sono in questo namespace.
 NS = "http://docs.oasis-open.org/legaldocml/ns/akn/3.0"
@@ -158,3 +166,85 @@ def test_ignora_note_all_articolo() -> None:
 def test_numero_bis() -> None:
     art = leggi_articolo(_articolo(_par("Testo", "1."), numero="Art. 73-bis."), POS, [])
     assert art.numero == "73-bis"
+
+
+# --- allegati ----------------------------------------------------------------------
+
+
+def _allegato(nome: str, righe: list[str]) -> ET.Element:
+    """Costruisce un <doc name="Allegato ..."> con il testo dato, una riga per elemento."""
+    testo = "\n".join(righe)
+    return ET.fromstring(f'<doc xmlns="{NS}" name="{nome}"><mainBody><p>{testo}</p></mainBody></doc>')
+
+
+def test_numero_allegato() -> None:
+    assert numero_allegato("Allegato VI") == "VI"
+    assert numero_allegato("Allegato I bis") == "I-bis"
+    assert numero_allegato("Allegato III-Allegato 3A") == "3A"
+    assert numero_allegato("Allegato XLIII ter") == "XLIII-ter"
+
+
+def test_allegato_normale() -> None:
+    righe = [
+        "ALLEGATO VI",
+        "((",
+        "DISPOSIZIONI CONCERNENTI L'USO DELLE ATTREZZATURE DI LAVORO",
+        "1.1 Le attrezzature e' bene",
+        "))",
+    ]
+    allegato = leggi_allegato(_allegato("Allegato VI", righe))
+    assert allegato.numero == "VI"
+    assert allegato.nome == "Disposizioni concernenti l'uso delle attrezzature di lavoro"
+    # La riga "ALLEGATO VI" è tolta; gli a capo tra i punti restano.
+    assert allegato.testo == "DISPOSIZIONI CONCERNENTI L'USO DELLE ATTREZZATURE DI LAVORO\n1.1 Le attrezzature è bene"
+    assert allegato.abrogato is False
+    assert allegato.solo_immagini is False
+
+
+def test_nome_dopo_riferimento_articolo() -> None:
+    allegato = leggi_allegato(
+        _allegato("Allegato I", ["ALLEGATO I", "(articolo 14, comma 1)", "Fattispecie di violazione"])
+    )
+    assert allegato.nome == "Fattispecie di violazione"
+
+
+def test_nome_assente_se_inizia_con_parte_o_lettera() -> None:
+    allegato = leggi_allegato(
+        _allegato("Allegato XX", ["ALLEGATO XX", "A. Costruzione e impiego di scale portatili"])
+    )
+    assert allegato.nome is None
+
+
+def test_nomi_corretti_a_mano() -> None:
+    xlix = ["ALLEGATO XLIX", "RIPARTIZIONE DELLE AREE IN CUI POSSONO FORMARSI ATMOSFERE ESPLOSIVE OSSERVAZIONE PRELIMINARE."]
+    assert leggi_allegato(_allegato("Allegato XLIX", xlix)).nome == (
+        "Ripartizione delle aree in cui possono formarsi atmosfere esplosive"
+    )
+    xxviii = ["Allegato XXVIII", "PRESCRIZIONI PER LA SEGNALAZIONE Dl OSTACOLI"]
+    assert leggi_allegato(_allegato("Allegato XXVIII", xxviii)).nome == (
+        "Prescrizioni per la segnalazione di ostacoli e di punti di pericolo "
+        "e per la segnalazione delle vie di circolazione"
+    )
+    # Sigla in maiuscole e minuscole: il nome non è tutto maiuscolo, e il punto finale è della sigla.
+    xxii = ["ALLEGATO XXII", "CONTENUTI MINIMI DEL Pi.M.U.S."]
+    assert leggi_allegato(_allegato("Allegato XXII", xxii)).nome == "Contenuti minimi del Pi.M.U.S."
+
+
+def test_allegato_abrogato() -> None:
+    allegato = leggi_allegato(
+        _allegato("Allegato XXXIX", ["ALLEGATO XXXIX", "((ALLEGATO ABROGATO DAL D.LGS. 4 SETTEMBRE 2024, N. 135))"])
+    )
+    assert allegato.abrogato is True
+    assert allegato.nome is None
+
+
+def test_solo_immagini() -> None:
+    grafico = ["Parte di provvedimento in formato grafico"]
+    assert leggi_allegato(_allegato("Allegato VII", ["ALLEGATO VII", *grafico])).solo_immagini is True
+    assert leggi_allegato(_allegato("Allegato VIII", ["Allegato VIII", "INDICAZIONI"])).solo_immagini is False
+
+
+def test_nota_in_fondo_tolta() -> None:
+    righe = ["ALLEGATO IV", "REQUISITI", "1. Testo vero", "-----------", "AGGIORNAMENTO (70)", "La L. 11 marzo 2026"]
+    allegato = leggi_allegato(_allegato("Allegato IV", righe))
+    assert allegato.testo == "REQUISITI\n1. Testo vero"

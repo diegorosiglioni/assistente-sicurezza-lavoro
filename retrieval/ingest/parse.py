@@ -198,3 +198,67 @@ def leggi_articolo(elemento: ET.Element, posizione: Posizione, avvisi: list[str]
         commi=commi,
         abrogato=abrogato,
     )
+
+
+# --- Allegati ----------------------------------------------------------------------
+
+# Allegati validi ma senza testo indicizzabile: pubblicati come immagine ("Parte di provvedimento in
+# formato grafico"). Elenco preso dal contratto (docs/contratti.md); XXXIX è abrogato e si riconosce a parte.
+# Fisso e non dedotto dal testo: XXXVII e LI hanno qualche riga vera (titoli, didascalie) oltre alle immagini.
+ALLEGATI_SOLO_IMMAGINI: frozenset[str] = frozenset({"3A", "VII", "XXXVII", "XXXVIII", "XLIII", "XLV", "LI"})
+
+# Nomi per cui la regola automatica non regge, verificati a mano sul file il 2026-12-01.
+_NOMI_CORRETTI: dict[str, str | None] = {
+    # La prima riga è un frammento di tabella: "(Malattia professionale correlate all'amianto".
+    "XLIII-ter": None,
+    # La riga del nome continua con "OSSERVAZIONE PRELIMINARE.".
+    "XLIX": "Ripartizione delle aree in cui possono formarsi atmosfere esplosive",
+    # Refuso dell'originale "Dl" (D + elle minuscola) al posto di "DI": il nome non risulta tutto maiuscolo.
+    "XXVIII": (
+        "Prescrizioni per la segnalazione di ostacoli e di punti di pericolo "
+        "e per la segnalazione delle vie di circolazione"
+    ),
+    # Sigla mista "Pi.M.U.S.": il nome non è tutto maiuscolo e il punto finale è della sigla.
+    "XXII": "Contenuti minimi del Pi.M.U.S.",
+}
+
+# Prime righe che sono già testo dell'allegato e non un nome.
+_NON_NOMI = ("A.", "Parte", "|", "ALLEGATO ABROGATO")
+
+
+def numero_allegato(nome_xml: str) -> str:
+    """Nome dell'XML -> numero nella forma del contratto.
+
+    "Allegato VI" -> "VI"; "Allegato I bis" -> "I-bis"; "Allegato III-Allegato 3A" -> "3A".
+    """
+    numero = nome_xml.rsplit("Allegato ", 1)[-1]  # testo dopo l'ULTIMO "Allegato "
+    return numero.strip().replace(" ", "-")
+
+
+def _nome_allegato(numero: str, righe: list[str]) -> str | None:
+    """Il nome è la prima riga del testo, saltando i rinvii "(articolo 14, comma 1)"."""
+    if numero in _NOMI_CORRETTI:
+        return _NOMI_CORRETTI[numero]
+    for riga in righe:
+        if riga.lower().startswith("(articol"):
+            continue
+        if riga.startswith(_NON_NOMI):  # startswith accetta una tupla: vero se inizia con uno qualsiasi
+            return None
+        return nome_leggibile(riga.rstrip("."))
+    return None
+
+
+def leggi_allegato(doc: ET.Element) -> Allegato:
+    """Legge un <doc name="Allegato ..."> degli <attachments>."""
+    numero = numero_allegato(doc.get("name", ""))
+    corpo = doc.find(_tag("mainBody"))
+    testo_intero = pulisci_testo("".join(corpo.itertext()) if corpo is not None else "", a_capo=True)
+    righe = testo_intero.split("\n")[1:]  # la prima riga è "ALLEGATO VI": la togliamo
+    testo = "\n".join(righe)
+    return Allegato(
+        numero=numero,
+        nome=_nome_allegato(numero, righe),
+        testo=testo,
+        abrogato=testo.startswith("ALLEGATO ABROGATO"),
+        solo_immagini=numero in ALLEGATI_SOLO_IMMAGINI,
+    )
