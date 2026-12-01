@@ -122,14 +122,21 @@ def _tag(nome: str) -> str:
     return f"{{{NS}}}{nome}"
 
 
+def _testo_grezzo(elemento: ET.Element | None) -> str:
+    """Tutto il testo di un elemento, compreso quello dei tag figli, così com'è ("" se manca).
+
+    Serve dove il testo va guardato prima della pulizia: note di articoli e allegati (numeri_note,
+    valori_modificati), intestazioni dei livelli (dividi_intestazione), messaggi degli avvisi.
+    """
+    return "".join(elemento.itertext()) if elemento is not None else ""
+
+
 def _testo(elemento: ET.Element | None, note: frozenset[str] = frozenset()) -> str:
-    """Tutto il testo di un elemento, compreso quello dei tag figli, già pulito ("" se manca).
+    """Tutto il testo di un elemento, già pulito ("" se manca).
 
     `note`: numeri delle note dell'articolo che contiene l'elemento (vedi testo.numeri_note).
     """
-    if elemento is None:
-        return ""
-    return pulisci_testo("".join(elemento.itertext()), note=note)
+    return pulisci_testo(_testo_grezzo(elemento), note=note)
 
 
 def _comma_numerato(paragrafo: ET.Element, num: ET.Element, note: frozenset[str]) -> Comma:
@@ -302,11 +309,6 @@ def leggi_allegato(doc: ET.Element, avvisi: list[str]) -> Allegato:
 # Il file nella repo, ricavato dalla posizione di questo file (retrieval/ingest/parse.py -> radice
 # della repo): nessun percorso assoluto scritto nel codice. Usato dal comando di controllo e dai test.
 PERCORSO_PREDEFINITO: Path = Path(__file__).resolve().parents[2] / "data" / "raw" / "dlgs81_2008_akn.xml"
-
-
-def _testo_grezzo(elemento: ET.Element | None) -> str:
-    """Testo di un elemento così com'è (lo pulisce poi dividi_intestazione)."""
-    return "".join(elemento.itertext()) if elemento is not None else ""
 
 
 def _apri_livello(
