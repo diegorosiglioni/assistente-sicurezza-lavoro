@@ -194,7 +194,7 @@ def test_allegato_normale() -> None:
         "1.1 Le attrezzature e' bene",
         "))",
     ]
-    allegato = leggi_allegato(_allegato("Allegato VI", righe))
+    allegato = leggi_allegato(_allegato("Allegato VI", righe), [])
     assert allegato.numero == "VI"
     assert allegato.nome == "Disposizioni concernenti l'uso delle attrezzature di lavoro"
     # La riga "ALLEGATO VI" è tolta; gli a capo tra i punti restano.
@@ -203,38 +203,57 @@ def test_allegato_normale() -> None:
     assert allegato.solo_immagini is False
 
 
+def test_intestazione_tolta_senza_avvisi() -> None:
+    # Sul file vero la prima riga è "ALLEGATO VI" (45 volte) o "Allegato VIII" (10): entrambe vanno bene.
+    avvisi: list[str] = []
+    leggi_allegato(_allegato("Allegato VI", ["ALLEGATO VI", "1.1 Testo"]), avvisi)
+    leggi_allegato(_allegato("Allegato VIII", ["Allegato VIII", "1.1 Testo"]), avvisi)
+    assert avvisi == []
+
+
+def test_prima_riga_non_intestazione_tenuta_con_avviso() -> None:
+    # Se la prima riga non è "Allegato ...", toglierla perderebbe testo vero: resta, e lo si segnala.
+    avvisi: list[str] = []
+    allegato = leggi_allegato(_allegato("Allegato VI", ["1.1 Le attrezzature", "1.2 Seconda"]), avvisi)
+    assert allegato.testo == "1.1 Le attrezzature\n1.2 Seconda"
+    assert len(avvisi) == 1 and "allegato VI" in avvisi[0]
+
+
 def test_nome_dopo_riferimento_articolo() -> None:
     allegato = leggi_allegato(
-        _allegato("Allegato I", ["ALLEGATO I", "(articolo 14, comma 1)", "Fattispecie di violazione"])
+        _allegato("Allegato I", ["ALLEGATO I", "(articolo 14, comma 1)", "Fattispecie di violazione"]),
+        [],
     )
     assert allegato.nome == "Fattispecie di violazione"
 
 
 def test_nome_assente_se_inizia_con_parte_o_lettera() -> None:
     allegato = leggi_allegato(
-        _allegato("Allegato XX", ["ALLEGATO XX", "A. Costruzione e impiego di scale portatili"])
+        _allegato("Allegato XX", ["ALLEGATO XX", "A. Costruzione e impiego di scale portatili"]),
+        [],
     )
     assert allegato.nome is None
 
 
 def test_nomi_corretti_a_mano() -> None:
     xlix = ["ALLEGATO XLIX", "RIPARTIZIONE DELLE AREE IN CUI POSSONO FORMARSI ATMOSFERE ESPLOSIVE OSSERVAZIONE PRELIMINARE."]
-    assert leggi_allegato(_allegato("Allegato XLIX", xlix)).nome == (
+    assert leggi_allegato(_allegato("Allegato XLIX", xlix), []).nome == (
         "Ripartizione delle aree in cui possono formarsi atmosfere esplosive"
     )
     xxviii = ["Allegato XXVIII", "PRESCRIZIONI PER LA SEGNALAZIONE Dl OSTACOLI"]
-    assert leggi_allegato(_allegato("Allegato XXVIII", xxviii)).nome == (
+    assert leggi_allegato(_allegato("Allegato XXVIII", xxviii), []).nome == (
         "Prescrizioni per la segnalazione di ostacoli e di punti di pericolo "
         "e per la segnalazione delle vie di circolazione"
     )
     # Sigla in maiuscole e minuscole: il nome non è tutto maiuscolo, e il punto finale è della sigla.
     xxii = ["ALLEGATO XXII", "CONTENUTI MINIMI DEL Pi.M.U.S."]
-    assert leggi_allegato(_allegato("Allegato XXII", xxii)).nome == "Contenuti minimi del Pi.M.U.S."
+    assert leggi_allegato(_allegato("Allegato XXII", xxii), []).nome == "Contenuti minimi del Pi.M.U.S."
 
 
 def test_allegato_abrogato() -> None:
     allegato = leggi_allegato(
-        _allegato("Allegato XXXIX", ["ALLEGATO XXXIX", "((ALLEGATO ABROGATO DAL D.LGS. 4 SETTEMBRE 2024, N. 135))"])
+        _allegato("Allegato XXXIX", ["ALLEGATO XXXIX", "((ALLEGATO ABROGATO DAL D.LGS. 4 SETTEMBRE 2024, N. 135))"]),
+        [],
     )
     assert allegato.abrogato is True
     assert allegato.nome is None
@@ -242,13 +261,13 @@ def test_allegato_abrogato() -> None:
 
 def test_solo_immagini() -> None:
     grafico = ["Parte di provvedimento in formato grafico"]
-    assert leggi_allegato(_allegato("Allegato VII", ["ALLEGATO VII", *grafico])).solo_immagini is True
-    assert leggi_allegato(_allegato("Allegato VIII", ["Allegato VIII", "INDICAZIONI"])).solo_immagini is False
+    assert leggi_allegato(_allegato("Allegato VII", ["ALLEGATO VII", *grafico]), []).solo_immagini is True
+    assert leggi_allegato(_allegato("Allegato VIII", ["Allegato VIII", "INDICAZIONI"]), []).solo_immagini is False
 
 
 def test_nota_in_fondo_tolta() -> None:
     righe = ["ALLEGATO IV", "REQUISITI", "1. Testo vero", "-----------", "AGGIORNAMENTO (70)", "La L. 11 marzo 2026"]
-    allegato = leggi_allegato(_allegato("Allegato IV", righe))
+    allegato = leggi_allegato(_allegato("Allegato IV", righe), [])
     assert allegato.testo == "REQUISITI\n1. Testo vero"
 
 

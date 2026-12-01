@@ -258,14 +258,23 @@ def _nome_allegato(numero: str, righe: list[str]) -> str | None:
     return None
 
 
-def leggi_allegato(doc: ET.Element) -> Allegato:
-    """Legge un <doc name="Allegato ..."> degli <attachments>."""
+def leggi_allegato(doc: ET.Element, avvisi: list[str]) -> Allegato:
+    """Legge un <doc name="Allegato ..."> degli <attachments>.
+
+    Se la prima riga non è l'intestazione ("ALLEGATO VI") la tiene e lo aggiunge ad `avvisi`.
+    """
     numero = numero_allegato(doc.get("name", ""))
     corpo = doc.find(_tag("mainBody"))
     grezzo = _testo_grezzo(corpo)
     # Qui le note stanno nello stesso testo che si pulisce, ma il criterio è lo stesso degli articoli.
     testo_intero = pulisci_testo(grezzo, a_capo=True, note=numeri_note(grezzo))
-    righe = testo_intero.split("\n")[1:]  # la prima riga è "ALLEGATO VI": la togliamo
+    righe = testo_intero.split("\n")
+    # La prima riga è l'intestazione ("ALLEGATO VI" o "Allegato VIII"): si toglie, ma solo dopo averla
+    # controllata. Altrimenti resta: meglio una riga in più che testo vero perso in silenzio.
+    if righe[0].lower().startswith("allegato"):
+        righe = righe[1:]
+    else:
+        avvisi.append(f"allegato {numero}: la prima riga non è l'intestazione, tenuta ({righe[0][:60]})")
     testo = "\n".join(righe)
     return Allegato(
         numero=numero,
@@ -334,7 +343,7 @@ def leggi_decreto(percorso: Path) -> Decreto:
                 continue
             articoli.append(leggi_articolo(elemento, posizione, avvisi))
 
-    allegati = [leggi_allegato(doc) for doc in radice.iterfind(f".//{_tag('attachments')}//{_tag('doc')}")]
+    allegati = [leggi_allegato(doc, avvisi) for doc in radice.iterfind(f".//{_tag('attachments')}//{_tag('doc')}")]
     return Decreto(articoli=articoli, allegati=allegati, avvisi=avvisi)
 
 
