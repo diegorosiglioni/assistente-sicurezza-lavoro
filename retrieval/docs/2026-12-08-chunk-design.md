@@ -1,6 +1,6 @@
 # Design: chunking del D.Lgs. 81/2008 (`retrieval/ingest/chunk.py`)
 
-Data: 2026-12-08. Autore: Diego (con Claude). Stato: **da approvare**.
+Data: 2026-12-08. Autore: Diego (con Claude). Stato: **approvato** da Diego il 2026-12-08.
 Compito 4 di `CLAUDE.local.md`, sul branch `retrieval/chunking` (creato da `retrieval/parsing-normattiva`,
 perché la PR #3 del parser non è ancora unita). Le decisioni sono state prese con Diego nel brainstorming del
 2026-12-08 (HANDOFF, "Decisioni per chunk.py"); quelle marcate **[scelta di Claude]** sono proposte da
