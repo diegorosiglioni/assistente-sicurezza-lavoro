@@ -67,7 +67,7 @@ le decisioni: dove il design lascia una scelta (sezione 8) è indicata qui sotto
 
 ---
 
-### Compito 1: `Frammento`, formati del contratto e frammenti degli articoli
+### Task 1: `Frammento`, formati del contratto e frammenti degli articoli
 
 **File:**
 - Crea: `retrieval/ingest/chunk.py`
@@ -138,7 +138,7 @@ le decisioni: dove il design lascia una scelta (sezione 8) è indicata qui sotto
 
 ---
 
-### Compito 2: divisione in parti dei commi lunghi
+### Task 2: divisione in parti dei commi lunghi
 
 **File:**
 - Modifica: `retrieval/ingest/chunk.py` (nuova sezione "Divisione dei testi lunghi" prima di `frammenti_articolo`;
@@ -196,7 +196,7 @@ le decisioni: dove il design lascia una scelta (sezione 8) è indicata qui sotto
 
 ---
 
-### Compito 3: frammenti degli allegati e `crea_frammenti`
+### Task 3: frammenti degli allegati e `crea_frammenti`
 
 **File:**
 - Modifica: `retrieval/ingest/chunk.py` (sezione "Allegati" dopo gli articoli, poi `crea_frammenti`)
@@ -243,7 +243,7 @@ le decisioni: dove il design lascia una scelta (sezione 8) è indicata qui sotto
 
 ---
 
-### Compito 4: test sul file vero, comando di controllo, README
+### Task 4: test sul file vero, comando di controllo, README
 
 **File:**
 - Crea: `retrieval/tests/test_chunk_decreto.py`
