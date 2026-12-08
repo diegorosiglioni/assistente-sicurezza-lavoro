@@ -8,7 +8,14 @@ from dataclasses import FrozenInstanceError, fields
 
 import pytest
 
-from retrieval.ingest.chunk import Frammento, frammenti_articolo
+from retrieval.ingest.chunk import (
+    LIMITE_CARATTERI,
+    Frammento,
+    dividi_in_frasi,
+    dividi_in_parti,
+    frammenti_articolo,
+    raggruppa,
+)
 from retrieval.ingest.parse import Articolo, Comma, Lettera
 
 TITOLO_NOME = "Uso delle attrezzature di lavoro e dei dispositivi di protezione individuale"
@@ -158,3 +165,87 @@ def test_tutte_le_lettere_soppresse() -> None:
     # L'introduzione da sola non diventa un frammento: "si intende per:" senza seguito non serve a niente.
     articolo = _articolo("2", "R", [Comma("1", _INTRO, [_SOPPRESSA, _ABROGATA])])
     assert frammenti_articolo(articolo) == []
+
+
+# --- Divisione dei testi lunghi ---------------------------------------------------------
+
+
+def test_raggruppa_entro_lo_spazio() -> None:
+    # "aaa bbb" sono 7 caratteri: ci stanno; aggiungere " ccc" porterebbe a 11.
+    assert raggruppa(["aaa", "bbb", "ccc"], 7, " ") == ["aaa bbb", "ccc"]
+
+
+def test_raggruppa_pezzo_troppo_lungo() -> None:
+    # Un pezzo più lungo dello spazio sta da solo e non "trascina" il successivo.
+    assert raggruppa(["aaaaaaaaaa", "b"], 5, " ") == ["aaaaaaaaaa", "b"]
+
+
+def test_dividi_in_frasi() -> None:
+    # Si taglia dopo . ; : se poi viene una maiuscola, una virgoletta o un marcatore di lettera ("c) ").
+    assert dividi_in_frasi("Uno. Due; Tre: «Quattro» b) cinque; c) sei.") == [
+        "Uno.",
+        "Due;",
+        "Tre:",
+        "«Quattro» b) cinque;",
+        "c) sei.",
+    ]
+
+
+def test_frasi_non_divise() -> None:
+    # Abbreviazioni seguite da una cifra o da una minuscola qualunque non chiudono la frase.
+    testo = "Visto il D.Lgs. 81, art. 3, lettera a) del decreto, ecc. e altro."
+    assert dividi_in_frasi(testo) == [testo]
+
+
+def test_frase_lunga_divisa_alle_virgole() -> None:
+    assert dividi_in_parti("alfa beta, gamma delta, epsilon.", 12) == [
+        "alfa beta,",
+        "gamma delta,",
+        "epsilon.",
+    ]
+
+
+def test_pezzo_lungo_diviso_tra_parole() -> None:
+    assert dividi_in_parti("parolalunga altraparola fine", 12) == ["parolalunga", "altraparola", "fine"]
+
+
+def test_parola_piu_lunga_dello_spazio() -> None:
+    # Una "parola" più lunga dello spazio (es. un indirizzo web) resta intera: nessun ciclo infinito.
+    assert dividi_in_parti("supercalifragilistico breve", 5) == ["supercalifragilistico", "breve"]
+
+
+def test_comma_lungo_in_parti() -> None:
+    testo_comma = " ".join(f"Frase numero {i} del comma lungo." for i in range(80))
+    articolo = _articolo("19", "Obblighi del preposto", [Comma("1", testo_comma, [])])
+    frammenti = frammenti_articolo(articolo)
+    n = len(frammenti)
+    assert n >= 2
+    assert [f.id for f in frammenti] == [f"art19_c1_p{k}" for k in range(1, n + 1)]
+    for f in frammenti:
+        assert f.fonte == "D.Lgs. 81/2008, art. 19, comma 1"  # la fonte cita il comma, non la parte
+        assert len(f.testo) <= LIMITE_CARATTERI
+    assert frammenti[0].testo.startswith("Art. 19 - Obblighi del preposto\n1. Frase numero 0 ")
+    assert frammenti[1].testo.startswith("Art. 19 - Obblighi del preposto\n1. [...] Frase numero ")
+    # Togliendo intestazione e prefisso, le parti unite ridanno il comma (a meno degli spazi nei tagli).
+    parti = []
+    for f in frammenti:
+        riga = f.testo.split("\n", 1)[1]
+        prefisso = "1. [...] " if riga.startswith("1. [...] ") else "1. "
+        parti.append(riga.removeprefix(prefisso))
+    assert " ".join(parti).split() == testo_comma.split()
+
+
+def test_limite_compreso() -> None:
+    # Intestazione "Art. 9 - R\n1. " = 14 caratteri: con 1.486 caratteri di testo si arriva a 1.500 esatti.
+    articolo = _articolo("9", "R", [Comma("1", "a" * 1486, [])])
+    assert [f.id for f in frammenti_articolo(articolo)] == ["art9_c1"]
+    # 1.499 caratteri di testo (1.513 in tutto): oltre il limite, due parti.
+    articolo = _articolo("9", "R", [Comma("1", ("abcd " * 300).strip(), [])])
+    assert [f.id for f in frammenti_articolo(articolo)] == ["art9_c1_p1", "art9_c1_p2"]
+
+
+def test_comma_senza_numero_lungo_resta_intero() -> None:
+    # Il contratto non ha un formato di id per le parti di un comma senza numero ("art5"): diviso, darebbe
+    # id duplicati (in Qdrant l'ultimo sovrascrive gli altri). Resta un frammento solo. Oggi non succede.
+    articolo = _articolo("5", "R", [Comma(None, ("abcd " * 400).strip(), [])])
+    assert [f.id for f in frammenti_articolo(articolo)] == ["art5"]

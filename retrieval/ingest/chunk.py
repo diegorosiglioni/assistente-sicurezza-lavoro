@@ -13,6 +13,7 @@ Regole principali (design: `retrieval/docs/2026-12-08-chunk-design.md`):
 `chunk.py` non legge file: riceve il `Decreto` già letto.
 """
 
+import re
 from dataclasses import dataclass
 
 from retrieval.ingest.parse import Articolo
@@ -84,6 +85,61 @@ def _url(articolo: str) -> str:
     return _URL_NORMATTIVA + articolo.replace("-", "")
 
 
+# --- Divisione dei testi lunghi -----------------------------------------------------------
+# Serve ai 13 commi senza lettere che superano il limite (design, sezione 5.3) e, nel compito 3, ai blocchi
+# di righe degli allegati.
+
+# Fine di una frase: ". ", "; " o ": " seguiti da
+#   - una maiuscola, anche accentata ("... lavoro. Il datore"),
+#   - una virgoletta o una parentesi aperta ("...: «formazione»", "...; (14)"),
+#   - un marcatore di lettera ("...; b) verificare", "...; aa) ", "...; b-bis) "): nei commi con le lettere
+#     scritte dentro il testo (artt. 19 c.1, 37 c.11, 237 c.1) ogni voce dell'elenco comincia così.
+# Non tagliano: "D.Lgs. 81", "art. 3", "n. 185" (dopo il punto c'è una cifra), "ecc. e" (minuscola che non
+# è un marcatore di lettera). Il taglio cade sugli spazi, che spariscono: la punteggiatura resta alla frase.
+_FINE_FRASE = re.compile(r"(?<=[.;:])\s+(?=[A-ZÀ-Ý\"“«(]|[a-z]{1,2}(?:-[a-z]+)?\)\s)")
+
+# Dopo una virgola: per le frasi che da sole superano il limite (oggi art. 3 c.2 e art. 11 c.4-bis).
+_DOPO_VIRGOLA = re.compile(r"(?<=,)\s+")
+
+
+def raggruppa(pezzi: list[str], spazio: int, separatore: str) -> list[str]:
+    """Unisce pezzi consecutivi con `separatore` finché la lunghezza resta entro `spazio` (raggruppamento goloso).
+
+    Un pezzo più lungo di `spazio` sta da solo: non si perde testo e non si entra in un ciclo infinito.
+    """
+    gruppi: list[str] = []
+    for pezzo in pezzi:
+        if gruppi and len(gruppi[-1]) + len(separatore) + len(pezzo) <= spazio:
+            gruppi[-1] += separatore + pezzo
+        else:
+            gruppi.append(pezzo)
+    return gruppi
+
+
+def dividi_in_frasi(testo: str) -> list[str]:
+    """Le frasi di un testo, tagliato con `_FINE_FRASE`."""
+    return _FINE_FRASE.split(testo)
+
+
+def dividi_in_parti(testo: str, spazio: int) -> list[str]:
+    """Divide un testo in parti lunghe al massimo `spazio`, tagliando nel punto più "naturale" possibile.
+
+    Prima le frasi; una frase troppo lunga si taglia dopo le virgole; un pezzo ancora troppo lungo tra le
+    parole. Una parola più lunga di `spazio` resta intera (unico caso di parte oltre lo spazio).
+    """
+    pezzi: list[str] = []
+    for frase in dividi_in_frasi(testo):
+        if len(frase) <= spazio:
+            pezzi.append(frase)
+            continue
+        for pezzo in _DOPO_VIRGOLA.split(frase):
+            if len(pezzo) <= spazio:
+                pezzi.append(pezzo)
+            else:
+                pezzi.extend(pezzo.split())
+    return raggruppa(pezzi, spazio, " ")
+
+
 # --- Articoli -----------------------------------------------------------------------------
 
 # Testi che indicano una parte non più in vigore: niente frammento.
@@ -131,6 +187,26 @@ def frammenti_articolo(articolo: Articolo) -> list[Frammento]:
 
         if not comma.lettere:
             testo = f"{intestazione}\n{riga_comma}"
+            # Comma oltre il limite: in parti. Tutte le parti hanno lo stesso spazio, calcolato sul prefisso
+            # più lungo ("1. [...] "). Un comma senza numero non si divide: il contratto non ha un formato di
+            # `id` per le sue parti, e id duplicati in Qdrant si sovrascriverebbero (oggi non succede).
+            if len(testo) > LIMITE_CARATTERI and comma.numero is not None:
+                spazio = LIMITE_CARATTERI - len(f"{intestazione}\n{comma.numero}. [...] ")
+                parti = dividi_in_parti(comma.testo, spazio)
+                # Una parte sola (testo indivisibile): resta un frammento normale, senza "_p1".
+                if len(parti) > 1:
+                    for k, parte in enumerate(parti, start=1):
+                        # "[...]" dice al lettore (e al modello) che il comma comincia prima.
+                        segno = "" if k == 1 else "[...] "
+                        risultato.append(
+                            frammento(
+                                comma.numero,
+                                f"{intestazione}\n{comma.numero}. {segno}{parte}",
+                                _id(articolo.numero, comma.numero, parte=k),
+                                _fonte(articolo.numero, comma.numero),  # la fonte cita il comma intero
+                            )
+                        )
+                    continue
             risultato.append(
                 frammento(
                     comma.numero,
