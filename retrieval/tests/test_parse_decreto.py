@@ -9,8 +9,10 @@ import re
 
 import pytest
 
+from retrieval.ingest import parse
 from retrieval.ingest.parse import (
     ALLEGATI_SOLO_IMMAGINI,
+    COMMI_INCOLLATI,
     PERCORSO_PREDEFINITO,
     Articolo,
     Comma,
@@ -245,6 +247,36 @@ def test_falsi_positivi_invariati(decreto: Decreto) -> None:
     art300 = _articolo(decreto, "300")
     assert _numeri(art300) == ["1"]
     assert "2. Salvo quanto previsto" in art300.commi[0].testo
+
+
+def _testo_intero(commi: list[Comma], numeri_nuovi: list[str]) -> str:
+    """Testo dei commi uno dopo l'altro (con le lettere), senza spazi. Davanti ai commi separati si rimette
+    il loro numero ("5.", "3.1."), che il taglio ha tolto: così si confronta con il comma ancora incollato.
+    Gli spazi non contano perché il taglio li ripulisce apposta ("5.Fermo" -> "5. Fermo")."""
+    parti: list[str] = []
+    for comma in commi:
+        if comma.numero in numeri_nuovi:
+            parti.append(f"{comma.numero}.")
+        parti.append(comma.testo)
+        parti.extend(lettera.testo for lettera in comma.lettere)
+    return re.sub(r"\s", "", "".join(parti))
+
+
+def test_commi_incollati_testo_conservato(decreto: Decreto, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Il decreto letto SENZA separazione: monkeypatch sostituisce la funzione solo per questo test e
+    # leggi_articolo riceve i commi così come sono nell'XML.
+    monkeypatch.setattr(parse, "separa_commi_incollati", lambda numero, commi, avvisi: commi)
+    incollato = leggi_decreto(PERCORSO_PREDEFINITO)
+
+    for (numero_articolo, contenitore), numeri in COMMI_INCOLLATI.items():
+        originale = _comma(_articolo(incollato, numero_articolo), contenitore)
+        separati = _articolo(decreto, numero_articolo).commi
+        primo = "1" if contenitore is None else contenitore  # art. 211: il comma senza numero diventa "1"
+        inizio = _numeri(_articolo(decreto, numero_articolo)).index(primo)
+        pezzi = separati[inizio : inizio + 1 + len(numeri)]  # il primo comma + quelli staccati
+        assert [c.numero for c in pezzi] == [primo, *numeri]
+        # Nessun carattere perso, duplicato o spostato.
+        assert _testo_intero(pezzi, numeri) == _testo_intero([originale], []), numero_articolo
 
 
 def test_nessun_comma_senza_numero(decreto: Decreto) -> None:

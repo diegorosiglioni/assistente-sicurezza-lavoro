@@ -31,8 +31,9 @@ class Lettera:
 
 @dataclass
 class Comma:
-    # "1", "4-bis", "3.1". None solo se l'XML non dà il numero e l'articolo non è in COMMI_INCOLLATI:
-    # nel decreto vigente non succede mai (l'unico caso, art. 211, diventa "1").
+    # "1", "4-bis", "3.1". None solo se l'XML non dà il numero e il comma non viene separato (articolo non
+    # in COMMI_INCOLLATI, o separazione non riuscita: allora c'è un avviso). Nel decreto vigente non succede
+    # mai: l'unico caso, art. 211, diventa "1".
     numero: str | None
     testo: str  # se il comma ha lettere, è l'introduzione ("I lavoratori devono:")
     lettere: list[Lettera]  # vuota se il comma non ha lettere
@@ -176,6 +177,8 @@ def _marcatore(numero: str) -> re.Pattern[str]:
     Preceduto da uno spazio e seguito (con o senza spazio) da una maiuscola: così si trova anche
     "5.Fermo", scritto senza spazio nell'originale, ma "3." non riconosce l'inizio di "3.1." (dopo il
     punto c'è "1") e "6." non riconosce "6-bis." (dopo il 6 c'è il trattino).
+    Solo maiuscole A-Z, senza accenti: basta per i 4 casi dell'elenco. Un caso nuovo il cui comma
+    comincia con "È" o con "«" non verrebbe trovato: il comma resterebbe intero, con un avviso.
     """
     return re.compile(rf"(?<=\s){re.escape(numero)}\.(?=\s?[A-Z])")
 

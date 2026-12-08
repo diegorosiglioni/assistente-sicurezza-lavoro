@@ -150,7 +150,7 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       della struttura (note in [`data/raw/README.md`](../data/raw/README.md))
 - [x] mock di `cerca_normativa` (47 test verdi;
       piano: [`docs/2026-11-30-mock-cerca-normativa-piano.md`](docs/2026-11-30-mock-cerca-normativa-piano.md))
-- [x] parsing (`ingest/parse.py`, 139 test verdi in tutto; piani:
+- [x] parsing (`ingest/parse.py`, 140 test verdi in tutto; piani:
       [`docs/2026-12-01-parse-piano.md`](docs/2026-12-01-parse-piano.md),
       [`docs/2026-12-08-commi-incollati-piano.md`](docs/2026-12-08-commi-incollati-piano.md))
 - [ ] chunking e metadati

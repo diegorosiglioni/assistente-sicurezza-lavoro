@@ -1,6 +1,6 @@
 # Design breve: commi "incollati" nel parser (`retrieval/ingest/parse.py`)
 
-Data: 2026-12-08. Autore: Diego (con Claude). Stato: **da approvare**.
+Data: 2026-12-08. Autore: Diego (con Claude). Stato: **approvato** da Diego il 2026-12-08 (eseguito: compiti 1–3 e revisione finale).
 Correzione del compito 3, sul branch `retrieval/parsing-normattiva` (PR #3, non ancora revisionata).
 
 ## Perché

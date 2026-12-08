@@ -12,7 +12,7 @@ la semplicità).
 | Contratto `cerca_normativa` | **in `main`**: PR #1 unita da Federica il 2026-12-01 (merge commit `930b065`) |
 | Mock di `cerca_normativa` | **in `main`**: PR #2 unita da Federica il 2026-12-01 (merge commit `bb878bc`) |
 | Parser `retrieval/ingest/parse.py` (compito 3) | PR #3 aperta il 2026-12-01: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/3>. Al 2026-12-08 (fetch della settima sessione) **nessuna revisione né commento** di Federica, nessun merge, nessun conflitto. Correzione dei commi incollati aggiunta sul branch (sotto) |
-| **Correzione "commi incollati"** | design e piano approvati il 2026-12-08; **compiti 1–3 fatti** (`2975d52`, `e7ec1e8`, commit dei documenti; **139 test verdi**, 3 avvisi). **Da fare**: revisione finale del branch, poi push sulla PR #3 **con l'ok di Diego** |
+| **Correzione "commi incollati"** | design e piano approvati il 2026-12-08; **compiti 1–3 fatti** (`2975d52`, `e7ec1e8`, commit dei documenti; **140 test verdi**, 3 avvisi). **Da fare**: revisione finale del branch, poi push sulla PR #3 **con l'ok di Diego** |
 | Chunking `chunk.py` (compito 4) | **brainstorming fatto a metà**: decisioni prese (sezione "Decisioni per chunk.py"), **design non ancora scritto** |
 | `docker compose build ingest` | verificato il 2026-12-01 (Dockerfile ancora segnaposto); `.env` creato da `.env.example` |
 
@@ -45,7 +45,7 @@ Falsi positivi della ricerca larga, **lasciati**: art. 139 ("punto 2.2.2." dell'
 - Design: `retrieval/docs/2026-12-08-commi-incollati-design.md` (approccio A: elenco fisso `COMMI_INCOLLATI`).
 - Piano: `retrieval/docs/2026-12-08-commi-incollati-piano.md` (3 compiti, `### Task N`).
 - Registro (locale, ignorato da git): `.superpowers/sdd/2026-12-08-commi-incollati-piano/progress.md`
-  (`Task 1/2/3: complete`; le `Ruling` sono tutte minori: filtro `-k`, numeri di riga, una riga in più in `data/raw/README.md`,
+  (`Task 1/2/3: complete`, revisione finale con 6 minori: 4 corretti, il `dict` modificabile lasciato; le `Ruling` sono tutte minori: filtro `-k`, numeri di riga, una riga in più in `data/raw/README.md`,
   push rinviato all'ok di Diego, range della revisione finale).
 - **Compito 1** (`2975d52`): `COMMI_INCOLLATI`, `_marcatore`, `_taglia`, `_separa`,
   `separa_commi_incollati(numero_articolo, commi, avvisi, casi=COMMI_INCOLLATI) -> list[Comma]` in `parse.py`
