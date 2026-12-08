@@ -188,8 +188,17 @@ Limiti noti:
 - I rinvii a nota tra parentesi singole (`"(14)"`) restano nel testo.
 - Il contenuto dei 7 allegati solo immagini non è ricercabile.
 - Gli allegati si citano per intero (`"Allegato IV"`), non al punto (`"Allegato IV, punto 1.3.1"`).
-- Un comma senza numero oltre il limite non si dividerebbe (il contratto non ha un `id` per le sue parti); nel
-  decreto vigente non ce ne sono.
+- Un comma senza numero oltre il limite non si dividerebbe (il contratto non ha un `id` per le sue parti), e uno
+  con lettere darebbe un frammento solo `art5` con tutte le lettere (nemmeno per loro c'è un formato di `id`); nel
+  decreto vigente non ce ne sono. Se due frammenti avessero lo stesso `id` (es. due commi senza numero nello
+  stesso articolo) `crea_frammenti` si ferma con un `ValueError`: in Qdrant il secondo sovrascriverebbe il primo.
+- I tagli per frase non sempre cadono in un punto elegante: nell'art. 300 c.1 (testo citato con numerazione
+  interna) `art300_c1_p1` finisce con `" 3."` e la p2 comincia dal testo di quel punto; nell'art. 3 c.2 la frase
+  troppo lunga si divide a una virgola (`"... articolo 17, comma 3,"` | `"della legge 23 agosto 1988 ..."`).
+  Nessun testo si perde.
+- `test_nessun_testo_abrogato` riconosce anche varianti di abrogazione che `chunk.py` oggi non esclude
+  (`"COMMA SOPPRESSO"`, `"NUMERO ABROGATO"`...): se un XML aggiornato le introduce, il test fallisce e va
+  aggiornato l'elenco in `chunk.py`.
 
 ## Query per la valutazione
 

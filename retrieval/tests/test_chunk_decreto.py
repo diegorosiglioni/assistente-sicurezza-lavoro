@@ -91,12 +91,20 @@ def test_oltre_il_limite_solo_art2_c1_a(frammenti: list[Frammento]) -> None:
 _MARCATORE = re.compile(r"^(?:[\w.-]+\. |[a-z]{1,2}(?:-[a-z]+)?\) )")
 
 
+# Inizio di un testo non più in vigore: più largo dei tre marcatori che chunk.py esclude ("COMMA ABROGATO",
+# "LETTERA SOPPRESSA", "LETTERA ABROGATA"), così se un XML aggiornato usa una variante nuova (es. "COMMA
+# SOPPRESSO") il test se ne accorge invece di lasciarla entrare in Qdrant come norma vigente (revisione
+# finale, minore 3). Solo a inizio riga: "PERIODO SOPPRESSO" e "NUMERO SOPPRESSO" dentro un testo vigente
+# sono limiti noti (README).
+_ABROGATO = re.compile(r"^(?:COMMA|LETTERA|NUMERO|PERIODO|ARTICOLO)\s+(?:SOPPRESS|ABROGAT)")
+
+
 def test_nessun_testo_abrogato(frammenti: list[Frammento]) -> None:
     for f in frammenti:
         if f.articolo is None:
             continue
-        ultima_riga = _MARCATORE.sub("", f.testo.split("\n")[-1])  # senza "4. " o "aa) " davanti
-        assert not ultima_riga.startswith(("COMMA ABROGATO", "LETTERA SOPPRESSA", "LETTERA ABROGATA")), f.id
+        for riga in f.testo.split("\n")[1:]:  # ogni riga dopo l'intestazione "Art. N - ..."
+            assert not _ABROGATO.match(_MARCATORE.sub("", riga)), f.id  # senza "4. " o "aa) " davanti
 
 
 def test_conteggi(frammenti: list[Frammento]) -> None:

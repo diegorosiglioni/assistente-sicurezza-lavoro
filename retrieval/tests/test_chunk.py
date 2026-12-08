@@ -253,6 +253,18 @@ def test_comma_senza_numero_lungo_resta_intero() -> None:
     assert [f.id for f in frammenti_articolo(articolo)] == ["art5"]
 
 
+def test_comma_senza_numero_con_lettere() -> None:
+    # Stesso motivo del test sopra: un frammento per lettera darebbe id tutti "art5" (il contratto non ha un
+    # formato per le lettere di un comma senza numero). Resta un frammento solo con introduzione e lettere,
+    # senza le lettere soppresse. Oggi non succede: il parser attacca al comma precedente una lettera
+    # finita in un paragrafo a sé, anche se quel comma non ha numero (revisione finale, importante 1).
+    lettere = [Lettera("a", "prima;"), _SOPPRESSA, Lettera("b", "seconda.")]
+    frammenti = frammenti_articolo(_articolo("5", "R", [Comma(None, "Si intende per:", lettere)]))
+    assert [f.id for f in frammenti] == ["art5"]
+    assert frammenti[0].testo == "Art. 5 - R\nSi intende per:\na) prima;\nb) seconda."
+    assert frammenti[0].fonte == "D.Lgs. 81/2008, art. 5"
+
+
 # --- Allegati ---------------------------------------------------------------------------
 
 
@@ -322,3 +334,13 @@ def test_crea_frammenti_ordine() -> None:
         avvisi=[],
     )
     assert [f.id for f in crea_frammenti(decreto)] == ["art73_c1", "allIV_p1"]
+
+
+def test_id_ripetuti_errore() -> None:
+    # Due commi senza numero nello stesso articolo darebbero due "art5": in Qdrant il secondo sovrascriverebbe
+    # il primo, perdendo testo in silenzio. Meglio fermare l'ingestion con gli id ripetuti nel messaggio.
+    # Oggi non succede (il parser lo segnala solo con un avviso; revisione finale, importante 1).
+    commi = [Comma(None, "Primo.", []), Comma(None, "Secondo.", [])]
+    decreto = Decreto(articoli=[_articolo("5", "R", commi)], allegati=[], avvisi=[])
+    with pytest.raises(ValueError, match="art5"):
+        crea_frammenti(decreto)

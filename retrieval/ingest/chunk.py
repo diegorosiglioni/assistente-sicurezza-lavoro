@@ -101,8 +101,8 @@ def _fonte_allegato(numero: str) -> str:
 
 
 # --- Divisione dei testi lunghi -----------------------------------------------------------
-# Serve ai 13 commi senza lettere che superano il limite (design, sezione 5.3) e, nel compito 3, ai blocchi
-# di righe degli allegati.
+# Serve ai 13 commi senza lettere che superano il limite (design, sezione 5.3); `raggruppa` serve anche ai
+# blocchi di righe degli allegati (`frammenti_allegato`).
 
 # Fine di una frase: ". ", "; " o ": " seguiti da
 #   - una maiuscola, anche accentata ("... lavoro. Il datore"),
@@ -174,10 +174,11 @@ def frammenti_articolo(articolo: Articolo) -> list[Frammento]:
 
     intestazione = _intestazione_articolo(articolo)
 
-    def frammento(comma: str | None, testo: str, id: str, fonte: str) -> Frammento:
+    def frammento(comma: str | None, testo: str, id_frammento: str, fonte: str) -> Frammento:
         # Metadati comuni a tutti i frammenti dell'articolo; cambiano solo comma, testo, id e fonte.
+        # ("id_frammento" e non "id": "id" nasconderebbe la funzione id() di Python.)
         return Frammento(
-            id=id,
+            id=id_frammento,
             testo=testo,
             titolo=articolo.titolo,
             titolo_nome=articolo.titolo_nome,
@@ -232,11 +233,27 @@ def frammenti_articolo(articolo: Articolo) -> list[Frammento]:
             )
             continue
 
+        lettere = [lettera for lettera in comma.lettere if not lettera.testo.startswith(_LETTERA_ESCLUSA)]
+        if not lettere:  # tutte soppresse: l'introduzione da sola non serve
+            continue
+
+        # Comma senza numero con lettere: un frammento solo con tutte le lettere. Uno per lettera darebbe id
+        # tutti "art5" (il contratto non ha un formato per queste lettere). Oggi non succede.
+        if comma.numero is None:
+            righe_lettere = "\n".join(f"{lettera.numero}) {lettera.testo}" for lettera in lettere)
+            risultato.append(
+                frammento(
+                    None,
+                    f"{intestazione}\n{riga_comma}\n{righe_lettere}",
+                    _id(articolo.numero, None),
+                    _fonte(articolo.numero, None),
+                )
+            )
+            continue
+
         # Comma con lettere: un frammento per lettera, con l'introduzione del comma ripetuta, così ogni
         # lettera si capisce da sola ("si intende per: ... aa) «formazione»: ...").
-        for lettera in comma.lettere:
-            if lettera.testo.startswith(_LETTERA_ESCLUSA):
-                continue
+        for lettera in lettere:
             testo = f"{intestazione}\n{riga_comma}\n{lettera.numero}) {lettera.testo}"
             risultato.append(
                 frammento(
@@ -294,12 +311,23 @@ def frammenti_allegato(allegato: Allegato) -> list[Frammento]:
 
 
 def crea_frammenti(decreto: Decreto) -> list[Frammento]:
-    """Tutti i frammenti del decreto: prima gli articoli, poi gli allegati, nell'ordine del testo."""
+    """Tutti i frammenti del decreto: prima gli articoli, poi gli allegati, nell'ordine del testo.
+
+    Solleva `ValueError` se due frammenti hanno lo stesso `id` (es. due commi senza numero nello stesso
+    articolo, oggi non succede): in Qdrant il secondo sovrascriverebbe il primo e si perderebbe testo in
+    silenzio. Meglio fermare l'ingestion. (Non è uno strumento dell'agente: la regola "niente eccezioni"
+    di CLAUDE.md vale per `cerca_normativa`, non qui.)
+    """
     frammenti: list[Frammento] = []
     for articolo in decreto.articoli:
         frammenti.extend(frammenti_articolo(articolo))
     for allegato in decreto.allegati:
         frammenti.extend(frammenti_allegato(allegato))
+
+    conteggi = Counter(f.id for f in frammenti)
+    ripetuti = sorted(id_frammento for id_frammento, quanti in conteggi.items() if quanti > 1)
+    if ripetuti:
+        raise ValueError(f"id di frammento ripetuti (in Qdrant si sovrascriverebbero): {', '.join(ripetuti)}")
     return frammenti
 
 
