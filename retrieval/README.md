@@ -112,7 +112,12 @@ Decisioni principali:
   ("Titolo I PRINCIPI COMUNI Capo I ..."): si scorrono in ordine ricordando la posizione corrente.
   Nomi in maiuscolo resi leggibili (`PRINCIPI COMUNI` → `Principi comuni`).
 - **Commi irregolari**: numero dentro il testo (`((4-bis. ...`), lettere in paragrafi separati (artt. 208,
-  212: riattaccate al comma precedente), comma unico senza numero (art. 211), 6 articoli abrogati.
+  212: riattaccate al comma precedente), 6 articoli abrogati.
+- **Commi "incollati"**: negli artt. 18, 29, 99 e 211 l'XML lascia alcuni commi dentro il comma precedente
+  (es. art. 29: i commi 5–7 sono nel testo del comma 4). Su Normattiva sono commi veri: si separano con
+  l'elenco fisso `COMMI_INCOLLATI` (non con una regola automatica, che sbaglierebbe sugli artt. 139 e 300).
+  Il comma senza numero dell'art. 211 diventa il comma "1". In tutto **1.114 commi**, tutti con un numero.
+  Design: [`docs/2026-12-08-commi-incollati-design.md`](docs/2026-12-08-commi-incollati-design.md).
 - **Allegati**: numero nella forma del contratto (`I-bis`, `3A`, `XLIII-ter`), testo intero con gli a capo
   (la divisione in punti è di `chunk.py`; la prima riga "ALLEGATO X" si toglie solo dopo averla controllata,
   altrimenti resta e va negli avvisi), nome dalla prima riga con 4 correzioni a mano (XXII, XXVIII,
@@ -145,8 +150,9 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       della struttura (note in [`data/raw/README.md`](../data/raw/README.md))
 - [x] mock di `cerca_normativa` (47 test verdi;
       piano: [`docs/2026-11-30-mock-cerca-normativa-piano.md`](docs/2026-11-30-mock-cerca-normativa-piano.md))
-- [x] parsing (`ingest/parse.py`, 98 test verdi in tutto; piano:
-      [`docs/2026-12-01-parse-piano.md`](docs/2026-12-01-parse-piano.md))
+- [x] parsing (`ingest/parse.py`, 139 test verdi in tutto; piani:
+      [`docs/2026-12-01-parse-piano.md`](docs/2026-12-01-parse-piano.md),
+      [`docs/2026-12-08-commi-incollati-piano.md`](docs/2026-12-08-commi-incollati-piano.md))
 - [ ] chunking e metadati
 - [ ] embedding e indicizzazione
 - [ ] ricerca con filtri, soglia ed errori

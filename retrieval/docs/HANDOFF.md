@@ -1,7 +1,8 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-08**, fine della sesta sessione (a metà della correzione dei "commi incollati":
-compito 1 di 3 fatto). Consegna del progetto: 16 dicembre 2026 (**mancano 8 giorni**: pesare la semplicità).
+Ultimo aggiornamento: **2026-12-08**, settima sessione (correzione dei "commi incollati": compiti 1–3 fatti,
+in attesa di revisione finale e push). Consegna del progetto: 16 dicembre 2026 (**mancano 8 giorni**: pesare
+la semplicità).
 
 ## Dove siamo
 
@@ -10,22 +11,22 @@ compito 1 di 3 fatto). Consegna del progetto: 16 dicembre 2026 (**mancano 8 gior
 | Download del D.Lgs. 81/2008 vigente + ricognizione della struttura | **fatto** (`data/raw/`) |
 | Contratto `cerca_normativa` | **in `main`**: PR #1 unita da Federica il 2026-12-01 (merge commit `930b065`) |
 | Mock di `cerca_normativa` | **in `main`**: PR #2 unita da Federica il 2026-12-01 (merge commit `bb878bc`) |
-| Parser `retrieval/ingest/parse.py` (compito 3) | PR #3 aperta il 2026-12-01: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/3>. Al 2026-12-08 **nessuna revisione né commento** di Federica, nessun merge, nessun conflitto. **In correzione**: commi incollati (sotto) |
-| **Correzione "commi incollati"** | design e piano **approvati** da Diego il 2026-12-08. **Compito 1 fatto** (`2975d52`, 133 test verdi). **Da fare: compiti 2 e 3** |
+| Parser `retrieval/ingest/parse.py` (compito 3) | PR #3 aperta il 2026-12-01: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/3>. Al 2026-12-08 (fetch della settima sessione) **nessuna revisione né commento** di Federica, nessun merge, nessun conflitto. Correzione dei commi incollati aggiunta sul branch (sotto) |
+| **Correzione "commi incollati"** | design e piano approvati il 2026-12-08; **compiti 1–3 fatti** (`2975d52`, `e7ec1e8`, commit dei documenti; **139 test verdi**, 3 avvisi). **Da fare**: revisione finale del branch, poi push sulla PR #3 **con l'ok di Diego** |
 | Chunking `chunk.py` (compito 4) | **brainstorming fatto a metà**: decisioni prese (sezione "Decisioni per chunk.py"), **design non ancora scritto** |
 | `docker compose build ingest` | verificato il 2026-12-01 (Dockerfile ancora segnaposto); `.env` creato da `.env.example` |
 
 Su PR #1 e #2 GitHub non registra nessuna revisione, solo il merge: per la PR #3 chiedere a Federica di
 premere "Submit review" prima del merge.
 
-### Controllo della repo del 2026-12-08
+### Controllo della repo del 2026-12-08 (rifatto con `git fetch` a inizio settima sessione: nessuna novità)
 
 - `main` invariato (`930b065`); Federica (`agent/mock-chat`) ancora allo scheletro iniziale.
 - Gabriele: un commit nuovo su `app/mock-interfaccia` (`895b34e`, 2026-12-01 16:13): agente finto `POST /chat`,
   test, domande di prova. Tocca solo `app/`; usa `cerca_normativa` solo come nome nelle risposte finte, con
   parametri `query`/`titolo`/`k` coerenti col contratto: **non ci riguarda**.
 
-## Correzione in corso: commi "incollati" nel parser
+## Correzione dei commi "incollati" nel parser (fatta, da pushare)
 
 Trovati preparando il chunking. In 4 articoli l'XML di Normattiva **non separa alcuni commi**: stanno dentro il
 comma precedente. **Verificato sul sito il 2026-12-08** (4 pagine HTML scaricate con `curl`): Normattiva ha la
@@ -44,20 +45,18 @@ Falsi positivi della ricerca larga, **lasciati**: art. 139 ("punto 2.2.2." dell'
 - Design: `retrieval/docs/2026-12-08-commi-incollati-design.md` (approccio A: elenco fisso `COMMI_INCOLLATI`).
 - Piano: `retrieval/docs/2026-12-08-commi-incollati-piano.md` (3 compiti, `### Task N`).
 - Registro (locale, ignorato da git): `.superpowers/sdd/2026-12-08-commi-incollati-piano/progress.md`
-  (`Task 1: complete`, una `Ruling` minore sul filtro `-k`).
-- **Compito 1 fatto** (`2975d52`): `COMMI_INCOLLATI`, `_marcatore`, `_taglia`, `_separa`,
+  (`Task 1/2/3: complete`; due `Ruling` minori: filtro `-k` del compito 1, numero di riga del compito 2).
+- **Compito 1** (`2975d52`): `COMMI_INCOLLATI`, `_marcatore`, `_taglia`, `_separa`,
   `separa_commi_incollati(numero_articolo, commi, avvisi, casi=COMMI_INCOLLATI) -> list[Comma]` in `parse.py`
-  + 10 test unitari in `test_parse.py`. **Non è ancora chiamata** da `leggi_articolo`.
-- **Compito 2 (prossimo)**: chiamarla in `leggi_articolo` prima del controllo "comma senza numero"; test sul file
-  vero (artt. 18, 29, 99, 211, falsi positivi 139/300, nessun comma `None`, `Commi: 1114`); "rompere apposta".
-  Attenzione: `test_avvisi_del_file_vero` deve restare a **3 avvisi**.
-- **Compito 3**: errata nel design del parser, README (riga 115), questo HANDOFF; commit dei documenti
-  (design, piano e questo HANDOFF sono già stati committati a fine sesta sessione, **solo in locale**);
-  **push e commento sulla PR #3 solo dopo l'ok di Diego**.
-- Dopo il compito 3: revisione finale dell'intero branch (executing-plans: reviewer in sola lettura).
-- Pagine Normattiva e script d'analisi del 2026-12-08 nella cartella temporanea della sessione
-  (`scratchpad/normattiva_2026-12-08/`, `scratchpad/script/cerca_incollati.py`): possono essere già cancellati;
-  i valori che servono sono nel piano.
+  + 10 test unitari in `test_parse.py`.
+- **Compito 2** (`e7ec1e8`): chiamata in `leggi_articolo` **prima** del controllo "comma senza numero" (l'art.
+  211 diventa "1" solo dopo la separazione); 6 test sul file vero in `test_parse_decreto.py` + `Commi: 1114` nel
+  comando di controllo. "Rotti apposta": senza `6-quater` 2 test rossi; con `6-quinquies` 3 rossi, tra cui
+  quello dei 3 avvisi.
+- **Compito 3**: errata nel design del parser, `retrieval/README.md` (commi irregolari, 139 test),
+  `data/raw/README.md` (una riga sui commi incollati), questo HANDOFF.
+- **Prossimi passi**: revisione finale dell'intero branch (executing-plans: reviewer in sola lettura), poi,
+  **solo con l'ok di Diego**, push (entra nella PR #3) e un commento sulla PR per Federica.
 
 ## Decisioni per `chunk.py` (compito 4, brainstorming del 2026-12-08)
 
@@ -83,11 +82,13 @@ controllo di un revisore in sola lettura), poi approvazione e piano.
   - **Contratto**: nessun campo nuovo; cambiano il formato dell'`id` e il testo di `fonte`. Serve una piccola
     **PR su `docs/contratti.md`** (file condiviso) approvata da Federica **prima** del codice.
   - Branch `retrieval/chunking` da `retrieval/parsing-normattiva` (PR #3 non ancora unita).
-- Numeri utili: commi mediana 335 caratteri; 884 commi senza lettere + 1.074 lettere ≈ 2.000 frammenti dagli
+- Numeri utili, **ricalcolati dopo la correzione** (settima sessione, solo testo del comma senza intestazione):
+  1.114 commi, mediana 255 caratteri; **896 commi senza lettere + 1.074 lettere ≈ 1.970 frammenti** dagli
   articoli; allegati con testo 47, 415.427 caratteri (43% del testo; Allegato V 87.525); nessuna riga di
-  allegato oltre il limite. Dopo la correzione restano oltre il limite: 13 commi senza lettere (es. art. 3 c.2
-  4.385, 18 c.3 3.538, 237 c.1 2.958) e la lettera a) dell'art. 2 c.1 (1.773 con l'introduzione).
-  Introduzioni lunghe: art. 27 c.1 (822), art. 70 c.4 (856). Da ricalcolare dopo il compito 2.
+  allegato oltre il limite. Oltre 1.500 restano **10 commi senza lettere** (art. 3 c.2 4.354, 237 c.1 2.903,
+  19 c.1 2.358, 14 c.1 2.326, 11 c.4-bis 2.219, 26 c.3 1.782, 13 c.6-bis 1.718, 3 c.10 1.709, 300 c.1 1.684,
+  3 c.12-bis 1.572) e la lettera a) dell'art. 2 c.1 (1.752 con l'introduzione). Introduzioni più lunghe:
+  art. 70 c.4 (856), 27 c.1 (822), 28 c.2 (698). L'art. 29 c.4 ora è di 200 caratteri (era 3.016).
 
 ## Revisioni del parser (2026-12-01)
 
@@ -107,8 +108,8 @@ allegato ha la nota `AGGIORNAMENTO (N)` (la regex del reviewer non avrebbe coper
 
 ## Cose da fare, in ordine
 
-1. **Compiti 2 e 3 del piano dei commi incollati** (`superpowers:executing-plans`, in sessione, pausa a fine
-   compito), poi revisione finale del branch e, **con l'ok di Diego**, push sulla PR #3 + commento per Federica.
+1. **Commi incollati**: compiti 1–3 fatti; restano la revisione finale del branch e, **con l'ok di Diego**,
+   push sulla PR #3 + commento per Federica.
 2. **Scrivere il design di `chunk.py`** dalle decisioni sopra, revisore in sola lettura, approvazione di Diego,
    poi PR del contratto per Federica e `superpowers:writing-plans`.
 3. Branch piccolo per i rinvii a parentesi singole (vedi Minori rimasti).
@@ -143,7 +144,7 @@ allegato ha la nota `AGGIORNAMENTO (N)` (la regex del reviewer non avrebbe coper
   c.2: ripiego "per frasi" (decisione sopra).
 - Allegati: testo intero con gli a capo che separano i punti; `nome` è `None` per 9 allegati; tabelle disegnate
   con caratteri (`+---+`), una riga per riga.
-- Dopo la correzione `comma.numero` non sarà **mai** `None` (art. 211 → "1").
+- Dopo la correzione `comma.numero` non è **mai** `None` nel decreto vigente (art. 211 → "1"; c'è un test).
 
 ## Come lavorare con Diego
 

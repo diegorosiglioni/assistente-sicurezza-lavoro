@@ -183,3 +183,10 @@ salvo il rimando nel commento di `abrogato`.
   Verificata su tutte le 21 occorrenze del corpo: 19 rinvii tolti, 2 valori tenuti.
 - **2026-12-01, intestazione degli allegati** (5.5). La prima riga si toglie solo se inizia con "Allegato";
   altrimenti resta nel testo e finisce in `Decreto.avvisi`.
+- **2026-12-08, commi "incollati"** (5.4 e commento di `Comma.numero`). In 4 articoli l'XML lascia alcuni
+  commi dentro il comma precedente: art. 18 (3.1, 3.2, 3.3 nel comma 3), art. 29 (5, 6, 6-bis, 6-ter, 6-quater,
+  7 nel comma 4), art. 99 (1.1 nella lettera c del comma 1), art. 211 (2 e 3 nel comma senza numero, che diventa
+  "1"). Verificato su Normattiva: sono commi veri. Si separano con un elenco fisso (`COMMI_INCOLLATI`,
+  `separa_commi_incollati`); commi 1.102 → 1.114 e nessun comma con `numero=None` nel decreto vigente. Il caso
+  "art. 211: `numero=None` se è l'unico comma" del punto 5.4 non si presenta più. Dettagli:
+  [`2026-12-08-commi-incollati-design.md`](2026-12-08-commi-incollati-design.md).
