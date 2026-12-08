@@ -12,7 +12,10 @@ strumento di ricerca `cerca_normativa` (contratto: [`docs/contratti.md`](../docs
 ```
 retrieval/
 ├── Dockerfile             immagine del servizio "ingest" (segnaposto per ora)
+├── requirements.txt       dipendenze di ingest e del server MCP (qdrant-client, httpx)
 ├── requirements-dev.txt   dipendenze solo per lo sviluppo (pytest)
+├── configurazione.py      variabili d'ambiente obbligatorie (errore chiaro se mancano)
+├── embedding.py           calcola_embedding: POST /v1/embeddings di LM Studio (bge-m3)
 ├── docs/                  design, piani e handoff del lavoro su retrieval
 ├── ingest/
 │   ├── testo.py           pulizia del testo: marcatori, note, apostrofi → accenti
@@ -20,14 +23,14 @@ retrieval/
 │   ├── chunk.py           frammenti con metadati
 │   └── index.py           embedding + scrittura in Qdrant (idempotente)
 ├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (ora: MOCK, vedi sotto)
-└── tests/                 test pytest (conftest.py azzera le variabili RETRIEVAL_* prima di ogni test)
+└── tests/                 test pytest (conftest.py azzera le variabili del retrieval prima di ogni test)
 ```
 
 ## Test
 
 ```bash
 python -m venv .venv                                              # una volta sola, dalla radice della repo
-.venv/Scripts/python -m pip install -r retrieval/requirements-dev.txt
+.venv/Scripts/python -m pip install -r retrieval/requirements.txt -r retrieval/requirements-dev.txt
 .venv/Scripts/python -m pytest retrieval/tests -v
 ```
 
@@ -199,6 +202,42 @@ Limiti noti:
 - `test_nessun_testo_abrogato` riconosce anche varianti di abrogazione che `chunk.py` oggi non esclude
   (`"COMMA SOPPRESSO"`, `"NUMERO ABROGATO"`...): se un XML aggiornato le introduce, il test fallisce e va
   aggiornato l'elenco in `chunk.py`.
+
+### Indicizzazione (`ingest/index.py`)
+
+Design: [`docs/2026-12-08-indicizzazione-ricerca-design.md`](docs/2026-12-08-indicizzazione-ricerca-design.md).
+
+Legge il decreto, crea i frammenti, calcola gli embedding con **LM Studio** (modello `bge-m3`, sull'host) a
+lotti di 32 e li scrive in una collezione **Qdrant**:
+
+- **id del punto**: `uuid5` calcolato dall'`id` del frammento (Qdrant accetta solo interi o UUID), sempre lo
+  stesso a ogni ingestion;
+- **vettore**: l'embedding del testo; dimensione ricavata dal primo embedding (1.024 per `bge-m3`), distanza
+  coseno;
+- **payload**: tutti i campi del frammento (quelli del contratto tranne `punteggio`), con un indice `keyword` su
+  `titolo` e `allegato` per i filtri.
+
+```bash
+python -m retrieval.ingest.index            # salta se la collezione è già completa
+python -m retrieval.ingest.index --ricrea   # rifà tutto comunque
+```
+
+Variabili d'ambiente obbligatorie (nessun valore predefinito nel codice: se ne manca una, si ferma subito e dice
+quale): `QDRANT_URL`, `QDRANT_COLLECTION`, `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`. I comandi per lanciarla da
+Windows sul sistema vero sono più sotto (compito 5, Task 5 del piano).
+
+**Idempotenza: "salta solo se completa".** Se la collezione esiste e ha tanti punti quanti frammenti, non fa
+niente (un `docker compose up` ripetuto non ricalcola gli embedding). Altrimenti, per esempio dopo
+un'ingestion interrotta a metà, la cancella e la rifà da zero. Alla fine controlla che i punti siano tanti
+quanti i frammenti.
+
+Limiti noti:
+
+- Serve LM Studio acceso con `bge-m3` caricato, con un contesto di **almeno 2.048 token** (il predefinito):
+  oltre, LM Studio tronca il testo **in silenzio**.
+- "Completa" vuol dire solo "stesso numero di punti": dopo un cambio di modello (o di chunking che non cambia il
+  numero di frammenti) serve `--ricrea`.
+- Durante una ricreazione la ricerca vede una collezione parziale o assente.
 
 ## Query per la valutazione
 

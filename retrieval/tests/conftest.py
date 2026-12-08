@@ -18,6 +18,18 @@ _VARIABILI_RETRIEVAL = (
 )
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Zittisce UN avviso atteso (solo quello, con il suo testo esatto).
+
+    Nei test usiamo QdrantClient(":memory:"), che ignora gli indici sul payload e lo segnala con
+    un UserWarning a ogni create_payload_index. Il Qdrant vero (Docker) li usa; in memoria i filtri
+    funzionano lo stesso, solo senza indice. Qualsiasi altro avviso resta visibile.
+    """
+    config.addinivalue_line(
+        "filterwarnings", "ignore:Payload indexes have no effect in the local Qdrant:UserWarning"
+    )
+
+
 @pytest.fixture(autouse=True)
 def ambiente_pulito(monkeypatch: pytest.MonkeyPatch) -> None:
     """Toglie le variabili di retrieval prima di OGNI test (autouse=True).
