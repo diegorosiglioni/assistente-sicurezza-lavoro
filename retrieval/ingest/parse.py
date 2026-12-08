@@ -31,7 +31,9 @@ class Lettera:
 
 @dataclass
 class Comma:
-    numero: str | None  # "1", "4-bis"; None se l'articolo ha un unico comma senza numero
+    # "1", "4-bis", "3.1". None solo se l'XML non dà il numero e l'articolo non è in COMMI_INCOLLATI:
+    # nel decreto vigente non succede mai (l'unico caso, art. 211, diventa "1").
+    numero: str | None
     testo: str  # se il comma ha lettere, è l'introduzione ("I lavoratori devono:")
     lettere: list[Lettera]  # vuota se il comma non ha lettere
 
@@ -297,7 +299,12 @@ def leggi_articolo(elemento: ET.Element, posizione: Posizione, avvisi: list[str]
         else:
             commi.append(Comma(None, testo, []))
 
-    # Un comma senza numero va bene solo se è l'unico dell'articolo (art. 211).
+    # Commi che l'XML lascia dentro un altro (artt. 18, 29, 99, 211): separati qui, PRIMA del controllo
+    # sotto, perché l'art. 211 ha un comma senza numero che dopo la separazione diventa il comma "1".
+    commi = separa_commi_incollati(numero, commi, avvisi)
+
+    # Dopo la separazione un comma senza numero va bene solo se è l'unico dell'articolo: nel decreto vigente
+    # non ne resta nessuno, ma un XML aggiornato potrebbe averne.
     if len(commi) > 1:
         for comma in commi:
             if comma.numero is None:

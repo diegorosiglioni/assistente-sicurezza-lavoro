@@ -186,10 +186,77 @@ def test_allegati_speciali(decreto: Decreto) -> None:
     assert nomi["XVII"] == "Idoneità tecnico professionale"
 
 
+# --- Commi "incollati" (design 2026-12-08): l'XML li lascia dentro il comma precedente. ---
+# Gli inizi e le fini attese sono copiati dalle pagine di Normattiva (scaricate il 2026-12-08), non dal parser.
+
+
+def _numeri(articolo: Articolo) -> list[str | None]:
+    return [comma.numero for comma in articolo.commi]
+
+
+def test_art29_commi_separati(decreto: Decreto) -> None:
+    articolo = _articolo(decreto, "29")
+    assert _numeri(articolo) == ["1", "2", "3", "4", "5", "6", "6-bis", "6-ter", "6-quater", "7"]
+    comma_4 = _comma(articolo, "4")
+    assert comma_4.testo.endswith("valutazione dei rischi.")
+    assert comma_4.lettere == []  # le lettere a)-c) erano del comma 7, non del 4
+    comma_5 = _comma(articolo, "5")
+    assert comma_5.testo.startswith(
+        "Fermo restando quanto previsto al comma 6-ter, I datori di lavoro che occupano fino a 10 lavoratori"
+    )
+    assert comma_5.testo.endswith("(15)")  # rinvio a parentesi singole: minore già noto, da trattare dopo
+    assert _comma(articolo, "6-quater").testo.startswith(
+        "Con decreto del Ministro del lavoro e delle politiche sociali, da adottarsi"
+    )
+    comma_7 = _comma(articolo, "7")
+    assert comma_7.testo.startswith("Le disposizioni di cui al comma 6 non si applicano")
+    assert [lettera.numero for lettera in comma_7.lettere] == ["a", "b", "c"]
+
+
+def test_art18_commi_separati(decreto: Decreto) -> None:
+    articolo = _articolo(decreto, "18")
+    assert _numeri(articolo) == ["1", "1-bis", "2", "3", "3.1", "3.2", "3.3", "3-bis"]
+    assert _comma(articolo, "3.1").testo.startswith("I dirigenti delle istituzioni scolastiche sono esentati")
+    assert _comma(articolo, "3.2").testo.startswith("Per le sedi delle istituzioni scolastiche")
+    assert _comma(articolo, "3.3").testo.startswith("Gli obblighi previsti dal presente decreto legislativo")
+
+
+def test_art99_comma_1_1(decreto: Decreto) -> None:
+    articolo = _articolo(decreto, "99")
+    assert _numeri(articolo) == ["1", "1.1", "1-bis", "2", "3"]
+    lettera_c = next(lettera for lettera in _comma(articolo, "1").lettere if lettera.numero == "c")
+    assert lettera_c.testo.endswith("uomini-giorno.")
+    assert _comma(articolo, "1.1").testo.startswith("I soggetti destinatari della notifica preliminare")
+
+
+def test_art211_tre_commi(decreto: Decreto) -> None:
+    articolo = _articolo(decreto, "211")
+    assert _numeri(articolo) == ["1", "2", "3"]
+    assert _comma(articolo, "1").testo.startswith("La sorveglianza sanitaria viene effettuata periodicamente")
+    assert _comma(articolo, "2").testo.startswith("Nel caso in cui un lavoratore segnali")
+    assert _comma(articolo, "3").testo.startswith("I controlli e la sorveglianza")
+
+
+def test_falsi_positivi_invariati(decreto: Decreto) -> None:
+    # Testi con "numero seguito da punto" che NON sono commi: devono restare interi.
+    art139 = _articolo(decreto, "139")
+    assert _numeri(art139) == ["1"]
+    assert "punto 2.2.2." in art139.commi[0].testo
+    art300 = _articolo(decreto, "300")
+    assert _numeri(art300) == ["1"]
+    assert "2. Salvo quanto previsto" in art300.commi[0].testo
+
+
+def test_nessun_comma_senza_numero(decreto: Decreto) -> None:
+    senza_numero = [a.numero for a in decreto.articoli for c in a.commi if c.numero is None]
+    assert senza_numero == []
+
+
 def test_comando_di_controllo(capsys: pytest.CaptureFixture[str]) -> None:
     # capsys cattura ciò che main() stampa, così il test può leggerlo.
     main(["--articolo", "73"])
     uscita = capsys.readouterr().out
     assert "Articoli: 321" in uscita
     assert "Allegati: 55" in uscita
+    assert "Commi: 1114" in uscita
     assert "Art. 73 - Informazione, formazione e addestramento" in uscita
