@@ -88,7 +88,7 @@ l'embedding farà per significato.
 
 `leggi_decreto(percorso)` legge `data/raw/dlgs81_2008_akn.xml` e restituisce il decreto come oggetti
 Python (`dataclass`): 321 articoli, ognuno con Titolo, Capo e Sezione (numero e nome), rubrica, commi e
-lettere separate, più i 55 allegati. Niente file intermedi: `chunk.py` importerà direttamente il risultato.
+lettere separate, più i 55 allegati. Niente file intermedi: `chunk.py` importa direttamente il risultato.
 Design: [`docs/2026-12-01-parse-design.md`](docs/2026-12-01-parse-design.md); piano:
 [`docs/2026-12-01-parse-piano.md`](docs/2026-12-01-parse-piano.md).
 
@@ -119,7 +119,7 @@ Decisioni principali:
   Il comma senza numero dell'art. 211 diventa il comma "1". In tutto **1.114 commi**, tutti con un numero.
   Design: [`docs/2026-12-08-commi-incollati-design.md`](docs/2026-12-08-commi-incollati-design.md).
 - **Allegati**: numero nella forma del contratto (`I-bis`, `3A`, `XLIII-ter`), testo intero con gli a capo
-  (la divisione in punti è di `chunk.py`; la prima riga "ALLEGATO X" si toglie solo dopo averla controllata,
+  (la divisione in blocchi di righe è di `chunk.py`; la prima riga "ALLEGATO X" si toglie solo dopo averla controllata,
   altrimenti resta e va negli avvisi), nome dalla prima riga con 4 correzioni a mano (XXII, XXVIII,
   XLIII-ter, XLIX). `solo_immagini` sugli allegati elencati nel contratto, `abrogato` su XXXIX.
 - **Avvisi**: ciò che non si interpreta con certezza va in `Decreto.avvisi`, mai scartato in silenzio. Oggi
@@ -128,6 +128,68 @@ Decisioni principali:
   sono tenuti come valori perché non hanno una nota (vedi "Pulizia"). Un avviso nuovo va guardato a mano.
 - **Da sapere per il chunking**: alcune lettere sono scritte dentro il testo del comma, senza struttura
   nell'XML (es. art. 37, comma 11: "contenuti minimi:a) ... b) ..."); restano nel testo del comma.
+
+### Chunking (`ingest/chunk.py`)
+
+`crea_frammenti(decreto)` trasforma il decreto letto da `parse.py` nei **frammenti** che `index.py` trasformerà in
+vettori: ognuno è un `Frammento` (dataclass `frozen`) con tutti i campi del contratto tranne `punteggio`, con gli
+stessi nomi (`index.py` userà `asdict`). Il `testo` comincia sempre con un'intestazione (`"Art. 73 - Informazione,
+formazione e addestramento"` oppure `"Allegato IV - Requisiti dei luoghi di lavoro"`), così ogni frammento si
+capisce da solo anche senza i metadati. Design: [`docs/2026-12-08-chunk-design.md`](docs/2026-12-08-chunk-design.md);
+piano: [`docs/2026-12-08-chunk-piano.md`](docs/2026-12-08-chunk-piano.md).
+
+| Caso | `id` | `fonte` |
+|---|---|---|
+| Comma | `art73_c4` | `D.Lgs. 81/2008, art. 73, comma 4` |
+| Lettera (un frammento per lettera, con l'introduzione del comma ripetuta) | `art2_c1_aa` | `D.Lgs. 81/2008, art. 2, comma 1, lettera aa)` |
+| Parte di un comma lungo (dalla seconda: `"1. [...] "` davanti) | `art19_c1_p2` | quella del comma |
+| Blocco di righe di un allegato | `allIV_p12` | `D.Lgs. 81/2008, Allegato IV` |
+
+`url` è la pagina Normattiva dell'articolo con il numero senza trattini (`~art3bis`: con `~art3-bis` Normattiva
+aprirebbe l'art. 3); `None` per gli allegati, che non hanno un indirizzo stabile.
+
+- **Limite**: `LIMITE_CARATTERI = 1500`, intestazione compresa (circa 375 token, sotto i 512 di molti modelli
+  di embedding multilingue; da ricontrollare con il modello scelto per `index.py`). Unica eccezione voluta:
+  la lettera a) dell'art. 2 c.1 (1.780 caratteri), lasciata intera.
+- **Commi lunghi** (13, senza lettere): divisi per frasi (dopo `.` `;` `:` seguiti da maiuscola, virgoletta,
+  parentesi o marcatore di lettera come `b) `; non dopo `D.Lgs. 81` o `art. 3`), poi alle virgole, poi tra
+  le parole; le frasi si rimettono insieme finché stanno nel limite.
+- **Allegati**: blocchi di righe consecutive, le righe vuote saltate; una riga non si spezza mai.
+- **Esclusi** (l'agente li citerebbe come norma in vigore): 6 articoli abrogati, 7 commi "COMMA ABROGATO",
+  9 lettere "SOPPRESSA"/"ABROGATA", l'Allegato XXXIX (abrogato) e i 7 allegati pubblicati solo come immagine.
+- **Stabilità degli `id`**: dipendono solo dai numeri e dall'ordine di parti e blocchi; a parità di XML e di
+  limite sono sempre uguali. Se cambia il testo vigente o il limite, i `_p{k}` possono spostarsi: si rifà
+  l'ingestion completa.
+
+Comando di controllo (conteggi; `--id` stampa un frammento con tutti i campi, `--articolo` i frammenti di un
+articolo, testi interi):
+
+```bash
+.venv/Scripts/python -m retrieval.ingest.chunk
+.venv/Scripts/python -m retrieval.ingest.chunk --id art19_c1_p2
+.venv/Scripts/python -m retrieval.ingest.chunk --articolo 29
+```
+
+```text
+Frammenti: 2322
+  commi interi: 876
+  lettere: 1065
+  parti di commi lunghi: 30
+  blocchi di allegato: 351
+Oltre il limite di 1500 caratteri: art2_c1_a (1780)
+```
+
+Limiti noti:
+
+- Art. 34 c.1: il testo finisce con `"1- bis. COMMA ABROGATO ..."`, un comma abrogato rimasto dentro il comma 1
+  nell'XML; finisce nel frammento `art34_c1` (non sposta testo vigente).
+- Annotazioni redazionali dentro testi vigenti: `"PERIODO SOPPRESSO ..."` (artt. 51 c.8, 93 c.1, 235 c.3),
+  `"2) NUMERO SOPPRESSO"` (art. 222 c.1), due righe `"NUMERO SOPPRESSO"` nell'Allegato I-bis: restano nei frammenti.
+- I rinvii a nota tra parentesi singole (`"(14)"`) restano nel testo.
+- Il contenuto dei 7 allegati solo immagini non è ricercabile.
+- Gli allegati si citano per intero (`"Allegato IV"`), non al punto (`"Allegato IV, punto 1.3.1"`).
+- Un comma senza numero oltre il limite non si dividerebbe (il contratto non ha un `id` per le sue parti); nel
+  decreto vigente non ce ne sono.
 
 ## Query per la valutazione
 
@@ -153,7 +215,9 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
 - [x] parsing (`ingest/parse.py`, 140 test verdi in tutto; piani:
       [`docs/2026-12-01-parse-piano.md`](docs/2026-12-01-parse-piano.md),
       [`docs/2026-12-08-commi-incollati-piano.md`](docs/2026-12-08-commi-incollati-piano.md))
-- [ ] chunking e metadati
+- [x] chunking e metadati (`ingest/chunk.py`, 182 test verdi in tutto; piano:
+      [`docs/2026-12-08-chunk-piano.md`](docs/2026-12-08-chunk-piano.md)); i formati di `id` e `fonte` di
+      lettere e parti aspettano l'approvazione della PR #4 sul contratto
 - [ ] embedding e indicizzazione
 - [ ] ricerca con filtri, soglia ed errori
 - [ ] Dockerfile reale

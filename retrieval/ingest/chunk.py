@@ -11,13 +11,17 @@ Regole principali (design: `retrieval/docs/2026-12-08-chunk-design.md`):
 - i commi oltre `LIMITE_CARATTERI` divisi in parti per frasi; gli allegati in blocchi di righe;
 - il testo abrogato o soppresso non diventa un frammento (l'agente lo citerebbe come norma in vigore).
 
-`chunk.py` non legge file: riceve il `Decreto` già letto.
+`chunk.py` non legge file: riceve il `Decreto` già letto (tranne `main`, il comando di controllo).
 """
 
+import argparse
 import re
-from dataclasses import dataclass
+import sys
+from collections import Counter
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
-from retrieval.ingest.parse import Allegato, Articolo, Decreto
+from retrieval.ingest.parse import PERCORSO_PREDEFINITO, Allegato, Articolo, Decreto, leggi_decreto
 
 # Lunghezza massima del testo di un frammento, intestazione compresa. È l'unico punto in cui sta il
 # limite: 1.500 caratteri sono circa 375 token in italiano, sotto i 512 che molti modelli di embedding
@@ -297,3 +301,65 @@ def crea_frammenti(decreto: Decreto) -> list[Frammento]:
     for allegato in decreto.allegati:
         frammenti.extend(frammenti_allegato(allegato))
     return frammenti
+
+
+# --- Comando di controllo -----------------------------------------------------------------
+
+
+def _tipo(frammento: Frammento) -> str:
+    """Il tipo di un frammento, per i conteggi del comando."""
+    if frammento.allegato is not None:
+        return "blocchi di allegato"
+    if re.search(r"_p\d+$", frammento.id):
+        return "parti di commi lunghi"
+    # Un comma intero ha proprio l'id del comma; una lettera ha in più "_{lettera}".
+    if frammento.articolo is not None and frammento.id != _id(frammento.articolo, frammento.comma):
+        return "lettere"
+    return "commi interi"
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Stampa conteggi e frammenti, per controllare a occhio il risultato del chunking.
+
+    Uso: python -m retrieval.ingest.chunk [percorso] [--id art2_c1_aa] [--articolo 29]
+    Senza opzioni: conteggi per tipo e `id` dei frammenti oltre il limite. I testi si stampano interi.
+    `argv` serve ai test (None = argomenti veri della riga di comando).
+    """
+    parser = argparse.ArgumentParser(description="Controllo del chunking del D.Lgs. 81/2008.")
+    parser.add_argument("percorso", nargs="?", type=Path, default=PERCORSO_PREDEFINITO, help="file XML")
+    parser.add_argument("--id", help='frammento da stampare con tutti i campi, es. "art2_c1_aa"')
+    parser.add_argument("--articolo", help='articolo di cui stampare i frammenti, es. "29" o "3-bis"')
+    argomenti = parser.parse_args(argv)
+
+    frammenti = crea_frammenti(leggi_decreto(argomenti.percorso))
+
+    if argomenti.id is not None:
+        scelto = next((f for f in frammenti if f.id == argomenti.id), None)
+        if scelto is None:
+            print(f"Frammento {argomenti.id} non trovato.")
+            return
+        for nome, valore in asdict(scelto).items():
+            print(f"{nome}: {valore}")
+        return
+
+    if argomenti.articolo is not None:
+        dell_articolo = [f for f in frammenti if f.articolo == argomenti.articolo]
+        if not dell_articolo:
+            print(f"Articolo {argomenti.articolo} non trovato.")
+            return
+        for f in dell_articolo:
+            print(f"\n[{f.id}] ({len(f.testo)} caratteri)\n{f.testo}")
+        return
+
+    print(f"Frammenti: {len(frammenti)}")
+    for tipo, quanti in Counter(_tipo(f) for f in frammenti).items():
+        print(f"  {tipo}: {quanti}")
+    oltre = [f"{f.id} ({len(f.testo)})" for f in frammenti if len(f.testo) > LIMITE_CARATTERI]
+    print(f"Oltre il limite di {LIMITE_CARATTERI} caratteri: {', '.join(oltre) or 'nessuno'}")
+
+
+if __name__ == "__main__":
+    # Accenti leggibili anche quando l'uscita è rediretta su file o in una pipe (su Windows
+    # altrimenti si userebbe la codifica di sistema).
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    main()
