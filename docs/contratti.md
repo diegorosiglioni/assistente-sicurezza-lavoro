@@ -91,15 +91,15 @@ Note sui campi:
 
 | Campo | Tipo | Note |
 |---|---|---|
-| `id` | string | univoco e stabile tra un'ingestion e l'altra. Formato: `art{articolo}_c{comma}` per i commi (`art73_c4-bis`; solo `art{articolo}` se `comma` è `null`), `all{allegato}_p{M}` per i passaggi degli allegati, con `{allegato}` come nel campo `allegato` e `M` = numero progressivo del passaggio nell'allegato da 1 (`allVI_p3`, `allXLIII-bis_p1`) |
-| `testo` | string | testo del frammento, **preceduto** dall'intestazione dell'articolo o dell'allegato |
+| `id` | string | univoco e stabile tra un'ingestion e l'altra. Formato: `art{articolo}_c{comma}` per i commi (`art73_c4-bis`; solo `art{articolo}` se `comma` è `null`), `art{articolo}_c{comma}_{lettera}` per le lettere di un comma (`art2_c1_aa`, `art2_c1_b-bis`), `art{articolo}_c{comma}_p{K}` per le parti di un comma troppo lungo, con `K` da 1 (`art19_c1_p2`), `all{allegato}_p{M}` per i passaggi degli allegati, con `{allegato}` come nel campo `allegato` e `M` = numero progressivo del passaggio nell'allegato da 1 (`allVI_p3`, `allXLIII-bis_p1`) |
+| `testo` | string | testo del frammento, **preceduto** dall'intestazione dell'articolo o dell'allegato; per le lettere, anche dall'introduzione del comma |
 | `titolo`, `capo` | string \| null | numeri romani (anche `"X-bis"`); `null` per i frammenti degli allegati |
 | `sezione`, `sezione_nome` | string \| null | **facoltativi**: alcuni capi sono divisi in sezioni (es. Titolo I, Capo III, Sezione IV "Formazione, informazione e addestramento"); `null` se il capo non ha sezioni o per gli allegati |
 | `articolo` | string \| null | stringa, perché esistono articoli come `"73-bis"`; `null` per gli allegati |
-| `comma` | string \| null | stringa (es. `"1"`, `"4-bis"`); `null` se l'articolo non è diviso in commi o per gli allegati |
+| `comma` | string \| null | stringa (es. `"1"`, `"4-bis"`, `"3.1"`: alcuni commi sono numerati così nella legge, artt. 18 e 99); `null` se l'articolo non è diviso in commi o per gli allegati |
 | `allegato` | string \| null | uno dei valori validi del filtro `allegato` (es. `"VI"`, `"3B"`); `null` per gli articoli |
-| `fonte` | string | stringa già pronta da citare: è ciò che l'agente riporta nella risposta e l'app mostra sotto la risposta. Formati: `"D.Lgs. 81/2008, art. 73, comma 4"`; `"D.Lgs. 81/2008, art. 5"` se `comma` è `null`; `"D.Lgs. 81/2008, Allegato VI"` per gli allegati, eventualmente seguito da `", punto 1.3"` se il passaggio corrisponde a un punto numerato |
-| `url` | string \| null | collegamento alla pagina Normattiva, se disponibile |
+| `fonte` | string | stringa già pronta da citare: è ciò che l'agente riporta nella risposta e l'app mostra sotto la risposta. Formati: `"D.Lgs. 81/2008, art. 73, comma 4"`; `"D.Lgs. 81/2008, art. 2, comma 1, lettera aa)"` per le lettere; le parti di un comma troppo lungo hanno la `fonte` del comma; `"D.Lgs. 81/2008, art. 5"` se `comma` è `null`; `"D.Lgs. 81/2008, Allegato VI"` per gli allegati, eventualmente seguito da `", punto 1.3"` se il passaggio corrisponde a un punto numerato |
+| `url` | string \| null | collegamento alla pagina Normattiva dell'articolo; `null` per gli allegati |
 | `punteggio` | number | similarità 0..1, risultati ordinati dal più alto |
 
 ### Risultato (errori)
