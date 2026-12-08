@@ -152,6 +152,103 @@ def _comma_numerato(paragrafo: ET.Element, num: ET.Element, note: frozenset[str]
     return Comma(numero, _testo(lista.find(_tag("intro")), note), lettere)
 
 
+# --- Commi "incollati" -------------------------------------------------------------
+
+# Commi che l'XML di Normattiva lascia DENTRO un altro comma (o dentro la sua ultima lettera). Anche sul
+# sito la struttura è questa, ma ogni comma comincia con il suo numero: sono commi veri. Verificati sulle
+# pagine di Normattiva il 2026-12-08 (design: retrieval/docs/2026-12-08-commi-incollati-design.md).
+# Chiave: (articolo, comma che li contiene); valore: numeri dei commi da staccare, in ordine.
+# Elenco fisso e non una regola automatica: "numero seguito da punto" darebbe falsi positivi
+# (l'art. 300 cita tra virgolette i commi di un'altra legge, l'art. 139 rinvia al "punto 2.2.2.").
+COMMI_INCOLLATI: dict[tuple[str, str | None], list[str]] = {
+    ("18", "3"): ["3.1", "3.2", "3.3"],  # numerati proprio così nella legge
+    ("29", "4"): ["5", "6", "6-bis", "6-ter", "6-quater", "7"],  # le lettere a)-c) sono del comma 7
+    ("99", "1"): ["1.1"],  # finito dentro la lettera c) del comma 1
+    ("211", None): ["2", "3"],  # comma senza numero: diventa il comma "1"
+}
+
+
+def _marcatore(numero: str) -> re.Pattern[str]:
+    """Inizio del comma `numero` dentro un testo: "5.", "6-bis.", "3.1.".
+
+    Preceduto da uno spazio e seguito (con o senza spazio) da una maiuscola: così si trova anche
+    "5.Fermo", scritto senza spazio nell'originale, ma "3." non riconosce l'inizio di "3.1." (dopo il
+    punto c'è "1") e "6." non riconosce "6-bis." (dopo il 6 c'è il trattino).
+    """
+    return re.compile(rf"(?<=\s){re.escape(numero)}\.(?=\s?[A-Z])")
+
+
+def _taglia(testo: str, numeri: list[str]) -> list[str] | None:
+    """Divide `testo` nei punti dei marcatori: [testo prima del primo, pezzo del 1° numero, ...].
+
+    None se un marcatore non compare esattamente una volta o se i marcatori non sono in ordine: in quel
+    caso non si sa dove tagliare con certezza e non si taglia.
+    """
+    posizioni: list[re.Match[str]] = []
+    for numero in numeri:
+        trovati = list(_marcatore(numero).finditer(testo))
+        if len(trovati) != 1:
+            return None
+        posizioni.append(trovati[0])
+    if any(prima.start() >= dopo.start() for prima, dopo in zip(posizioni, posizioni[1:])):
+        return None
+    pezzi = [testo[: posizioni[0].start()]]
+    for i, trovato in enumerate(posizioni):
+        fine = posizioni[i + 1].start() if i + 1 < len(posizioni) else len(testo)
+        pezzi.append(testo[trovato.end() : fine])
+    return [pezzo.strip() for pezzo in pezzi]
+
+
+def _separa(comma: Comma, numeri: list[str]) -> list[Comma] | None:
+    """Il comma diviso nei commi `numeri`, oppure None se non si riesce a dividerlo con certezza."""
+    # Un comma senza numero seguito da "2." è il comma 1 (art. 211, decisione di Diego).
+    primo = comma.numero if comma.numero is not None else "1"
+
+    # Di solito i commi sono incollati nel testo del comma (artt. 18, 29, 211): le eventuali lettere
+    # vengono dopo l'ultimo pezzo, quindi appartengono all'ultimo nuovo comma (art. 29 -> comma 7).
+    if _marcatore(numeri[0]).search(comma.testo) or not comma.lettere:
+        pezzi = _taglia(comma.testo, numeri)
+        if pezzi is None:
+            return None
+        nuovi = [Comma(primo, pezzi[0], [])] + [Comma(n, p, []) for n, p in zip(numeri, pezzi[1:])]
+        nuovi[-1].lettere = comma.lettere
+        return nuovi
+
+    # Altrimenti sono nell'ultima lettera (art. 99): la lettera tiene il pezzo iniziale.
+    ultima = comma.lettere[-1]
+    pezzi = _taglia(ultima.testo, numeri)
+    if pezzi is None:
+        return None
+    lettere = comma.lettere[:-1] + [Lettera(ultima.numero, pezzi[0])]
+    return [Comma(primo, comma.testo, lettere)] + [Comma(n, p, []) for n, p in zip(numeri, pezzi[1:])]
+
+
+def separa_commi_incollati(
+    numero_articolo: str,
+    commi: list[Comma],
+    avvisi: list[str],
+    casi: dict[tuple[str, str | None], list[str]] = COMMI_INCOLLATI,
+) -> list[Comma]:
+    """Nuovo elenco di commi in cui i casi noti di `casi` sono separati nei commi veri, nell'ordine.
+
+    Se un caso noto non si riesce a dividere con certezza, il comma resta com'è e si aggiunge un avviso:
+    mai perdere o spostare testo in silenzio. `casi` è un parametro solo perché i test possano passare
+    tabelle finte.
+    """
+    risultato: list[Comma] = []
+    for comma in commi:
+        numeri = casi.get((numero_articolo, comma.numero))
+        nuovi = _separa(comma, numeri) if numeri else [comma]
+        if nuovi is None:
+            avvisi.append(
+                f"art. {numero_articolo}: commi incollati non separati nel comma {comma.numero or '-'} "
+                f"(i marcatori {numeri!r} devono comparire una volta sola e in ordine)"
+            )
+            nuovi = [comma]
+        risultato.extend(nuovi)
+    return risultato
+
+
 def leggi_articolo(elemento: ET.Element, posizione: Posizione, avvisi: list[str]) -> Articolo:
     """Legge un <article>: numero, rubrica, commi e lettere, nella posizione data.
 

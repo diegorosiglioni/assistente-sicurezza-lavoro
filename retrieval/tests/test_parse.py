@@ -16,6 +16,7 @@ from retrieval.ingest.parse import (
     leggi_articolo,
     leggi_decreto,
     numero_allegato,
+    separa_commi_incollati,
 )
 
 # Spazio dei nomi di Akoma Ntoso: tutti i tag dell'XML di Normattiva sono in questo namespace.
@@ -370,3 +371,97 @@ def test_legge_gli_allegati_in_ordine(tmp_path: Path) -> None:
     allegato = '<attachment><doc name="Allegato I"><mainBody><p>ALLEGATO I\nNome</p></mainBody></doc></attachment>'
     decreto = leggi_decreto(_decreto(tmp_path, _capitolo("Titolo I", "PRINCIPI COMUNI", "1"), allegato))
     assert [a.numero for a in decreto.allegati] == ["I"]
+
+
+# --- separa_commi_incollati --------------------------------------------------------
+# Commi finti e tabella dei casi passata a mano: la tabella vera (COMMI_INCOLLATI) si prova sul file vero
+# in test_parse_decreto.py.
+
+
+def _numeri(commi: list[Comma]) -> list[str | None]:
+    return [comma.numero for comma in commi]
+
+
+def test_divisione_nel_testo() -> None:
+    commi = [Comma("4", "Testo quattro. 5. Testo cinque. 6-bis. Testo sei bis.", [])]
+    avvisi: list[str] = []
+    risultato = separa_commi_incollati("29", commi, avvisi, casi={("29", "4"): ["5", "6-bis"]})
+    assert _numeri(risultato) == ["4", "5", "6-bis"]
+    assert [c.testo for c in risultato] == ["Testo quattro.", "Testo cinque.", "Testo sei bis."]
+    assert avvisi == []
+
+
+def test_lettere_passano_all_ultimo() -> None:
+    # Art. 29: le lettere a), b), c) dell'XML stanno sotto il comma 4 ma sono del comma 7.
+    lettere = [Lettera("a", "prima;"), Lettera("b", "seconda.")]
+    commi = [Comma("4", "Quattro. 7. Le aziende:", lettere)]
+    risultato = separa_commi_incollati("29", commi, [], casi={("29", "4"): ["7"]})
+    assert risultato[0].lettere == []
+    assert (risultato[1].numero, risultato[1].testo, risultato[1].lettere) == ("7", "Le aziende:", lettere)
+
+
+def test_divisione_nell_ultima_lettera() -> None:
+    # Art. 99: il comma 1.1 è finito dentro la lettera c) del comma 1.
+    commi = [
+        Comma("1", "Il committente trasmette:", [Lettera("a", "cantieri;"), Lettera("c", "Ultima lettera. 1.1. Nuovo comma.")]),
+        Comma("1-bis", "Altro.", []),
+    ]
+    risultato = separa_commi_incollati("99", commi, [], casi={("99", "1"): ["1.1"]})
+    assert _numeri(risultato) == ["1", "1.1", "1-bis"]
+    assert risultato[0].lettere[-1] == Lettera("c", "Ultima lettera.")
+    assert (risultato[1].testo, risultato[1].lettere) == ("Nuovo comma.", [])
+
+
+def test_comma_senza_numero_diventa_1() -> None:
+    # Art. 211: un comma senza numero seguito da "2." è il comma 1 (decisione di Diego).
+    commi = [Comma(None, "Primo. 2. Secondo. 3. Terzo.", [])]
+    risultato = separa_commi_incollati("211", commi, [], casi={("211", None): ["2", "3"]})
+    assert _numeri(risultato) == ["1", "2", "3"]
+
+
+def test_ordine_degli_altri_commi() -> None:
+    commi = [Comma("1", "Uno.", []), Comma("3", "Tre. 3.1. Tre uno. 3.2. Tre due.", []), Comma("3-bis", "Bis.", [])]
+    risultato = separa_commi_incollati("18", commi, [], casi={("18", "3"): ["3.1", "3.2"]})
+    assert _numeri(risultato) == ["1", "3", "3.1", "3.2", "3-bis"]
+
+
+def test_numeri_con_punto_e_bis() -> None:
+    testo = "Tre. 3.1. Uno. 6-bis. Bis."
+    risultato = separa_commi_incollati("18", [Comma("3", testo, [])], [], casi={("18", "3"): ["3.1", "6-bis"]})
+    assert _numeri(risultato) == ["3", "3.1", "6-bis"]
+    # "6." non deve riconoscere l'inizio di "6-bis.": il marcatore manca, quindi avviso e comma invariato.
+    avvisi: list[str] = []
+    risultato = separa_commi_incollati("18", [Comma("3", testo, [])], avvisi, casi={("18", "3"): ["6"]})
+    assert _numeri(risultato) == ["3"] and len(avvisi) == 1
+
+
+def test_marcatore_doppio_avviso() -> None:
+    commi = [Comma("4", "Quattro, vedi 5. Altro. 5. Cinque.", [])]
+    avvisi: list[str] = []
+    risultato = separa_commi_incollati("29", commi, avvisi, casi={("29", "4"): ["5"]})
+    assert risultato == commi  # invariato: nessuna perdita silenziosa
+    assert len(avvisi) == 1 and "art. 29" in avvisi[0] and "'5'" in avvisi[0]
+
+
+def test_marcatori_fuori_ordine_avviso() -> None:
+    commi = [Comma("4", "Quattro. 6. Sei. 5. Cinque.", [])]
+    avvisi: list[str] = []
+    risultato = separa_commi_incollati("29", commi, avvisi, casi={("29", "4"): ["5", "6"]})
+    assert risultato == commi
+    assert len(avvisi) == 1
+
+
+def test_marcatore_mancante_avviso() -> None:
+    # Es. un testo vigente futuro in cui Normattiva ha già separato i commi: niente doppioni.
+    commi = [Comma("4", "Quattro senza altri commi.", []), Comma("5", "Cinque.", [])]
+    avvisi: list[str] = []
+    risultato = separa_commi_incollati("29", commi, avvisi, casi={("29", "4"): ["5"]})
+    assert risultato == commi
+    assert len(avvisi) == 1
+
+
+def test_articolo_non_in_elenco() -> None:
+    commi = [Comma("1", "Uno. 2. Due.", [])]
+    avvisi: list[str] = []
+    assert separa_commi_incollati("20", commi, avvisi, casi={("29", "4"): ["5"]}) == commi
+    assert avvisi == []
