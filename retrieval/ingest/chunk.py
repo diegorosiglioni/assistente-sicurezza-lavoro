@@ -8,6 +8,7 @@ nei frammenti con i metadati del contratto (`docs/contratti.md` su `main`, sezio
 Regole principali (design: `retrieval/docs/2026-12-08-chunk-design.md`):
 - un frammento per comma; nei commi con lettere un frammento per lettera, con l'introduzione del comma
   ripetuta (così la citazione arriva alla lettera: "art. 2, comma 1, lettera aa)");
+- i commi oltre `LIMITE_CARATTERI` divisi in parti per frasi; gli allegati in blocchi di righe;
 - il testo abrogato o soppresso non diventa un frammento (l'agente lo citerebbe come norma in vigore).
 
 `chunk.py` non legge file: riceve il `Decreto` già letto.
@@ -16,7 +17,7 @@ Regole principali (design: `retrieval/docs/2026-12-08-chunk-design.md`):
 import re
 from dataclasses import dataclass
 
-from retrieval.ingest.parse import Articolo
+from retrieval.ingest.parse import Allegato, Articolo, Decreto
 
 # Lunghezza massima del testo di un frammento, intestazione compresa. È l'unico punto in cui sta il
 # limite: 1.500 caratteri sono circa 375 token in italiano, sotto i 512 che molti modelli di embedding
@@ -83,6 +84,16 @@ def _url(articolo: str) -> str:
     Verificato su Normattiva il 2026-12-08: `~art3bis` apre l'art. 3-bis, mentre `~art3-bis` apre l'art. 3.
     """
     return _URL_NORMATTIVA + articolo.replace("-", "")
+
+
+def _id_allegato(numero: str, blocco: int) -> str:
+    """`allIV_p12`, `allI-bis_p1`: k-esimo blocco di righe dell'allegato, da 1."""
+    return f"all{numero}_p{blocco}"
+
+
+def _fonte_allegato(numero: str) -> str:
+    """`"D.Lgs. 81/2008, Allegato IV"`: gli allegati si citano per intero."""
+    return f"D.Lgs. 81/2008, Allegato {numero}"
 
 
 # --- Divisione dei testi lunghi -----------------------------------------------------------
@@ -232,3 +243,57 @@ def frammenti_articolo(articolo: Articolo) -> list[Frammento]:
                 )
             )
     return risultato
+
+
+# --- Allegati -----------------------------------------------------------------------------
+
+
+def frammenti_allegato(allegato: Allegato) -> list[Frammento]:
+    """I frammenti di un allegato: blocchi di righe consecutive, ognuno entro il limite.
+
+    Gli allegati non hanno commi: elenchi, punti, tabelle disegnate con caratteri. Per questo si divide per
+    righe e non per frasi, e una riga non si spezza mai (una riga più lunga del limite resta da sola; oggi
+    non succede). Esclusi gli allegati abrogati (XXXIX) e quelli pubblicati solo come immagine.
+    """
+    if allegato.abrogato or allegato.solo_immagini:
+        return []
+
+    if allegato.nome is None:  # 6 allegati con testo non hanno nome
+        intestazione = f"Allegato {allegato.numero}"
+    else:
+        intestazione = f"Allegato {allegato.numero} - {allegato.nome}"
+
+    righe = [riga for riga in allegato.testo.split("\n") if riga.strip()]  # le righe vuote si saltano
+    spazio = LIMITE_CARATTERI - len(intestazione + "\n")
+    return [
+        Frammento(
+            id=_id_allegato(allegato.numero, k),
+            testo=f"{intestazione}\n{blocco}",
+            titolo=None,
+            titolo_nome=None,
+            capo=None,
+            capo_nome=None,
+            sezione=None,
+            sezione_nome=None,
+            articolo=None,
+            articolo_rubrica=None,
+            comma=None,
+            allegato=allegato.numero,
+            fonte=_fonte_allegato(allegato.numero),
+            url=None,  # Normattiva non ha un indirizzo stabile per il singolo allegato
+        )
+        for k, blocco in enumerate(raggruppa(righe, spazio, "\n"), start=1)
+    ]
+
+
+# --- Decreto intero -----------------------------------------------------------------------
+
+
+def crea_frammenti(decreto: Decreto) -> list[Frammento]:
+    """Tutti i frammenti del decreto: prima gli articoli, poi gli allegati, nell'ordine del testo."""
+    frammenti: list[Frammento] = []
+    for articolo in decreto.articoli:
+        frammenti.extend(frammenti_articolo(articolo))
+    for allegato in decreto.allegati:
+        frammenti.extend(frammenti_allegato(allegato))
+    return frammenti

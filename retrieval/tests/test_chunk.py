@@ -11,12 +11,14 @@ import pytest
 from retrieval.ingest.chunk import (
     LIMITE_CARATTERI,
     Frammento,
+    crea_frammenti,
     dividi_in_frasi,
     dividi_in_parti,
+    frammenti_allegato,
     frammenti_articolo,
     raggruppa,
 )
-from retrieval.ingest.parse import Articolo, Comma, Lettera
+from retrieval.ingest.parse import Allegato, Articolo, Comma, Decreto, Lettera
 
 TITOLO_NOME = "Uso delle attrezzature di lavoro e dei dispositivi di protezione individuale"
 CAPO_NOME = "Uso delle attrezzature di lavoro"
@@ -249,3 +251,74 @@ def test_comma_senza_numero_lungo_resta_intero() -> None:
     # id duplicati (in Qdrant l'ultimo sovrascrive gli altri). Resta un frammento solo. Oggi non succede.
     articolo = _articolo("5", "R", [Comma(None, ("abcd " * 400).strip(), [])])
     assert [f.id for f in frammenti_articolo(articolo)] == ["art5"]
+
+
+# --- Allegati ---------------------------------------------------------------------------
+
+
+def _allegato(
+    numero: str, nome: str | None, testo: str, abrogato: bool = False, solo_immagini: bool = False
+) -> Allegato:
+    return Allegato(numero=numero, nome=nome, testo=testo, abrogato=abrogato, solo_immagini=solo_immagini)
+
+
+def test_allegato_a_blocchi() -> None:
+    righe = [f"riga {i} " + "x" * 90 for i in range(40)]
+    testo = "1. AMBIENTI DI LAVORO\n\n" + "\n".join(righe)
+    frammenti = frammenti_allegato(_allegato("IV", "Requisiti dei luoghi di lavoro", testo))
+    n = len(frammenti)
+    assert n >= 2
+    assert [f.id for f in frammenti] == [f"allIV_p{k}" for k in range(1, n + 1)]
+    righe_dei_blocchi: list[str] = []
+    for f in frammenti:
+        assert f.testo.startswith("Allegato IV - Requisiti dei luoghi di lavoro\n")
+        assert "\n\n" not in f.testo  # le righe vuote si saltano
+        assert len(f.testo) <= LIMITE_CARATTERI
+        righe_dei_blocchi += f.testo.split("\n")[1:]
+        assert f.fonte == "D.Lgs. 81/2008, Allegato IV"
+        assert f.allegato == "IV"
+        metadati_degli_articoli = (
+            f.url, f.titolo, f.titolo_nome, f.capo, f.capo_nome, f.sezione, f.sezione_nome,
+            f.articolo, f.articolo_rubrica, f.comma,
+        )  # fmt: skip
+        assert metadati_degli_articoli == (None,) * 10
+    # Nessuna riga persa né spezzata, nello stesso ordine.
+    assert righe_dei_blocchi == ["1. AMBIENTI DI LAVORO", *righe]
+
+
+def test_allegato_senza_nome() -> None:
+    frammento = frammenti_allegato(_allegato("XX", None, "Riga."))[0]
+    assert frammento.testo == "Allegato XX\nRiga."
+
+
+def test_riga_piu_lunga_del_limite() -> None:
+    # Una riga non si spezza mai: se è più lunga del limite resta da sola in un blocco.
+    frammenti = frammenti_allegato(_allegato("V", "R", "corta\n" + "y" * 2000 + "\nfinale"))
+    assert len(frammenti) == 3
+    assert frammenti[1].testo == "Allegato V - R\n" + "y" * 2000
+
+
+def test_allegato_escluso() -> None:
+    assert frammenti_allegato(_allegato("XXXIX", "R", "Testo.", abrogato=True)) == []
+    assert frammenti_allegato(_allegato("VII", "R", "Testo.", solo_immagini=True)) == []
+
+
+def test_allegato_vuoto() -> None:
+    assert frammenti_allegato(_allegato("V", "R", "\n\n")) == []
+
+
+def test_id_allegato_bis() -> None:
+    assert frammenti_allegato(_allegato("I-bis", "R", "Riga."))[0].id == "allI-bis_p1"
+
+
+def test_crea_frammenti_ordine() -> None:
+    # Prima gli articoli, poi gli allegati; l'articolo abrogato non dà frammenti.
+    decreto = Decreto(
+        articoli=[
+            _articolo("73", "R", [Comma("1", "Testo.", [])]),
+            _articolo("74", "R", [Comma("1", "Testo.", [])], abrogato=True),
+        ],
+        allegati=[_allegato("IV", "R", "Riga.")],
+        avvisi=[],
+    )
+    assert [f.id for f in crea_frammenti(decreto)] == ["art73_c1", "allIV_p1"]
