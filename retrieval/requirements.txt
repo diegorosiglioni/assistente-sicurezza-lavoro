@@ -1,0 +1,6 @@
+# Dipendenze del retrieval, servono in due container:
+# - "ingest" (retrieval/ingest/index.py), che scrive i frammenti in Qdrant;
+# - "mcp_server" di Federica, che importa retrieval/search.py (cerca_normativa).
+# qdrant-client: il database vettoriale. httpx: la chiamata a /v1/embeddings di LM Studio.
+qdrant-client>=1.12
+httpx>=0.27

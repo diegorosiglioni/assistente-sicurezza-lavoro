@@ -5,8 +5,17 @@ pytest carica questo file automaticamente prima dei test della cartella.
 
 import pytest
 
-# Variabili d'ambiente che cambiano il comportamento di cerca_normativa.
-_VARIABILI_RETRIEVAL = ("RETRIEVAL_MOCK_GUASTO", "RETRIEVAL_SOGLIA_PUNTEGGIO")
+# Variabili d'ambiente che cambiano il comportamento del retrieval (ricerca, embedding, Qdrant).
+# Le quattro di embedding e Qdrant non hanno valori predefiniti nel codice: se un test le vuole,
+# le imposta da sé (valori finti), così nessun test parla per sbaglio con i servizi veri.
+_VARIABILI_RETRIEVAL = (
+    "RETRIEVAL_MOCK_GUASTO",
+    "RETRIEVAL_SOGLIA_PUNTEGGIO",
+    "EMBEDDING_BASE_URL",
+    "EMBEDDING_MODEL",
+    "QDRANT_URL",
+    "QDRANT_COLLECTION",
+)
 
 
 @pytest.fixture(autouse=True)
