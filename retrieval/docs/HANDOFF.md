@@ -1,8 +1,35 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-08**, fine della decima sessione (**revisione finale di `chunk.py` fatta e
-corretta**, 184 test verdi; branch lasciato locale su decisione di Diego, la PR aspetta le PR #3 e #4). Consegna del
+Ultimo aggiornamento: **2026-12-08**, fine dell'undicesima sessione (**design e piano dei compiti 5 e 6
+approvati**, prova con `bge-m3` fatta; **nessun codice ancora**: si riparte dal Task 1 del piano). Consegna del
 progetto: 16 dicembre 2026 (**mancano 8 giorni**: pesare la semplicità).
+
+## Undicesima sessione (2026-12-08): design e piano di indicizzazione + ricerca vera
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica e Gabriele fermi; PR #3 e #4 `MERGEABLE`, nessuna
+  revisione né commento nuovo). La PR di `chunk.py` resta in attesa.
+- **Branch nuovo `retrieval/indicizzazione`** (locale, da `retrieval/chunking` `e1df286`): design `05413c2`,
+  piano `55b6d78`, più il commit di questo HANDOFF. **Si riparte da qui.**
+- **Design** `retrieval/docs/2026-12-08-indicizzazione-ricerca-design.md` (compiti 5 e 6 insieme, approvato).
+  Decisioni di Diego: **A** = embedding da **LM Studio con `bge-m3`** (scartate: libreria nel container, container
+  di embedding a parte); idempotenza **"salta solo se completa"** (stesso numero di punti), altrimenti ricrea,
+  `--ricrea` per forzare; **il mock resta in `main` finché funziona tutto insieme**: compiti 5, 6 **e 7** su questo
+  branch, PR solo quando `docker compose up` + ingestion funzionano. Le scelte di Claude sono segnate nel design.
+- **Prova con LM Studio** (design §7): id `text-embedding-bge-m3`, 1.024 dimensioni, vettori normalizzati;
+  `usage` sempre 0 (LM Studio non conta i token); contesto caricato **2.048** (max 8.192) e testi più lunghi
+  **troncati in silenzio** → `art2_c1_a` (1.780 caratteri) ≤ ~1.782 token, al sicuro; lotto da 32 in 5,9 s →
+  ingestion ~7 minuti. Punteggi su 9 frammenti: "formazione carrello elevatore" 0,419 (`art73_c5`), carbonara
+  0,266 → soglia **0,35 provvisoria** (0,45 scarterebbe il carrello), da ricontrollare su tutto il decreto (Task 5).
+- **Revisione del design** (revisore separato, sola lettura): 3 domande; variabili mancanti e test sul sistema vero
+  decise da Claude, l'ordine delle PR deciso da Diego (vedi sopra).
+- **Piano** `retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md`, 6 Task: (1) `requirements.txt`,
+  `configurazione.py`, `embedding.py`; (2) `index.py` + `tests/finti.py`; (3) `search.py` vera; (4) test sul
+  sistema vero (fixture `ambiente_vero`); (5) ingestion vera con `docker compose up -d qdrant`, ricontrollo
+  soglia, README; (6) branch `config/embedding` per `.env.example` e bozza per Federica/Gabriele (push e
+  messaggi solo con l'ok di Diego). Diego l'ha accettato e ha chiesto di eseguirlo **in una nuova chat**.
+- Per il Task 5 servono **Docker Desktop** (oggi era spento) e LM Studio acceso con `bge-m3`.
+- Script della prova (da buttare): `scratchpad/prova_bge.py` della sessione (può sparire; i numeri sono nel
+  design §7).
 
 ## Dove siamo
 
@@ -173,11 +200,10 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    PR #4, cambiano `_id`/`_fonte` in `chunk.py` (e i test). Decidere con Diego se, nel frattempo, conviene una
    PR "a pila" con base `retrieval/parsing-normattiva` (mostra solo i commit del chunking).
 3. Se le PR restano ferme: ricordare a Federica (e Gabriele per la #4) le revisioni, solo con l'ok di Diego.
-4. Compito 5: `index.py` (modello di embedding, Qdrant, idempotenza; ricontrollare il limite di 1.500). Dalla
-   revisione di `chunk.py`: Qdrant accetta come point id **solo interi senza segno o UUID**, quindi ricavare un
-   UUID stabile dall'`id` del frammento (es. `uuid.uuid5`) e tenere l'`id` del contratto nel payload; verificare i
-   **token** di `art2_c1_a` (1.780 caratteri) col tokenizer del modello scelto; `crea_frammenti` ora può
-   sollevare `ValueError` (id ripetuti): `index.py` lo lascia passare (l'ingestion si ferma con il messaggio).
+4. **Compiti 5 e 6: eseguire il piano** `retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md` con
+   `superpowers:executing-plans`, in sessione, **pausa a fine di ogni Task**, partendo dal **Task 1** sul branch
+   `retrieval/indicizzazione`. Poi il compito 7 (Dockerfile di `ingest`, con un suo piano) sullo stesso branch,
+   e solo allora la PR (dopo la #3 e quella di `chunk.py`).
 5. Branch piccolo per i rinvii a parentesi singole.
 6. **Domande di verifica: alla fine** (Diego: "le facciamo alla fine"), una alla volta, aspettando la risposta:
    - **mock**: la 4 (posta tre volte, senza risposta): perché `type(k) is int` e non `isinstance`
@@ -209,6 +235,11 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    - **domanda di Diego (nona sessione)**: perché si lancia tutta la suite e non solo i test di ciò che cambia
      (risposto: durante il lavoro solo il file toccato, a fine Task tutta la suite, perché costa un secondo e
      copre chi usa il codice cambiato).
+   - **design di indicizzazione e ricerca** (undicesima sessione): perché gli embedding da LM Studio e non una
+     libreria nel container (pensare a dove gira `search.py`); perché il point id è un `uuid5` e non un numero
+     progressivo; perché "salta solo se completa" e cosa non vede (cambio di modello con la stessa dimensione);
+     perché la soglia 0,45 andava abbassata; perché `art2_c1_a` non può superare i 2.048 token; perché il mock
+     resta in `main` fino al compito 7;
    - **revisione finale di `chunk.py`** (decima sessione): perché un comma senza numero con lettere dava id
      duplicati e perché i test non se ne accorgevano; perché un frammento solo e non `art5_a`; perché un
      `ValueError` in `crea_frammenti` va bene ma in `cerca_normativa` no (regola 5); perché il test M3 usa una
@@ -256,17 +287,16 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Dove siamo", "Branch", "Revisione finale di chunk.py" e "Cose da fare", punti 2-4).
-Siamo sul branch retrieval/chunking (locale, non pushato): chunk.py è finito e rivisto (correzioni in 7e70e76,
-184 test verdi); la sua PR aspetta il merge della PR #3 e l'approvazione della PR #4.
-Fai git fetch e dimmi se ci sono novità da Federica o Gabriele e com'è la situazione delle PR #3 e #4
-(se la #3 è unita e la #4 approvata: prima la PR di chunk.py, come dice "Cose da fare", punto 2).
+(soprattutto "Undicesima sessione", "Branch" e "Cose da fare", punti 1-4), poi il design
+retrieval/docs/2026-12-08-indicizzazione-ricerca-design.md e il piano
+retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md (entrambi approvati).
+Siamo sul branch retrieval/indicizzazione (locale, non pushato, da retrieval/chunking).
+Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3 e #4.
 
-Poi partiamo con il compito 5, index.py (embedding e scrittura in Qdrant), su un branch nuovo
-retrieval/indicizzazione da retrieval/chunking: prima superpowers:brainstorming (modello di embedding
-multilingue, collezione Qdrant, point id UUID, idempotenza, limite di 1.500 caratteri e token), guardando i dati
-e leggendo il contratto da origin/main; poi superpowers:writing-plans. Spiegami le alternative prima di decidere.
-Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo alla fine.
+Poi esegui il piano con superpowers:executing-plans, in questa sessione, partendo dal Task 1, con pausa alla
+fine di ogni Task (spiegami cosa fai e perché, codice commentato, test prima del codice). Per il Task 5 avrò
+acceso Docker Desktop e LM Studio con bge-m3: chiedimelo prima di cominciarlo.
+Push, PR e messaggi su GitHub solo con il mio ok esplicito. Le domande di verifica le facciamo alla fine.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
 ```
