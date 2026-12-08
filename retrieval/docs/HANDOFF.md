@@ -1,8 +1,8 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-08**, fine della nona sessione (**Task 2, 3 e 4 di `chunk.py` fatti: piano
-completo**, 182 test verdi; manca la revisione finale, da fare in una chat nuova). Consegna del progetto: 16 dicembre
-2026 (**mancano 8 giorni**: pesare la semplicità).
+Ultimo aggiornamento: **2026-12-08**, fine della decima sessione (**revisione finale di `chunk.py` fatta e
+corretta**, 184 test verdi; branch lasciato locale su decisione di Diego, la PR aspetta le PR #3 e #4). Consegna del
+progetto: 16 dicembre 2026 (**mancano 8 giorni**: pesare la semplicità).
 
 ## Dove siamo
 
@@ -13,7 +13,7 @@ completo**, 182 test verdi; manca la revisione finale, da fare in una chat nuova
 | Contratto: formati di lettere e parti | **PR #4** aperta il 2026-12-08: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/4> (branch `docs/contratto-frammenti` da `main`, commit `9b8f527`, solo `docs/contratti.md`). Revisori richiesti a mano: Federica e Gabriele (`CODEOWNERS` **non** li ha assegnati da solo). In attesa |
 | Mock di `cerca_normativa` | **in `main`**: PR #2 unita da Federica il 2026-12-01 (merge commit `bb878bc`) |
 | Parser `parse.py` (compito 3) + correzione dei commi incollati | **PR #3**: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/3>, 28 commit, nessun conflitto. Correzione **pushata** il 2026-12-08 (`4430831..97e7046`) con un commento per Federica (issuecomment-7521475187). **140 test verdi**, 3 avvisi. Federica non ha ancora revisionato |
-| Chunking `chunk.py` (compito 4) | design approvato (`retrieval/docs/2026-12-08-chunk-design.md`); piano (`retrieval/docs/2026-12-08-chunk-piano.md`) **eseguito tutto**: Task 1 `a158a0d`, Task 2 `0b6e71a`, Task 3 `a0739e3`, Task 4 `0c0f2e9`; **182 test verdi**. Sul file vero **2.322 frammenti** (876 commi interi, 1.065 lettere, 30 parti di 13 commi lunghi, 351 blocchi di 47 allegati), id tutti diversi, oltre il limite solo `art2_c1_a` (1.780). Branch locale **`retrieval/chunking`** (non pushato). **Manca la revisione finale** (revisore in sola lettura) |
+| Chunking `chunk.py` (compito 4) | design approvato (`retrieval/docs/2026-12-08-chunk-design.md`); piano (`retrieval/docs/2026-12-08-chunk-piano.md`) **eseguito tutto**: Task 1 `a158a0d`, Task 2 `0b6e71a`, Task 3 `a0739e3`, Task 4 `0c0f2e9`; **revisione finale fatta** (decima sessione), correzioni in `7e70e76`; **184 test verdi**. Sul file vero **2.322 frammenti** (876 commi interi, 1.065 lettere, 30 parti di 13 commi lunghi, 351 blocchi di 47 allegati), id tutti diversi, oltre il limite solo `art2_c1_a` (1.780). Branch locale **`retrieval/chunking`** (non pushato): **pronto per la PR**, da aprire quando la PR #3 è unita e la #4 approvata (decisione di Diego: per ora resta com'è) |
 | `docker compose build ingest` | verificato il 2026-12-01 (Dockerfile ancora segnaposto); `.env` creato da `.env.example` |
 
 ### Branch
@@ -21,9 +21,10 @@ completo**, 182 test verdi; manca la revisione finale, da fare in una chat nuova
 - `retrieval/parsing-normattiva` = `origin` (`97e7046`), è la PR #3.
 - **`retrieval/chunking`** (locale, da `97e7046`): design (`ba57e21`, `32fc311`), piano (`8e27622`), Task 1
   (`a158a0d`), handoff ottava sessione (`8f0044c`), Task 2 (`0b6e71a`), Task 3 (`a0739e3`), Task 4 (`0c0f2e9`),
-  più il commit di fine nona sessione con questo HANDOFF. **Si riparte da qui.** Per la revisione il punto di
-  partenza del branch è **`97e7046`** (non `git merge-base main HEAD`, che è `feb2918` e includerebbe tutto il
-  parser della PR #3).
+  handoff nona sessione (`b7df3ae`), correzioni della revisione finale (`7e70e76`), più il commit di fine decima
+  sessione con questo HANDOFF. **Si riparte da qui.** Il punto di partenza del branch è **`97e7046`** (non
+  `git merge-base main HEAD`, che è `feb2918` e includerebbe tutto il parser della PR #3): una PR verso `main`
+  aperta oggi mostrerebbe 38 commit (parser compreso) invece dei ~11 del chunking.
 - `docs/contratto-frammenti` = `origin` (`9b8f527`, da `main`), è la PR #4.
 - Entrambi partono da `feb2918`, **prima** del merge della PR #1: la loro copia di `docs/contratti.md` non ha
   `sezione`/`sezione_nome` né i formati di `id`/`fonte` di `main`. **Il contratto si legge sempre da `main`**:
@@ -31,11 +32,12 @@ completo**, 182 test verdi; manca la revisione finale, da fare in una chat nuova
   è accorto il revisore, poi corretto.) Dopo il merge della PR #3, fare `git merge origin/main` in
   `retrieval/chunking`.
 
-### Controllo della repo del 2026-12-08 (inizio nona sessione)
+### Controllo della repo del 2026-12-08 (inizio decima sessione)
 
-- Nessuna novità: `main` a `930b065`; Federica (`agent/mock-chat`) ancora allo scheletro iniziale (`6fa0900`);
-  Gabriele fermo a `895b34e` (2026-12-01, solo `app/`, non ci riguarda). PR #3 e #4: `MERGEABLE`, nessuna
-  revisione, nessun commento nuovo (sulla #3 solo il commento di Diego del 2026-12-08).
+- Nessuna novità (come a inizio nona sessione): `main` a `930b065`; Federica (`agent/mock-chat`) ancora allo
+  scheletro iniziale (`6fa0900`); Gabriele fermo a `895b34e` (2026-12-01, solo `app/`, non ci riguarda). PR #3 e
+  #4: `MERGEABLE`, nessuna revisione, nessun commento nuovo (sulla #3 solo il commento di Diego del 2026-12-08).
+  Revisori in attesa: Federica sulla #3, Federica e Gabriele sulla #4.
 - Su PR #1 e #2 GitHub non registra revisioni, solo il merge: per la PR #3 chiedere a Federica "Submit review".
 
 ## Correzione dei commi "incollati" (fatta, nella PR #3)
@@ -108,10 +110,41 @@ campo nuovo, nessun cambio di tipo. Se Federica chiede modifiche: cambiano `_id`
 - **Task 4 fatto** (`0c0f2e9`): `retrieval/tests/test_chunk_decreto.py` (10 test sul file vero, rotti apposta nei
   tre modi del piano, + 4 test di `main`), `main(argv)` con `--id` e `--articolo`, README (sezione "Chunking",
   "Stato"). Suite **182 verdi**.
-- **Ledger**: tutti e 4 i Task `complete`; una sola `Ruling:` (quella del Task 2, sopra) più le note dei Task 3 e 4.
-  Il ledger si cancella **dopo** la revisione finale e le sue correzioni.
-- **Da fare**: revisione finale (vedi "Cose da fare", punto 2), poi `superpowers:finishing-a-development-branch`,
-  PR di `chunk.py` (in `main` solo dopo la PR #4).
+- **Ledger**: cancellato nella decima sessione, a revisione finita (le sue decisioni sono qui sotto).
+- **Revisione finale fatta** (decima sessione), vedi la sezione seguente. `finishing-a-development-branch`:
+  Diego ha scelto l'opzione 3, **branch lasciato com'è** (locale, non pushato).
+
+### Revisione finale di `chunk.py` (decima sessione, 2026-12-08)
+
+Pacchetto `review-package` da `97e7046` a `b7df3ae` (9 commit); **un** revisore separato in sola lettura (Opus),
+con piano, design, "Attenzione in revisione", `Ruling` del ledger e contratto da `origin/main` (più la PR #4).
+Verdetto: **"Pronto per il merge: sì, con correzioni"**, 0 critici, 1 importante, 6 minori. Il revisore ha
+ricontrollato tutti i numeri sul file vero e che il codice segua già i formati della PR #4.
+
+- **Importante (corretto, `7e70e76`)**: con un comma **senza numero** `_id` dà sempre `art5`, quindi (a) un comma
+  senza numero **con lettere** dava una lettera per frammento tutte con id `art5`; (b) due commi senza numero nello
+  stesso articolo davano due `art5`. In Qdrant il secondo sovrascrive il primo: testo vigente perso in silenzio.
+  Oggi non succede, ma il parser lo rende possibile (`parse.py:296-298` lettera isolata attaccata al comma prima;
+  `parse.py:308-313` solo un avviso). Correzione approvata da Diego, in due parti:
+  - comma senza numero con lettere → **un frammento solo** `art5` con introduzione e tutte le lettere non
+    soppresse (stessa logica della `Ruling` del Task 2: il contratto non ha un formato per quelle lettere);
+    test `test_comma_senza_numero_con_lettere`;
+  - `crea_frammenti` solleva **`ValueError`** con gli id ripetuti (`Counter`); test `test_id_ripetuti_errore`.
+    Non viola la regola 5 di `CLAUDE.md`: l'ingestion non è uno strumento dell'agente.
+  - Entrambi i test visti fallire prima (`['art5', 'art5']`, `DID NOT RAISE`); suite 182 → **184**.
+- **Minori corretti** (decisi da Diego): M1 commento datato su "compito 3"; M2 limiti noti nel README (tagli di
+  `art300_c1_p1`, che finisce con `" 3."`, e di `art3_c2` a una virgola; comma senza numero con lettere; id
+  ripetuti); M3 `test_nessun_testo_abrogato` controlla **ogni riga** dopo l'intestazione con la regex
+  `^(COMMA|LETTERA|NUMERO|PERIODO|ARTICOLO)\s+(SOPPRESS|ABROGAT)`, più larga dei 3 marcatori esclusi (rotto
+  apposta: fallisce su `art3_c5`); M4 (conteggio di `_tipo`) risolto dall'importante; M6 parametro `id` →
+  `id_frammento`.
+- **Minore lasciato**: M5, `python -m retrieval.ingest.chunk nonesiste.xml` finisce con un traceback (come
+  `parse.py`).
+- **Decisioni (`Ruling`) sui punti che il revisore ha lasciato da parte**: `parse.py` fuori perimetro (PR #3);
+  **point id di Qdrant** solo interi o UUID → compito 5 (es. `uuid5` dall'`id`); **token reali** di `art2_c1_a`
+  (1.780 caratteri) da verificare col tokenizer nel compito 5; introduzioni lunghe ripetute (art. 70 c.4, 856
+  caratteri) da misurare con le query di prova; `--id` con `--articolo` e maiuscole: solo comando di controllo;
+  testi vuoti e chiusura dopo le lettere: dipendono dal parser; spazi uniformati nei tagli: voluto.
 - **Inciampi della nona sessione** (niente nel codice): un heredoc ha trasformato i `\n` dei test in a capo veri
   (ripristinato e riscritto con Edit); la rottura (c) con `sed` non aveva cambiato niente (vista dal `diff` vuoto,
   rifatta con uno script). Lezione: per sostituzioni con `\n` o virgolette usare Edit o uno script `.py`.
@@ -134,17 +167,17 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 ## Cose da fare, in ordine
 
 1. `git fetch`: novità di Federica e Gabriele, stato delle PR #3 e **#4** (revisioni? commenti?).
-2. **Revisione finale di `chunk.py`** (sezione "Final Review" di `superpowers:executing-plans`):
-   - pacchetto con lo script `review-package` di `subagent-driven-development` dal piano, da **`97e7046`** a `HEAD`;
-   - **un** revisore in sola lettura (`superpowers:requesting-code-review`, `code-reviewer.md`), sul modello più
-     capace, con: pacchetto, piano e design, la sezione "Attenzione in revisione" del piano testuale, le righe
-     `Ruling:` del ledger; il contratto da `origin/main`;
-   - correzioni **Critical/Important**: un solo giro, ognuna con un test che fallisce prima (RED→GREEN) e la suite
-     verde, nel ledger come `Final: fixed ...`; i **Minor** nel ledger come `Final: minor (deferred)` e decisi con
-     Diego; poi cancellare `.superpowers/sdd/2026-12-08-chunk-piano/`;
-   - poi `superpowers:finishing-a-development-branch`. Push e PR solo con l'ok **esplicito** di Diego, e la PR di
-     `chunk.py` in `main` solo dopo l'approvazione della PR #4.
-4. Compito 5: `index.py` (modello di embedding, Qdrant, idempotenza; ricontrollare il limite di 1.500).
+2. ~~Revisione finale di `chunk.py`~~: **fatta** (decima sessione, vedi sopra). Resta la **PR di `chunk.py`**,
+   quando la PR #3 è unita e la #4 approvata: `git merge origin/main` in `retrieval/chunking` (vedi punto 8),
+   suite verde, push e PR verso `main` (solo con l'ok **esplicito** di Diego). Se Federica chiede modifiche alla
+   PR #4, cambiano `_id`/`_fonte` in `chunk.py` (e i test). Decidere con Diego se, nel frattempo, conviene una
+   PR "a pila" con base `retrieval/parsing-normattiva` (mostra solo i commit del chunking).
+3. Se le PR restano ferme: ricordare a Federica (e Gabriele per la #4) le revisioni, solo con l'ok di Diego.
+4. Compito 5: `index.py` (modello di embedding, Qdrant, idempotenza; ricontrollare il limite di 1.500). Dalla
+   revisione di `chunk.py`: Qdrant accetta come point id **solo interi senza segno o UUID**, quindi ricavare un
+   UUID stabile dall'`id` del frammento (es. `uuid.uuid5`) e tenere l'`id` del contratto nel payload; verificare i
+   **token** di `art2_c1_a` (1.780 caratteri) col tokenizer del modello scelto; `crea_frammenti` ora può
+   sollevare `ValueError` (id ripetuti): `index.py` lo lascia passare (l'ingestion si ferma con il messaggio).
 5. Branch piccolo per i rinvii a parentesi singole.
 6. **Domande di verifica: alla fine** (Diego: "le facciamo alla fine"), una alla volta, aspettando la risposta:
    - **mock**: la 4 (posta tre volte, senza risposta): perché `type(k) is int` e non `isinstance`
@@ -176,11 +209,15 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    - **domanda di Diego (nona sessione)**: perché si lancia tutta la suite e non solo i test di ciò che cambia
      (risposto: durante il lavoro solo il file toccato, a fine Task tutta la suite, perché costa un secondo e
      copre chi usa il codice cambiato).
+   - **revisione finale di `chunk.py`** (decima sessione): perché un comma senza numero con lettere dava id
+     duplicati e perché i test non se ne accorgevano; perché un frammento solo e non `art5_a`; perché un
+     `ValueError` in `crea_frammenti` va bene ma in `cerca_normativa` no (regola 5); perché il test M3 usa una
+     regex **più larga** di quella del codice (e cosa succede se un XML nuovo ha "COMMA SOPPRESSO"); perché il
+     parametro `id` nascondeva una funzione di Python.
 7. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
 8. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
    `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
-   `git merge origin/main` in `retrieval/chunking`. Il ledger `.superpowers/sdd/2026-12-08-chunk-piano/` si
-   cancella solo a piano finito e rivisto.
+   `git merge origin/main` in `retrieval/chunking`. (Il ledger del chunking è già stato cancellato.)
 
 ### Minori rimandati dal mock (servono per la `cerca_normativa` vera)
 
@@ -219,20 +256,17 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Dove siamo", "Branch", "Esecuzione del piano" e "Cose da fare", punto 2).
-Siamo sul branch retrieval/chunking (locale, non pushato): il piano di chunk.py è eseguito tutto
-(Task 1-4, ultimo commit di codice 0c0f2e9, 182 test verdi); manca la revisione finale.
-Fai git fetch e dimmi se ci sono novità da Federica o Gabriele e com'è la situazione delle PR #3 e #4.
+(soprattutto "Dove siamo", "Branch", "Revisione finale di chunk.py" e "Cose da fare", punti 2-4).
+Siamo sul branch retrieval/chunking (locale, non pushato): chunk.py è finito e rivisto (correzioni in 7e70e76,
+184 test verdi); la sua PR aspetta il merge della PR #3 e l'approvazione della PR #4.
+Fai git fetch e dimmi se ci sono novità da Federica o Gabriele e com'è la situazione delle PR #3 e #4
+(se la #3 è unita e la #4 approvata: prima la PR di chunk.py, come dice "Cose da fare", punto 2).
 
-Poi fai la revisione finale come dice superpowers:executing-plans (sezione "Final Review"):
-pacchetto con review-package da 97e7046 a HEAD, UN revisore separato in sola lettura
-(superpowers:requesting-code-review) con piano retrieval/docs/2026-12-08-chunk-piano.md, design
-retrieval/docs/2026-12-08-chunk-design.md, la sezione "Attenzione in revisione" del piano, le Ruling del ledger
-.superpowers/sdd/2026-12-08-chunk-piano/progress.md e il contratto letto da origin/main.
-Mostrami i risultati e spiegameli prima di correggere: i Critical/Important si correggono con un test che fallisce
-prima, i Minor li decidiamo insieme. Poi superpowers:finishing-a-development-branch.
-Push e PR solo con il mio ok esplicito (e la PR di chunk.py in main solo dopo l'approvazione della PR #4).
-Le domande di verifica le facciamo alla fine.
+Poi partiamo con il compito 5, index.py (embedding e scrittura in Qdrant), su un branch nuovo
+retrieval/indicizzazione da retrieval/chunking: prima superpowers:brainstorming (modello di embedding
+multilingue, collezione Qdrant, point id UUID, idempotenza, limite di 1.500 caratteri e token), guardando i dati
+e leggendo il contratto da origin/main; poi superpowers:writing-plans. Spiegami le alternative prima di decidere.
+Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo alla fine.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
 ```
