@@ -45,7 +45,8 @@ Falsi positivi della ricerca larga, **lasciati**: art. 139 ("punto 2.2.2." dell'
 - Design: `retrieval/docs/2026-12-08-commi-incollati-design.md` (approccio A: elenco fisso `COMMI_INCOLLATI`).
 - Piano: `retrieval/docs/2026-12-08-commi-incollati-piano.md` (3 compiti, `### Task N`).
 - Registro (locale, ignorato da git): `.superpowers/sdd/2026-12-08-commi-incollati-piano/progress.md`
-  (`Task 1/2/3: complete`; due `Ruling` minori: filtro `-k` del compito 1, numero di riga del compito 2).
+  (`Task 1/2/3: complete`; le `Ruling` sono tutte minori: filtro `-k`, numeri di riga, una riga in più in `data/raw/README.md`,
+  push rinviato all'ok di Diego, range della revisione finale).
 - **Compito 1** (`2975d52`): `COMMI_INCOLLATI`, `_marcatore`, `_taglia`, `_separa`,
   `separa_commi_incollati(numero_articolo, commi, avvisi, casi=COMMI_INCOLLATI) -> list[Comma]` in `parse.py`
   + 10 test unitari in `test_parse.py`.
@@ -165,14 +166,13 @@ allegato ha la nota `AGGIORNAMENTO (N)` (la regex del reviewer non avrebbe coper
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Dove siamo", "Correzione in corso" e "Decisioni per chunk.py").
+(soprattutto "Dove siamo", "Correzione dei commi incollati" e "Decisioni per chunk.py").
 Siamo sul branch retrieval/parsing-normattiva (PR #3 aperta). Fai git fetch e dimmi se ci sono novità
 da Federica o Gabriele e com'è la PR #3.
 
 Poi, in sessione e passo per passo:
-1. Riprendi il piano retrieval/docs/2026-12-08-commi-incollati-piano.md con superpowers:executing-plans:
-   il compito 1 è fatto (vedi il registro .superpowers/sdd/2026-12-08-commi-incollati-piano/progress.md),
-   continua dal compito 2. Pausa alla fine di ogni compito. Push sulla PR #3 solo dopo il mio ok.
+1. Correzione dei commi incollati: compiti 1-3 e revisione finale fatti. Se i commit non sono ancora sulla
+   PR #3, push e commento per Federica solo dopo il mio ok.
 2. Poi scrivi il design di chunk.py dalle decisioni già prese (non riaprirle).
 Le domande di verifica le facciamo alla fine.
 
