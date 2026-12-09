@@ -1,8 +1,45 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-09**, fine della dodicesima sessione (**Task 1, 2 e 3 del piano di
-indicizzazione e ricerca fatti**, 204 test verdi; **si riparte dal Task 4**). Consegna del progetto: 16 dicembre
-2026 (**mancano 7 giorni**: pesare la semplicità).
+Ultimo aggiornamento: **2026-12-09**, fine della tredicesima sessione (**Task 1–5 del piano di indicizzazione e
+ricerca fatti**, 204 test verdi + 4 sul sistema vero; **si riparte dal Task 6**). Consegna del progetto: 16
+dicembre 2026 (**mancano 7 giorni**: pesare la semplicità).
+
+## Tredicesima sessione (2026-12-09): Task 4 e 5 (test e prova sul sistema vero)
+
+- **Repo**: nessuna novità (`git fetch` vuoto; `main` a `930b065`; Federica ferma dall'1/12, Gabriele
+  `app/mock-interfaccia` a `895b34e` dell'1/12; PR #3 e #4 `MERGEABLE`, nessuna revisione né commento nuovo).
+- **Task 4** (`47bb497`): `retrieval/tests/test_sistema_vero.py` + fixture `ambiente_vero` in `conftest.py`
+  (`_AMBIENTE_ORIGINALE` letto all'import, prima che `ambiente_pulito` cancelli le variabili; skip se manca una
+  variabile, LM Studio o Qdrant non rispondono, collezione incompleta; `_frammenti_attesi` con
+  `functools.cache`; client con `check_compatibility=False`). Verificati a mano tutti e 4 i motivi di skip. Con
+  variabili impostate e un servizio spento lo skip impiega 10–20 s (`localhost` su Windows: IPv6 poi IPv4).
+- **Task 5** (`58971d6`): `docker compose up -d qdrant` (Qdrant **1.20.3**, volume `qdrant_data`; container
+  **lasciato acceso** a fine sessione, collezione `dlgs81_2008` completa). Ingestion vera: **2.322 punti**, 1.024
+  dimensioni, **9 min 30 s** (stima 7); rilancio "già completa" in 1,8 s. In Git Bash le "à" escono `gi�` (console
+  cp1252): `PYTHONIOENCODING=utf-8` (nel README).
+- **Scoperta importante (design §7.1)**: su tutto il decreto "formazione carrello elevatore" **non** trova l'art.
+  73 (**122°**; vettori controllati: coseno 1,0000 con quelli ricalcolati, non è un bug). Vince l'Allegato V
+  (`allV_p14`, parla davvero di "carrello elevatore", ma per il ribaltamento), poi commi sulla formazione di altri
+  rischi (art. 136, 258). "carrell" compare in 6 frammenti, tutti di allegati. Riformulando: "abilitazione per
+  usare il carrello elevatore" → art. 73 9°; "formazione per attrezzature di lavoro che richiedono conoscenze
+  particolari" → **3°**; "patentino del muletto" → 856°.
+- **Decisione di Diego: strada A** (brainstorming): la ricerca resta com'è; il collegamento carrello → art. 73 →
+  Accordo Stato-Regioni lo fa l'**agente** riformulando (da dire a Federica nel Task 6). Il test diventa due:
+  `test_attrezzature_conoscenze_particolari_trova_art73` e `test_carrello_elevatore_trova_i_carrelli` (primo
+  risultato contiene "carrell"). Rotti apposta (embedding della carbonara al posto della domanda, plugin pytest
+  nello scratchpad): entrambi FAILED. Scartate: B (arricchire a mano il vettore dell'art. 73 = parole chiave
+  nascoste), ibrida/reranker, `k` più grande.
+- **Soglia** (approvata da Diego): **0,35 resta**. Nessuna soglia separa: pertinenti max 0,54–0,74 ma "patentino
+  del muletto" 0,42; fuori tema "ferie" 0,50, "treni" 0,49, carbonara 0,38, calcio 0,32. La pertinenza la giudica
+  l'agente; `NESSUN_RISULTATO` sarà raro (da dire a Federica); si fissa nel compito 8.
+- README: sezione "Prova sul sistema vero" (Git Bash e PowerShell, numeri misurati), ricerca e soglia riscritte,
+  query di valutazione aggiornate. Piano: nota di modifica al Task 5 Passo 4. Ledger: Task 4 e 5 `complete`, con
+  le `Ruling`.
+- **Osservazione per la revisione finale**: `search._crea_client` crea `QdrantClient` senza
+  `check_compatibility=False`, quindi a ogni ricerca fa anche la richiesta di versione (e a Qdrant spento stampa un
+  `UserWarning`). Non cambiato: da valutare nella revisione finale.
+- Script da buttare nello scratchpad della sessione (`soglia.py`, `indaga.py`, `varianti.py`,
+  `rottura_domanda.py`): i numeri sono nel design §7.1.
 
 ## Dodicesima sessione (2026-12-08/09): Task 1–3 del piano di indicizzazione e ricerca
 
@@ -97,7 +134,8 @@ indicizzazione e ricerca fatti**, 204 test verdi; **si riparte dal Task 4**). Co
   aperta oggi mostrerebbe 38 commit (parser compreso) invece dei ~11 del chunking.
 - **`retrieval/indicizzazione`** (locale, non pushato, da `retrieval/chunking` `e1df286`): design (`05413c2`),
   piano (`55b6d78`), handoff undicesima sessione (`b987274`), Task 1 (`247c876`), Task 2 (`b31cecd`), Task 3
-  (`c688b7e`), più il commit di fine dodicesima sessione con questo HANDOFF. **Si riparte da qui (Task 4).** Per
+  (`c688b7e`), handoff dodicesima sessione (`ae72a5e`), Task 4 (`47bb497`), Task 5 (`58971d6`), più il commit di
+  fine tredicesima sessione con questo HANDOFF. **Si riparte da qui (Task 6).** Per
   la revisione finale del piano il punto di partenza è `b987274` (o `e1df286` per includere design e piano).
 - `docs/contratto-frammenti` = `origin` (`9b8f527`, da `main`), è la PR #4.
 - Entrambi partono da `feb2918`, **prima** del merge della PR #1: la loro copia di `docs/contratti.md` non ha
@@ -248,10 +286,14 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    PR "a pila" con base `retrieval/parsing-normattiva` (mostra solo i commit del chunking).
 3. Se le PR restano ferme: ricordare a Federica (e Gabriele per la #4) le revisioni, solo con l'ok di Diego.
 4. **Compiti 5 e 6: continuare il piano** `retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md` con
-   `superpowers:executing-plans`, in sessione, **pausa a fine di ogni Task**, dal **Task 4** (Task 1–3 fatti, vedi
-   "Dodicesima sessione" e il ledger) sul branch `retrieval/indicizzazione`. Task 4: test sul sistema vero
-   (`test_sistema_vero.py` + fixture `ambiente_vero` in `conftest.py`), che senza servizi risultano `3 skipped`.
-   **Prima del Task 5 chiedere a Diego** di accendere Docker Desktop e LM Studio con `bge-m3`. Dopo il Task 6:
+   `superpowers:executing-plans`, in sessione, **pausa a fine di ogni Task**, dal **Task 6** (Task 1–5 fatti, vedi
+   "Tredicesima sessione" e il ledger). Task 6: branch `config/embedding` **da `main`** per `.env.example`
+   (`EMBEDDING_BASE_URL`, `EMBEDDING_MODEL=text-embedding-bge-m3`, `RETRIEVAL_SOGLIA_PUNTEGGIO=0.35`) e bozza di
+   messaggio per Federica e Gabriele, che deve dire anche le due cose del §7.1: **l'agente riformula** la domanda con
+   le parole del decreto (carrello → "attrezzature che richiedono conoscenze particolari", art. 73) e
+   **`NESSUN_RISULTATO` è raro** (la pertinenza la giudica l'agente); più: il Dockerfile del server MCP dovrà
+   installare `retrieval/requirements.txt`. Branch e commit locali; push, PR e messaggio **solo con l'ok esplicito
+   di Diego** dopo che ha letto la bozza. Dopo il Task 6:
    revisione finale dell'intero branch (un revisore separato in sola lettura, con le `Ruling` del ledger), poi
    `finishing-a-development-branch`. Poi il compito 7 (Dockerfile di `ingest`, con un suo piano) sullo stesso
    branch, e solo allora la PR (dopo la #3 e quella di `chunk.py`).
@@ -305,6 +347,12 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
      su `art73_c4`; perché un coseno negativo diventa 0; perché la soglia si applica nel codice e non con
      `score_threshold`; perché due livelli di `try/except` in `cerca_normativa` e cosa protegge quello esterno;
      perché gli script di rottura scrivono in binario (CRLF).
+   - **Task 4–5** (tredicesima sessione): perché `_AMBIENTE_ORIGINALE` si legge all'import di `conftest.py` e
+     cosa succederebbe leggendolo dentro la fixture; perché i test sul sistema vero si saltano invece di fallire;
+     perché forzano la soglia a 0; perché la prova su 9 frammenti (design §7) trovava l'art. 73 e il decreto
+     intero no; come abbiamo escluso che fosse un bug (coseno 1,0000); perché la strada B era la stessa cosa delle
+     parole chiave nascoste; perché nessuna soglia separa pertinenti e fuori tema ("patentino del muletto" 0,42 vs
+     "ferie" 0,50) e chi deve allora decidere; cosa prova la rottura con la carbonara.
 7. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
 8. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
    `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
@@ -347,17 +395,19 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Dodicesima sessione", "Branch" e "Cose da fare", punti 1-4), poi il design
-retrieval/docs/2026-12-08-indicizzazione-ricerca-design.md e il piano
-retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md (entrambi approvati), e il ledger
-.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/progress.md (Task 1-3 complete, con le Ruling).
+(soprattutto "Tredicesima sessione", "Branch" e "Cose da fare", punti 1-4), poi il design
+retrieval/docs/2026-12-08-indicizzazione-ricerca-design.md (soprattutto §7.1, la decisione sul carrello e
+sulla soglia) e il piano retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md (entrambi approvati), e il
+ledger .superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/progress.md (Task 1-5 complete, con le Ruling).
 Siamo sul branch retrieval/indicizzazione (locale, non pushato, da retrieval/chunking).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3 e #4.
 
-Poi continua il piano con superpowers:executing-plans, in questa sessione, dal Task 4, con pausa alla
-fine di ogni Task (spiegami cosa fai e perché, codice commentato, test prima del codice). Per il Task 5 avrò
-acceso Docker Desktop e LM Studio con bge-m3: chiedimelo prima di cominciarlo.
-Push, PR e messaggi su GitHub solo con il mio ok esplicito. Le domande di verifica le facciamo alla fine.
+Poi continua il piano con superpowers:executing-plans, in questa sessione, dal Task 6 (branch
+config/embedding da main per .env.example e bozza di messaggio per Federica e Gabriele, con le due cose del
+§7.1), spiegandomi cosa fai e perché. Branch e commit restano locali: push, PR e messaggi su GitHub solo con
+il mio ok esplicito, dopo che ho letto la bozza. Dopo il Task 6 fai la revisione finale del branch
+retrieval/indicizzazione (un revisore separato in sola lettura, con le Ruling del ledger) e fermati a
+mostrarmi i risultati prima di correggere. Le domande di verifica le facciamo alla fine.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
 ```
