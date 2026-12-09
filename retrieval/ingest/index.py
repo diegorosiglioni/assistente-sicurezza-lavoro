@@ -13,6 +13,9 @@ Altrimenti, per esempio dopo un'ingestion interrotta a metà, la collezione si c
 rifà da zero. "Completa" vuol dire solo "stesso numero di punti": dopo un cambio di modello
 o di chunking che non cambia il numero serve `--ricrea`, che rifà tutto comunque.
 
+Prima di cominciare, main aspetta che Qdrant sia pronto (circa 30 s al massimo, vedi
+attendi_qdrant): con `docker compose up` i due container partono quasi insieme.
+
 Uso: python -m retrieval.ingest.index [percorso] [--ricrea]
 Variabili d'ambiente: QDRANT_URL, QDRANT_COLLECTION, EMBEDDING_BASE_URL, EMBEDDING_MODEL.
 """
@@ -24,6 +27,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
+import httpx
 from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from qdrant_client.models import Distance, PayloadSchemaType, PointStruct, VectorParams
@@ -48,10 +52,52 @@ DIMENSIONE_LOTTO: int = 32
 # Un indice "keyword" su ciascuno rende il filtro per valore esatto veloce in Qdrant.
 _CAMPI_FILTRO = ("titolo", "allegato")
 
+# Attesa di Qdrant: un tentativo ogni INTERVALLO_QDRANT secondi, al massimo TENTATIVI_QDRANT
+# tentativi (14 pause da 2 s: circa 30 s, più che abbastanza per un Qdrant che parte in pochi
+# secondi). TIMEOUT_CONTROLLO_QDRANT limita la singola richiesta. Costanti e non variabili
+# d'ambiente: non c'è motivo di cambiarle da un ambiente all'altro.
+TENTATIVI_QDRANT: int = 15
+INTERVALLO_QDRANT: float = 2
+TIMEOUT_CONTROLLO_QDRANT: float = 2
+
 
 def id_punto(id_frammento: str) -> str:
     """UUID del punto Qdrant per il frammento `id_frammento` (stabile tra un'ingestion e l'altra)."""
     return str(uuid.uuid5(NAMESPACE_FRAMMENTI, id_frammento))
+
+
+def qdrant_pronto(url: str) -> bool:
+    """True se Qdrant risponde 200 su /readyz. Non solleva mai: un errore vuol dire "non ancora".
+
+    /readyz risponde 200 solo quando Qdrant ha caricato le collezioni ("all shards are ready");
+    una chiamata qualsiasi (es. l'elenco delle collezioni) potrebbe rispondere prima.
+    """
+    try:
+        risposta = httpx.get(f"{url.rstrip('/')}/readyz", timeout=TIMEOUT_CONTROLLO_QDRANT)
+    except (httpx.HTTPError, httpx.InvalidURL):  # InvalidURL non è un HTTPError (vedi embedding.py)
+        return False
+    return risposta.status_code == 200
+
+
+def attendi_qdrant(
+    url: str,
+    pronto: Callable[[str], bool] = qdrant_pronto,
+    dormi: Callable[[float], None] = time.sleep,
+) -> bool:
+    """Riprova `pronto(url)` finché Qdrant è pronto (True) o finiscono i tentativi (False).
+
+    Serve perché `depends_on` nel Compose aspetta che il container di Qdrant PARTA, non che
+    RISPONDA: senza attesa, l'ingestion lanciata insieme a Qdrant fallirebbe al primo contatto.
+    `pronto` e `dormi` sono parametri perché i test non usino la rete né aspettino davvero.
+    """
+    for tentativo in range(1, TENTATIVI_QDRANT + 1):
+        if pronto(url):
+            return True
+        if tentativo == 1:
+            print(f"In attesa di Qdrant ({url})...", flush=True)  # una volta sola
+        if tentativo < TENTATIVI_QDRANT:
+            dormi(INTERVALLO_QDRANT)  # nessuna pausa dopo l'ultimo tentativo
+    return False
 
 
 def collezione_completa(client: QdrantClient, nome: str, attesi: int) -> bool:
@@ -121,6 +167,10 @@ def main(argv: list[str] | None = None) -> None:
         nome = variabile_obbligatoria("QDRANT_COLLECTION")
         variabile_obbligatoria("EMBEDDING_BASE_URL")
         variabile_obbligatoria("EMBEDDING_MODEL")
+        if not attendi_qdrant(url_qdrant):
+            raise SystemExit(
+                f"Errore: Qdrant non pronto dopo circa {TENTATIVI_QDRANT * INTERVALLO_QDRANT:.0f} s ({url_qdrant})."
+            )
 
         inizio = time.perf_counter()
         frammenti = crea_frammenti(leggi_decreto(argomenti.percorso))  # ValueError se id ripetuti

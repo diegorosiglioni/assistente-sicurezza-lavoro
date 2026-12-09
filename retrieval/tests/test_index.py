@@ -89,6 +89,13 @@ def test_conteggio_finale_sbagliato(client):
         indicizza(doppi, client, "prova", embedding_finto)
 
 
+def _imposta_variabili(monkeypatch) -> None:
+    """Le 4 variabili che main controlla, con valori finti (conftest.py le toglie a ogni test)."""
+    for nome, valore in (("QDRANT_URL", "http://qdrant:6333"), ("QDRANT_COLLECTION", "prova"),
+                         ("EMBEDDING_BASE_URL", "http://lm:1234/v1"), ("EMBEDDING_MODEL", "finto")):
+        monkeypatch.setenv(nome, valore)
+
+
 def test_main_senza_variabili():
     # conftest.py ha tolto le variabili: main si ferma SUBITO, prima di leggere il decreto.
     with pytest.raises(SystemExit, match="QDRANT_URL"):
@@ -103,9 +110,10 @@ def test_main_senza_variabili():
 ], ids=["spento", "errore_500"])
 def test_main_qdrant_non_disponibile(guasto, monkeypatch):
     # Come per LM Studio e le variabili mancanti: un messaggio "Errore: ..." e non un traceback.
-    for nome, valore in (("QDRANT_URL", "http://qdrant:6333"), ("QDRANT_COLLECTION", "prova"),
-                         ("EMBEDDING_BASE_URL", "http://lm:1234/v1"), ("EMBEDDING_MODEL", "finto")):
-        monkeypatch.setenv(nome, valore)
+    _imposta_variabili(monkeypatch)
+    # Qui conta il primo contatto DOPO l'attesa: senza questa riga il test aspetterebbe ~30 s
+    # veri un "qdrant:6333" che non esiste.
+    monkeypatch.setattr(index, "attendi_qdrant", lambda url: True)
     # Niente decreto vero (2.322 frammenti): bastano i 5 finti.
     monkeypatch.setattr(index, "leggi_decreto", lambda percorso: None)
     monkeypatch.setattr(index, "crea_frammenti", lambda decreto: FRAMMENTI_FINTI)
@@ -119,4 +127,62 @@ def test_main_qdrant_non_disponibile(guasto, monkeypatch):
 
     monkeypatch.setattr(index, "QdrantClient", QdrantGuasto)
     with pytest.raises(SystemExit, match=r"^Errore: .*Qdrant.*http://qdrant:6333"):
+        main([])
+
+
+# --- Attesa di Qdrant (compito 7) -------------------------------------------------------------
+
+class _Risposta:
+    """Basta lo status_code: qdrant_pronto non guarda altro."""
+    def __init__(self, codice: int) -> None:
+        self.status_code = codice
+
+
+@pytest.mark.parametrize("esito, atteso", [
+    (200, True),
+    (503, False),                                   # Qdrant risponde ma sta ancora caricando
+    (httpx.ConnectError("rifiutata"), False),       # Qdrant spento o non ancora in ascolto
+], ids=["pronto", "non_pronto", "spento"])
+def test_qdrant_pronto(esito, atteso, monkeypatch):
+    chiamate = []
+    def get_finto(url, timeout):
+        chiamate.append(url)
+        if isinstance(esito, Exception):
+            raise esito
+        return _Risposta(esito)
+    monkeypatch.setattr(index.httpx, "get", get_finto)
+    assert index.qdrant_pronto("http://qdrant:6333/") is atteso   # barra finale apposta
+    assert chiamate == ["http://qdrant:6333/readyz"]
+
+
+def test_attendi_qdrant_pronto_subito(capsys):
+    pause = []
+    assert index.attendi_qdrant("http://q", pronto=lambda url: True, dormi=pause.append) is True
+    assert pause == []
+    assert capsys.readouterr().out == ""                         # niente messaggio di attesa
+
+
+def test_attendi_qdrant_pronto_al_terzo_tentativo(capsys):
+    esiti = iter([False, False, True])
+    pause = []
+    assert index.attendi_qdrant("http://q", pronto=lambda url: next(esiti), dormi=pause.append) is True
+    assert pause == [index.INTERVALLO_QDRANT] * 2
+    assert capsys.readouterr().out.count("In attesa di Qdrant") == 1
+
+
+def test_attendi_qdrant_mai_pronto():
+    tentativi, pause = [], []
+    pronto = lambda url: tentativi.append(url) or False
+    assert index.attendi_qdrant("http://q", pronto=pronto, dormi=pause.append) is False
+    assert len(tentativi) == index.TENTATIVI_QDRANT == 15
+    assert len(pause) == 14                                      # nessuna pausa dopo l'ultimo
+
+
+def test_main_qdrant_non_pronto(monkeypatch):
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setattr(index, "attendi_qdrant", lambda url: False)
+    def decreto_vietato(percorso):
+        raise AssertionError("il decreto non va letto se Qdrant non è pronto")
+    monkeypatch.setattr(index, "leggi_decreto", decreto_vietato)
+    with pytest.raises(SystemExit, match=r"^Errore: Qdrant non pronto dopo circa 30 s \(http://qdrant:6333\)\.$"):
         main([])
