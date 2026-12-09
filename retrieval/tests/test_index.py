@@ -170,12 +170,43 @@ def test_attendi_qdrant_pronto_al_terzo_tentativo(capsys):
     assert capsys.readouterr().out.count("In attesa di Qdrant") == 1
 
 
+class _OrologioFinto:
+    """Tempo finto per attendi_qdrant: avanza solo quando un tentativo o una pausa "consumano" secondi."""
+    def __init__(self) -> None:
+        self.adesso = 0.0
+
+    def __call__(self) -> float:
+        return self.adesso
+
+    def avanza(self, secondi: float) -> None:
+        self.adesso += secondi
+
+
 def test_attendi_qdrant_mai_pronto():
-    tentativi, pause = [], []
-    pronto = lambda url: tentativi.append(url) or False
-    assert index.attendi_qdrant("http://q", pronto=pronto, dormi=pause.append) is False
-    assert len(tentativi) == index.TENTATIVI_QDRANT == 15
+    orologio, tentativi, pause = _OrologioFinto(), [], []
+    def pronto(url):
+        tentativi.append(orologio())
+        return False
+    def dormi(secondi):
+        pause.append(secondi)
+        orologio.avanza(secondi)
+    assert index.attendi_qdrant("http://q", pronto=pronto, dormi=dormi, orologio=orologio) is False
+    assert tentativi == [2.0 * i for i in range(15)]             # tentativi istantanei a 0, 2, ..., 28 s
     assert len(pause) == 14                                      # nessuna pausa dopo l'ultimo
+
+
+def test_attendi_qdrant_tentativi_lenti():
+    # Visto davvero (Task 2, Passo 7): con Qdrant spento e --no-deps il nome "qdrant" non esiste
+    # e il DNS impiega ~8 s a dirlo, a ogni tentativo. Il limite è sul TEMPO, non sui tentativi:
+    # con 15 tentativi fissi l'attesa durava quasi 2 minuti invece di circa 30 s.
+    orologio, tentativi = _OrologioFinto(), []
+    def pronto(url):
+        tentativi.append(orologio())
+        orologio.avanza(8)
+        return False
+    assert index.attendi_qdrant("http://q", pronto=pronto, dormi=orologio.avanza, orologio=orologio) is False
+    assert tentativi == [0, 10, 20]                              # 8 s di tentativo + 2 s di pausa
+    assert orologio() <= index.ATTESA_MASSIMA_QDRANT + 8         # al massimo un tentativo oltre i 30 s
 
 
 def test_main_qdrant_non_pronto(monkeypatch):

@@ -52,11 +52,13 @@ DIMENSIONE_LOTTO: int = 32
 # Un indice "keyword" su ciascuno rende il filtro per valore esatto veloce in Qdrant.
 _CAMPI_FILTRO = ("titolo", "allegato")
 
-# Attesa di Qdrant: un tentativo ogni INTERVALLO_QDRANT secondi, al massimo TENTATIVI_QDRANT
-# tentativi (14 pause da 2 s: circa 30 s, più che abbastanza per un Qdrant che parte in pochi
-# secondi). TIMEOUT_CONTROLLO_QDRANT limita la singola richiesta. Costanti e non variabili
-# d'ambiente: non c'è motivo di cambiarle da un ambiente all'altro.
-TENTATIVI_QDRANT: int = 15
+# Attesa di Qdrant: un tentativo ogni INTERVALLO_QDRANT secondi per al massimo
+# ATTESA_MASSIMA_QDRANT secondi (più che abbastanza per un Qdrant che parte in pochi secondi).
+# Il limite è sul TEMPO e non sul numero di tentativi, perché un tentativo può durare molto più
+# di TIMEOUT_CONTROLLO_QDRANT: quel timeout non copre la risoluzione del nome, e con Qdrant
+# spento il DNS di Docker impiega ~8 s a dire che "qdrant" non esiste (misurato nel container).
+# Costanti e non variabili d'ambiente: non c'è motivo di cambiarle da un ambiente all'altro.
+ATTESA_MASSIMA_QDRANT: float = 30
 INTERVALLO_QDRANT: float = 2
 TIMEOUT_CONTROLLO_QDRANT: float = 2
 
@@ -83,21 +85,27 @@ def attendi_qdrant(
     url: str,
     pronto: Callable[[str], bool] = qdrant_pronto,
     dormi: Callable[[float], None] = time.sleep,
+    orologio: Callable[[], float] = time.monotonic,
 ) -> bool:
-    """Riprova `pronto(url)` finché Qdrant è pronto (True) o finiscono i tentativi (False).
+    """Riprova `pronto(url)` finché Qdrant è pronto (True) o passano ATTESA_MASSIMA_QDRANT s (False).
 
     Serve perché `depends_on` nel Compose aspetta che il container di Qdrant PARTA, non che
     RISPONDA: senza attesa, l'ingestion lanciata insieme a Qdrant fallirebbe al primo contatto.
-    `pronto` e `dormi` sono parametri perché i test non usino la rete né aspettino davvero.
+    `pronto`, `dormi` e `orologio` sono parametri perché i test non usino la rete né aspettino
+    davvero. time.monotonic e non time.time: non salta se nel frattempo cambia l'ora del sistema.
+    Caso peggiore: circa ATTESA_MASSIMA_QDRANT più la durata di un tentativo.
     """
-    for tentativo in range(1, TENTATIVI_QDRANT + 1):
+    scadenza = orologio() + ATTESA_MASSIMA_QDRANT
+    avvisato = False
+    while True:
         if pronto(url):
             return True
-        if tentativo == 1:
+        if not avvisato:
             print(f"In attesa di Qdrant ({url})...", flush=True)  # una volta sola
-        if tentativo < TENTATIVI_QDRANT:
-            dormi(INTERVALLO_QDRANT)  # nessuna pausa dopo l'ultimo tentativo
-    return False
+            avvisato = True
+        if orologio() + INTERVALLO_QDRANT >= scadenza:
+            return False  # dopo la pausa saremmo già oltre il limite: inutile aspettare ancora
+        dormi(INTERVALLO_QDRANT)
 
 
 def collezione_completa(client: QdrantClient, nome: str, attesi: int) -> bool:
@@ -169,7 +177,7 @@ def main(argv: list[str] | None = None) -> None:
         variabile_obbligatoria("EMBEDDING_MODEL")
         if not attendi_qdrant(url_qdrant):
             raise SystemExit(
-                f"Errore: Qdrant non pronto dopo circa {TENTATIVI_QDRANT * INTERVALLO_QDRANT:.0f} s ({url_qdrant})."
+                f"Errore: Qdrant non pronto dopo circa {ATTESA_MASSIMA_QDRANT:.0f} s ({url_qdrant})."
             )
 
         inizio = time.perf_counter()

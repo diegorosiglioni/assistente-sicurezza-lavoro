@@ -63,6 +63,14 @@ retrieval.ingest.index` come `ENTRYPOINT`. Il README spiega come si usa.
 - `main`: subito dopo le 4 `variabile_obbligatoria`, `if not attendi_qdrant(url_qdrant): raise
   SystemExit(f"Errore: Qdrant non pronto dopo circa {TENTATIVI_QDRANT * INTERVALLO_QDRANT:.0f} s ({url_qdrant}).")`.
 
+> **Nota di modifica (Task 2, Passo 7, approvata da Diego, strada A).** Con Qdrant spento e `--no-deps`
+> l'errore arrivava dopo 1 min 49 s: il nome `qdrant` non esiste nel DNS di Docker e la risposta impiega ~4 s
+> (`httpx.get` ~8 s), un tempo che `timeout=2` non copre. 15 tentativi fissi presupponevano tentativi istantanei.
+> Ora il limite è sul **tempo**: `ATTESA_MASSIMA_QDRANT: float = 30` al posto di `TENTATIVI_QDRANT`,
+> `attendi_qdrant(..., orologio=time.monotonic)`, stop quando dopo la pausa si sarebbe oltre i 30 s; test
+> `test_attendi_qdrant_mai_pronto` con un orologio finto (15 tentativi a 0, 2, ..., 28 s) e nuovo
+> `test_attendi_qdrant_tentativi_lenti` (tentativi da 8 s → 3 tentativi). Il messaggio d'errore non cambia.
+
 - [ ] **Passo 1: helper per le variabili nei test di `main`**
 
 In `test_index.py` estrarre il ciclo `monkeypatch.setenv` di `test_main_qdrant_non_disponibile` in
