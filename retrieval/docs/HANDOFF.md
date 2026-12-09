@@ -1,9 +1,37 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-09**, fine della quindicesima sessione (**piano di indicizzazione e ricerca
-chiuso**: Task 1–6, revisione finale e correzioni fatte, `0a23ee0`; **bozza approvata**; push e PR di
-`docs/variabili-embedding` **non fatti**: Diego ha fermato il comando, si riparte da lì). Consegna del progetto:
-16 dicembre 2026 (**mancano 7 giorni**: pesare la semplicità).
+Ultimo aggiornamento: **2026-12-09**, fine della sedicesima sessione (**PR #5** di `.env.example` aperta;
+**compito 7**: design `1871f91` e piano `0d9c4a5` approvati, **esecuzione da iniziare dal Task 1 in una nuova
+chat**). Consegna del progetto: 16 dicembre 2026 (**mancano 7 giorni**: pesare la semplicità).
+
+## Sedicesima sessione (2026-12-09): PR #5 e design + piano del compito 7
+
+- **Repo**: nessuna novità (`git fetch` vuoto; `main` a `930b065`; Federica allo scheletro, Gabriele a `895b34e`;
+  PR #3 e #4 `MERGEABLE`, nessuna revisione né commento nuovo dopo l'8/12). La copia locale di
+  `app/mock-interfaccia` è indietro di un commit (non ci riguarda).
+- **PR #5** aperta con l'ok esplicito di Diego (titolo, descrizione e revisori invariati):
+  <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/5>, `docs/variabili-embedding` → `main`,
+  solo `.env.example`, revisori Federica e Gabriele, `MERGEABLE`. Cartella del piano di indicizzazione e ricerca
+  **cancellata** (ledger, bozza, diff di revisione: le decisioni sono qui e in git).
+- **Compito 7, brainstorming.** Decisione di Diego: **si tocca solo `retrieval/`**; per Compose, `.dockerignore`
+  e `extra_hosts` si manda un messaggio a Gabriele ("le cose che non sono di mia pertinenza le faranno gli
+  altri"). Per Qdrant non ancora pronto (`depends_on` aspetta l'avvio del container, non che risponda; parse +
+  chunk impiegano 0,85 s) Diego ha scelto la **strada A**: attesa dentro `index.py` (scartate B "solo istruzioni
+  + healthcheck di Gabriele" e C "ciclo nel `CMD`").
+- **Scoperte**: l'immagine di Qdrant **non ha `curl`, `wget` né `bash`** (healthcheck nel Compose scomodo);
+  `GET /readyz` risponde "all shards are ready"; nella radice **manca `.dockerignore`** (ogni build manda `.venv`,
+  124 MB, e `.git`); il **`.env` di Diego è vecchio** (`EMBEDDING_MODEL=da-decidere`, niente
+  `EMBEDDING_BASE_URL`, soglia 0.45): `ingest` si fermerebbe; si aggiorna nel Task 2 (con l'ok di Diego).
+  `python:3.12-slim` non è ancora scaricata.
+- **Design** `retrieval/docs/2026-12-09-ingest-docker-design.md` (`1871f91`, approvato) e **piano**
+  `retrieval/docs/2026-12-09-ingest-docker-piano.md` (`0d9c4a5`), 3 Task: (1) `qdrant_pronto` + `attendi_qdrant`
+  in `index.py` (15 tentativi ogni 2 s, ~30 s; 7 test nuovi → 216 passed); (2) Dockerfile (`ENTRYPOINT`, XML
+  nell'immagine), prove sul sistema vero (`.env` vecchio, già completa, Qdrant e `ingest` insieme, `--no-deps`
+  con Qdrant fermo, `--ricrea` completa ~10 min, 4 test sul sistema vero), README "Con Docker"; (3) bozza del
+  messaggio per Gabriele, da mandare solo con l'ok di Diego. Scelte di Claude nel design (Diego le ha approvate
+  col design): `/readyz`, 2 s/30 s nel codice, funzioni passate come parametri nei test, XML nell'immagine, copia
+  di tutta `retrieval/`, `ENTRYPOINT`.
+- Diego ha chiesto di **eseguire il piano in una nuova chat** (prompt in fondo).
 
 ## Quindicesima sessione (2026-12-09): correzioni della revisione finale
 
@@ -222,7 +250,9 @@ chiuso**: Task 1–6, revisione finale e correzioni fatte, `0a23ee0`; **bozza ap
 | Mock di `cerca_normativa` | **in `main`**: PR #2 unita da Federica il 2026-12-01 (merge commit `bb878bc`) |
 | Parser `parse.py` (compito 3) + correzione dei commi incollati | **PR #3**: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/3>, 28 commit, nessun conflitto. Correzione **pushata** il 2026-12-08 (`4430831..97e7046`) con un commento per Federica (issuecomment-7521475187). **140 test verdi**, 3 avvisi. Federica non ha ancora revisionato |
 | Chunking `chunk.py` (compito 4) | design approvato (`retrieval/docs/2026-12-08-chunk-design.md`); piano (`retrieval/docs/2026-12-08-chunk-piano.md`) **eseguito tutto**: Task 1 `a158a0d`, Task 2 `0b6e71a`, Task 3 `a0739e3`, Task 4 `0c0f2e9`; **revisione finale fatta** (decima sessione), correzioni in `7e70e76`; **184 test verdi**. Sul file vero **2.322 frammenti** (876 commi interi, 1.065 lettere, 30 parti di 13 commi lunghi, 351 blocchi di 47 allegati), id tutti diversi, oltre il limite solo `art2_c1_a` (1.780). Branch locale **`retrieval/chunking`** (non pushato): **pronto per la PR**, da aprire quando la PR #3 è unita e la #4 approvata (decisione di Diego: per ora resta com'è) |
-| `docker compose build ingest` | verificato il 2026-12-01 (Dockerfile ancora segnaposto); `.env` creato da `.env.example` |
+| Variabili dell'embedding in `.env.example` | **PR #5** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/5> (`docs/variabili-embedding`, `f665ff9`), revisori Federica e Gabriele. In attesa |
+| `docker compose build ingest` | verificato il 2026-12-01 (Dockerfile ancora segnaposto); `.env` creato da `.env.example` (**vecchio**: da aggiornare nel Task 2 del compito 7) |
+| Compito 7 (servizio `ingest` in Docker) | design `1871f91` e piano `0d9c4a5` approvati; esecuzione **da iniziare dal Task 1** |
 
 ### Branch
 
@@ -237,12 +267,12 @@ chiuso**: Task 1–6, revisione finale e correzioni fatte, `0a23ee0`; **bozza ap
   piano (`55b6d78`), handoff undicesima sessione (`b987274`), Task 1 (`247c876`), Task 2 (`b31cecd`), Task 3
   (`c688b7e`), handoff dodicesima sessione (`ae72a5e`), Task 4 (`47bb497`), Task 5 (`58971d6`), handoff
   tredicesima sessione (`e505996`), handoff quattordicesima sessione (`0dca8f1`), **correzioni della revisione
-  finale (`0a23ee0`)**, più il commit di fine quindicesima sessione con questo HANDOFF. Piano chiuso; resta
-  locale (opzione 3) fino al compito 7. La revisione è stata fatta su `e1df286..e505996` (design e piano compresi).
-- **`docs/variabili-embedding`** (ex `config/embedding`; locale, non pushato, senza upstream, da `origin/main`
-  `930b065`): un commit, **`f665ff9`** (solo `.env.example`). Push con `git push -u origin
-  docs/variabili-embedding`, poi PR con `corpo-pr-variabili-embedding.md` come descrizione: **solo con l'ok
-  esplicito di Diego** (il primo tentativo l'ha fermato lui).
+  finale (`0a23ee0`)**, handoff quindicesima sessione (`76141bc`), **design del compito 7 (`1871f91`)**, **piano
+  del compito 7 (`0d9c4a5`)**, più il commit di fine sedicesima sessione con questo HANDOFF. Resta locale
+  (opzione 3) fino alla fine del compito 7. La revisione è stata fatta su `e1df286..e505996`.
+- **`docs/variabili-embedding`** = `origin` (`f665ff9`, da `main` `930b065`, solo `.env.example`): è la **PR #5**.
+  Nota: su `retrieval/indicizzazione` `.env.example` è ancora quello **vecchio** (le variabili nuove arrivano con la
+  PR #5).
 - `docs/contratto-frammenti` = `origin` (`9b8f527`, da `main`), è la PR #4.
 - Entrambi partono da `feb2918`, **prima** del merge della PR #1: la loro copia di `docs/contratti.md` non ha
   `sezione`/`sezione_nome` né i formati di `id`/`fonte` di `main`. **Il contratto si legge sempre da `main`**:
@@ -394,15 +424,14 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 4. **Compiti 5 e 6: piano chiuso** (correzioni fatte nella quindicesima sessione, `0a23ee0`; Ruling e minori
    rimandati già elencati a Diego; `retrieval/indicizzazione` resta locale, opzione 3). Restano, in ordine:
    a. ~~Decisione sulle correzioni e giro di correzioni~~: **fatti** (M2, M8, minori 1, 2, 5).
-   b. **PR di `docs/variabili-embedding`**: bozza approvata, descrizione pronta in
-      `.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/corpo-pr-variabili-embedding.md`. Il primo
-      tentativo di push + PR (revisori `federicacanton25`, `gabrielefranz25-create`) l'ha **fermato Diego**:
-      chiedergli cosa cambiare, poi push e PR **solo con un suo nuovo ok esplicito**.
-   c. Dopo aver pubblicato la PR: cancellare la cartella del piano
-      (`.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/`): la storia di git è il registro.
-   d. Poi il compito 7 (Dockerfile di `ingest`, con un suo design e piano) sullo stesso branch, e solo allora la PR
-      della ricerca vera (dopo la #3 e quella di `chunk.py`). Il minore 2 (traceback a Qdrant non pronto) e
-      l'healthcheck vanno ripresi lì.
+   b. ~~PR di `docs/variabili-embedding`~~: **fatta**, PR #5 (sedicesima sessione). Seguire revisioni e commenti.
+   c. ~~Cancellare la cartella del piano~~: **fatto**.
+   d. **Compito 7: eseguire il piano** `retrieval/docs/2026-12-09-ingest-docker-piano.md` con
+      `superpowers:executing-plans`, **dal Task 1**, in sessione, pausa a fine di ogni Task (registro nuovo in
+      `.superpowers/sdd/2026-12-09-ingest-docker-piano/`). Servono Docker Desktop, il container Qdrant con la
+      collezione completa e LM Studio con `bge-m3` caricato (per il Task 2). Il `.env` si cambia solo con l'ok di
+      Diego; il messaggio per Gabriele si manda solo con il suo ok. Poi revisione finale del branch e
+      `finishing-a-development-branch`: la PR della ricerca vera arriva dopo la #3 e quella di `chunk.py`.
 5. Branch piccolo per i rinvii a parentesi singole.
 6. **Domande di verifica: alla fine** (Diego: "le facciamo alla fine"), una alla volta, aspettando la risposta:
    - **mock**: la 4 (posta tre volte, senza risposta): perché `type(k) is int` e non `isinstance`
@@ -473,6 +502,11 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
      perché M2 sul sistema vero non scatta con un id sbagliato (LM Studio usa il modello caricato) e cosa
      rischiamo per questo; perché `git commit-tree` invece di `checkout` + `--amend` per M8; perché i commenti
      non hanno un test.
+   - **design del compito 7** (sedicesima sessione): perché `depends_on` non basta (avvio del container ≠ servizio
+     pronto); perché l'attesa sta in `index.py` e non nel Compose o nel `CMD`; perché `/readyz` e non una
+     chiamata qualsiasi; perché l'XML dentro l'immagine e non in un volume; perché `ENTRYPOINT` e non `CMD`;
+     perché nei test l'attesa riceve `pronto` e `dormi` come parametri; perché la copia delle dipendenze va in uno
+     strato prima del codice; cosa manda a Docker una build senza `.dockerignore`.
 7. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
 8. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
    `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
@@ -526,18 +560,17 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Quindicesima sessione", "Branch" e "Cose da fare", punti 1-4). Il piano di indicizzazione e
-ricerca è chiuso (correzioni in 0a23ee0); nella cartella .superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/
-ci sono il ledger progress.md e la descrizione della PR corpo-pr-variabili-embedding.md (bozza approvata).
-Siamo sul branch retrieval/indicizzazione (locale, resta così fino al compito 7); c'è anche
-docs/variabili-embedding (locale, da main, solo .env.example, commit f665ff9).
-Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3 e #4.
+(soprattutto "Sedicesima sessione", "Branch" e "Cose da fare", punti 1-4), poi il design
+retrieval/docs/2026-12-09-ingest-docker-design.md e il piano retrieval/docs/2026-12-09-ingest-docker-piano.md
+del compito 7 (servizio ingest in Docker), entrambi approvati.
+Siamo sul branch retrieval/indicizzazione (locale, resta così fino alla fine del compito 7).
+Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4 e #5.
 
-Poi la PR di docs/variabili-embedding: l'ultima volta ho fermato il push. Chiedimi cosa voglio cambiare
-(titolo, descrizione, revisori) e fai push e PR solo con il mio ok esplicito; poi cancella la cartella del piano.
-Poi proponimi come procedere col compito 7 (Dockerfile reale di ingest, sezione "Ingestion" del README):
-brainstorming prima di ogni scelta, poi piano ed esecuzione passo per passo. Le domande di verifica le facciamo
-alla fine.
+Poi esegui il piano con superpowers:executing-plans, in questa sessione, dal Task 1, passo per passo:
+fermati alla fine di ogni Task. Per il Task 2 controlla prima che Docker Desktop, il container Qdrant
+(collezione completa) e LM Studio con bge-m3 siano accesi, altrimenti dimmelo. Il mio .env lo cambi solo
+con il mio ok; il messaggio per Gabriele (Task 3) lo mandiamo solo con il mio ok. Le domande di verifica
+le facciamo alla fine.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
 ```
