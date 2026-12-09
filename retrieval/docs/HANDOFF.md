@@ -514,7 +514,9 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    h. Quando arriva la PR della ricerca vera: decidere con Diego se correggere prima i minori rimandati del
       compito 7 (soprattutto 1 e 5, poco costosi).
 5. Branch piccolo per i rinvii a parentesi singole.
-6. **Domande di verifica: alla fine** (Diego: "le facciamo alla fine"), una alla volta, aspettando la risposta:
+6. **Domande di verifica: tutte alla fine del progetto** (Diego, 2026-12-09: "tutte le domande alla fine, dobbiamo
+   finire il progetto prima"; non proporle a fine compito né a fine sessione), una alla volta, aspettando la
+   risposta. Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata):
    - **mock**: la 4 (posta tre volte, senza risposta): perché `type(k) is int` e non `isinstance`
      (`search.py:100`; con `isinstance`, `k=True` passerebbe come `k=1` perché `bool` è sottoclasse di `int`);
      poi: perché `titolo` + `allegato` insieme è `PARAMETRI_NON_VALIDI`; perché la normalizzazione dei filtri
@@ -651,7 +653,8 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 - Spiegare **prima** cosa e perché, con le alternative scartate; codice commentato; piccoli passi.
 - Skill superpowers, **in sessione** (niente subagenti per il lavoro; i revisori separati in sola lettura vanno
-  bene). Con executing-plans: **pausa alla fine di ogni compito**; le domande di verifica alla fine.
+  bene). Con executing-plans: **pausa alla fine di ogni compito** (riepilogo); le domande di verifica **tutte
+  alla fine del progetto**.
 - Prima di scrivere codice che legge il file vero, **guardare i dati**.
 - Nei test di regressione aggiunti dopo il codice: **rompere apposta** il codice per vederli fallire.
 - **Contratto e file condivisi: leggerli da `origin/main`**, non dal branch.
@@ -675,7 +678,7 @@ Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle
 Se non ci sono novità che cambiano i piani, cominciamo il compito 8 (query di prova e rapporto di
 valutazione) con superpowers:brainstorming: prima rileggi docs/requisiti.md da origin/main, spiegami
 cosa chiede la traccia e le alternative, decidiamo insieme, poi design e piano.
-Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo alla fine.
+Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
 ```
