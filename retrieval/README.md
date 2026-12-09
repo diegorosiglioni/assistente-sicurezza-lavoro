@@ -22,7 +22,7 @@ retrieval/
 │   ├── parse.py           XML Normattiva → Titolo / Capo / Sezione / Articolo / Comma / Lettera / Allegato
 │   ├── chunk.py           frammenti con metadati
 │   └── index.py           embedding + scrittura in Qdrant (idempotente)
-├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (ora: MOCK, vedi sotto)
+├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (embedding + Qdrant)
 └── tests/                 test pytest (conftest.py azzera le variabili del retrieval prima di ogni test)
 ```
 
@@ -34,15 +34,13 @@ python -m venv .venv                                              # una volta so
 .venv/Scripts/python -m pytest retrieval/tests -v
 ```
 
-`search.py` è importato dal server MCP di Federica: deve restare una funzione pura Python
-configurata solo da variabili d'ambiente (`QDRANT_URL`, `QDRANT_COLLECTION`, `EMBEDDING_MODEL`,
-`RETRIEVAL_SOGLIA_PUNTEGGIO`).
+`search.py` è importato dal server MCP di Federica: deve restare una funzione Python configurata solo da
+variabili d'ambiente e con le dipendenze di [`requirements.txt`](requirements.txt) (`qdrant-client`, `httpx`).
 
-## Mock di `cerca_normativa`
+## Ricerca (`cerca_normativa`)
 
-Versione provvisoria che rispetta già il contratto (`docs/contratti.md`, sezione 1, nella versione del
-branch `docs/contratto-cerca-normativa`), errori compresi. Serve a Federica per integrare lo strumento
-nel server MCP senza aspettare parsing, embedding e Qdrant. Solo libreria standard.
+Rispetta il contratto (`docs/contratti.md` su `main`, sezione 1), errori compresi. Design:
+[`docs/2026-12-08-indicizzazione-ricerca-design.md`](docs/2026-12-08-indicizzazione-ricerca-design.md).
 
 ```python
 from retrieval.search import cerca_normativa
@@ -51,30 +49,33 @@ risposta = cerca_normativa("formazione carrello elevatore", titolo="III", k=2)
 # {"query": ..., "filtri": {"titolo": "III", "allegato": None}, "risultati": [...], "errore": None}
 ```
 
-Non solleva mai eccezioni: ogni problema arriva nel campo `errore`.
+Come funziona:
 
-### Cosa è vero e cosa è finto
+1. normalizza i filtri (`" x-BIS "` → `"X-bis"`, `""` = nessun filtro) e controlla parametri e filtri;
+2. trasforma la domanda in un vettore con **lo stesso modello dei frammenti** (`bge-m3` via LM Studio,
+   `embedding.py`), con un timeout di 15 s;
+3. chiede a **Qdrant** i `k` frammenti più vicini (somiglianza coseno), con il filtro su `titolo` o
+   `allegato` se c'è;
+4. `punteggio` = coseno arrotondato a 2 decimali (un coseno negativo diventa 0: il contratto dice 0..1);
+5. tiene i frammenti con punteggio ≥ soglia; se non ne resta nessuno, `NESSUN_RISULTATO` con il punteggio
+   massimo nel messaggio.
 
-| Parte | Resta nella versione vera? |
-|---|---|
-| Valori validi dei filtri (14 titoli, 55 allegati), normalizzazione (`" x-BIS "` → `"X-bis"`, `""` = nessun filtro) | sì |
-| Controlli dei parametri e dei filtri, soglia, forma della risposta, ordine dei controlli (parametri → filtri → servizio → ricerca → soglia) | sì |
-| Corpus: **10 commi veri** scritti nel codice, copiati verbatim da `data/raw/dlgs81_2008_akn.xml` (artt. 20, 36, 37 c.1–2, 71 c.7, 73 c.4–5, 77 c.5; Allegati VI p.1.1 e XXXIII p.1) | no → embedding + Qdrant |
-| Punteggio = quota delle parole significative della domanda presenti nel frammento | no → similarità del coseno |
-| **Parole chiave nascoste**: `carrello elevatore muletto` su artt. 71 c.7, 73 c.4 e 73 c.5, `corso` su art. 37 c.1 | no → le sostituisce l'embedding |
-| `RETRIEVAL_MOCK_GUASTO=1` → `SERVIZIO_NON_DISPONIBILE` | no → nella vera: Qdrant irraggiungibile |
-
-Perché le parole chiave nascoste: "carrello" non compare in nessun articolo del decreto, quindi con le sole
-parole in comune la domanda della demo ("Bianchi può usare il carrello elevatore?") non troverebbe nulla.
-Le parole chiave servono **solo** al punteggio e non vengono mai restituite nel `testo`: simulano ciò che
-l'embedding farà per significato.
+"carrello" non compare in nessun articolo del decreto: l'art. 73 si trova **per significato** (il mock usava
+parole chiave nascoste, ora tolte). **Non solleva mai eccezioni** (regola 5 di `CLAUDE.md`): ogni problema
+arriva nel campo `errore`, e un `try/except` di sicurezza attorno a tutta la funzione trasforma anche gli errori
+imprevisti in `SERVIZIO_NON_DISPONIBILE`.
 
 ### Variabili d'ambiente (lette a ogni chiamata)
 
 | Variabile | Effetto | Predefinito |
 |---|---|---|
-| `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa 0.45 | `0.45` |
-| `RETRIEVAL_MOCK_GUASTO` | **solo mock**: con `1` ogni ricerca valida risponde `SERVIZIO_NON_DISPONIBILE` | assente |
+| `QDRANT_URL`, `QDRANT_COLLECTION` | dove sono i frammenti (scritti da `ingest/index.py`) | nessuno: se manca, `SERVIZIO_NON_DISPONIBILE` che la nomina |
+| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL` | LM Studio e modello (`text-embedding-bge-m3`): **gli stessi** dell'ingestion | nessuno: come sopra |
+| `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa il predefinito | `0.35` (**provvisoria**: vedi sotto) |
+
+La soglia 0,35 viene da una prova su 9 frammenti (design §7): "formazione carrello elevatore" 0,419, una
+domanda fuori tema 0,266; la 0,45 del mock avrebbe scartato il carrello. Va ricontrollata su tutto il decreto e
+fissata con le query di prova (compito 8).
 
 ### Un esempio per ogni codice di errore
 
@@ -82,8 +83,12 @@ l'embedding farà per significato.
 |---|---|
 | `cerca_normativa("")`, `cerca_normativa("formazione", k=0)`, `cerca_normativa("formazione", titolo="III", allegato="VI")` | `PARAMETRI_NON_VALIDI` |
 | `cerca_normativa("formazione", titolo="XIV")`, `cerca_normativa("formazione", allegato="III")` (va usato `3A`/`3B`) | `FILTRO_NON_VALIDO` (con `valori_validi`) |
-| `cerca_normativa("Quanti giorni di ferie spettano?")`: domanda pertinente ma non coperta dal decreto | `NESSUN_RISULTATO` |
-| `RETRIEVAL_MOCK_GUASTO=1`, poi `cerca_normativa("formazione carrello elevatore")` | `SERVIZIO_NON_DISPONIBILE` |
+| una domanda fuori tema, o un allegato senza testo (`allegato="VII"`, solo immagini) | `NESSUN_RISULTATO` |
+| LM Studio o Qdrant spenti, una variabile mancante, collezione non ancora creata ("eseguire l'ingestion"), collezione con vettori di un altro modello | `SERVIZIO_NON_DISPONIBILE` |
+
+Limiti noti: durante una ricreazione della collezione (`index.py --ricrea`) la ricerca vede una collezione
+parziale o assente; il client Qdrant si crea a ogni chiamata (semplice; da tenere in cache solo se le query di
+prova mostrano lentezza).
 
 ## Ingestion
 
@@ -266,6 +271,8 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
 - [x] chunking e metadati (`ingest/chunk.py`, 182 test verdi in tutto; piano:
       [`docs/2026-12-08-chunk-piano.md`](docs/2026-12-08-chunk-piano.md)); i formati di `id` e `fonte` di
       lettere e parti aspettano l'approvazione della PR #4 sul contratto
-- [ ] embedding e indicizzazione
-- [ ] ricerca con filtri, soglia ed errori
+- [x] embedding e indicizzazione (`embedding.py`, `ingest/index.py`) e ricerca vera con filtri, soglia ed
+      errori (`search.py`): 204 test verdi in tutto, senza servizi; piano:
+      [`docs/2026-12-08-indicizzazione-ricerca-piano.md`](docs/2026-12-08-indicizzazione-ricerca-piano.md);
+      prova sul sistema vero (Docker + LM Studio) e soglia definitiva ancora da fare
 - [ ] Dockerfile reale

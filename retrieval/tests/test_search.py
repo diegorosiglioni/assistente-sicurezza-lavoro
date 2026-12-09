@@ -1,12 +1,32 @@
 """Test di cerca_normativa (retrieval/search.py) rispetto al contratto (docs/contratti.md, sezione 1)."""
 
 import pytest
+from qdrant_client import QdrantClient
 
-from retrieval.search import _FRAMMENTI, ALLEGATI_VALIDI, TITOLI_VALIDI, cerca_normativa
+from retrieval import search
+from retrieval.embedding import ErroreEmbedding
+from retrieval.ingest.index import indicizza
+from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI, cerca_normativa
+from retrieval.tests.finti import FRAMMENTI_FINTI, embedding_finto
 
 # Campi di ogni risultato, come da contratto.
 CAMPI = {"id", "testo", "titolo", "titolo_nome", "capo", "capo_nome", "sezione", "sezione_nome",
          "articolo", "articolo_rubrica", "comma", "allegato", "fonte", "url", "punteggio"}
+
+
+@pytest.fixture(autouse=True)
+def servizi_finti(monkeypatch):
+    """Per OGNI test: Qdrant in memoria con i 5 frammenti finti ed embedding finto (niente servizi veri).
+
+    search.py crea il client con _crea_client() e calcola l'embedding con calcola_embedding():
+    li sostituiamo entrambi. Un test può poi cambiarli di nuovo (es. un embedding che solleva).
+    """
+    monkeypatch.setenv("QDRANT_COLLECTION", "prova")
+    client = QdrantClient(":memory:")
+    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto)
+    monkeypatch.setattr(search, "_crea_client", lambda: client)
+    monkeypatch.setattr(search, "calcola_embedding", lambda testi, timeout: embedding_finto(testi))
+
 
 # --- Valori validi dei filtri -------------------------------------------------------------
 
@@ -90,115 +110,130 @@ def test_allegato_inesistente(allegato):
     assert e["codice"] == "FILTRO_NON_VALIDO" and e["valori_validi"] == ALLEGATI_VALIDI
 
 
-# --- Compito 4: corpus vero, punteggio e ricerca --------------------------------------------
-
-
-def test_corpus_rispetta_il_contratto():
-    assert len(_FRAMMENTI) == 10
-    for f in _FRAMMENTI:
-        assert set(f) == CAMPI - {"punteggio"}
-        assert "((" not in f["testo"] and "))" not in f["testo"]
-        if f["allegato"] is None:
-            assert f["id"] == f"art{f['articolo']}_c{f['comma']}"
-            assert f["fonte"] == f"D.Lgs. 81/2008, art. {f['articolo']}, comma {f['comma']}"
-            assert f["testo"].startswith(f"Art. {f['articolo']} - {f['articolo_rubrica']}\n{f['comma']}.")
-        else:
-            assert f["id"].startswith(f"all{f['allegato']}_p") and f["titolo"] is None
-
-
-def test_testo_verbatim_art73_c4():
-    f = next(x for x in _FRAMMENTI if x["id"] == "art73_c4")
-    assert "conoscenze e responsabilita' particolari di cui all'articolo 71, comma 7" in f["testo"]
-
-
-def test_carrello_elevatore_trova_art73():
-    r = cerca_normativa("formazione carrello elevatore")
-    ids = [x["id"] for x in r["risultati"]]
-    assert r["errore"] is None and "art73_c4" in ids and "art71_c7" in ids
-    assert all(set(x) == CAMPI for x in r["risultati"])
-    assert all("carrello" not in x["testo"].lower() for x in r["risultati"])  # parole chiave mai restituite
+# --- Ricerca vera: embedding + Qdrant (con i servizi finti della fixture) ------------------
+# Punteggi calcolati a mano con embedding_finto (retrieval/tests/finti.py), es. "formazione":
+#   query [1,0,0,0,0.1]; art37_c1 [1,0,0,0,0.1] → coseno 1.0;
+#   art73_c4 [1,1,0,0,0.1] → 1.01 / (1.005 * 1.418) = 0.71; gli altri 0.01.
 
 
 def test_risultati_ordinati_e_sopra_soglia():
-    p = [x["punteggio"] for x in cerca_normativa("formazione dei lavoratori")["risultati"]]
-    assert len(p) >= 2 and p == sorted(p, reverse=True) and min(p) >= 0.45
+    r = cerca_normativa("formazione")
+    assert r["errore"] is None
+    assert [x["id"] for x in r["risultati"]] == ["art37_c1", "art73_c4"]
+    assert [x["punteggio"] for x in r["risultati"]] == [1.0, 0.71]
+    assert set(r["risultati"][0]) == CAMPI
 
 
-def test_filtro_titolo_applicato():
-    r = cerca_normativa("formazione lavoratori", titolo="III")
-    assert r["risultati"] and all(x["titolo"] == "III" for x in r["risultati"])
+def test_risultato_ha_i_campi_del_frammento():
+    # Il payload torna così com'è, più il punteggio.
+    (primo, _) = cerca_normativa("formazione")["risultati"]
+    assert primo["fonte"] == "fonte di art37_c1" and primo["titolo"] == "I" and primo["allegato"] is None
 
 
-def test_filtro_allegato_applicato():
-    r = cerca_normativa("attrezzature di lavoro", allegato="VI")
-    assert [x["id"] for x in r["risultati"]] == ["allVI_p1"]
+def test_filtro_titolo():
+    r = cerca_normativa("formazione", titolo="III")
+    assert [x["id"] for x in r["risultati"]] == ["art73_c4"]
 
 
-def test_sezione_valorizzata():
-    r = cerca_normativa("formazione lavoratori", titolo="I")
-    art37 = next(x for x in r["risultati"] if x["id"] == "art37_c1")
-    assert art37["sezione"] == "IV"
+def test_filtro_allegato():
+    r = cerca_normativa("attrezzature", allegato="VI")
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("allVI_p1", 1.0)]
 
 
-def test_k_limita_i_risultati():
-    assert len(cerca_normativa("formazione lavoratori", k=1)["risultati"]) == 1
+def test_k_limita():
+    assert [x["id"] for x in cerca_normativa("formazione", k=1)["risultati"]] == ["art37_c1"]
 
 
-def test_corpus_non_modificato():
-    cerca_normativa("formazione carrello elevatore")
-    assert all("punteggio" not in f for f in _FRAMMENTI)
+def test_fuori_tema_nessun_risultato():
+    # "carbonara" non contiene nessuna parola finta: [0,0,0,0,0.1]. Il massimo è con art37_c1:
+    # 0.01 / (0.1 * 1.005) = 0.10 < 0.35.
+    r = cerca_normativa("carbonara")
+    assert r["risultati"] == []
+    e = r["errore"]
+    assert e["codice"] == "NESSUN_RISULTATO" and "0.10 < soglia 0.35" in e["messaggio"]
 
 
-# --- Compito 5: soglia configurabile e NESSUN_RISULTATO -------------------------------------
-
-
-def test_domanda_fuori_tema_bloccata_dalla_soglia():
-    # Verifica lo STRUMENTO: anche se l'agente cerca quando non dovrebbe, la soglia non restituisce nulla.
-    r = cerca_normativa("come si prepara la carbonara")
-    assert r["risultati"] == [] and r["errore"]["codice"] == "NESSUN_RISULTATO"
-    assert "soglia 0.45" in r["errore"]["messaggio"]
-
-
-def test_domanda_pertinente_ma_non_coperta():
-    # Caso realistico: l'agente fa bene a cercare, ma il D.Lgs. 81/2008 non contiene la risposta.
-    assert cerca_normativa("Quanti giorni di ferie spettano?")["errore"]["codice"] == "NESSUN_RISULTATO"
-
-
-def test_solo_parole_vuote():
-    assert cerca_normativa("il di la")["errore"]["codice"] == "NESSUN_RISULTATO"
-
-
-def test_allegato_valido_senza_frammenti():
-    e = cerca_normativa("attrezzature", allegato="VII")["errore"]
+def test_allegato_senza_frammenti():
+    # Allegato valido ma senza frammenti (nel decreto vero: solo immagini) → nessun punto trovato.
+    e = cerca_normativa("formazione", allegato="VII")["errore"]
     assert e["codice"] == "NESSUN_RISULTATO" and "punteggio massimo 0.00" in e["messaggio"]
 
 
 def test_soglia_da_variabile_ambiente(monkeypatch):
     monkeypatch.setenv("RETRIEVAL_SOGLIA_PUNTEGGIO", "1.01")
-    r = cerca_normativa("formazione carrello elevatore")
-    assert r["errore"]["codice"] == "NESSUN_RISULTATO" and "< soglia 1.01" in r["errore"]["messaggio"]
+    e = cerca_normativa("formazione")["errore"]
+    assert e["codice"] == "NESSUN_RISULTATO" and "soglia 1.01" in e["messaggio"]
 
 
 @pytest.mark.parametrize("valore", ["abc", "nan", ""])
 def test_soglia_non_numerica_usa_predefinita(monkeypatch, valore):
     monkeypatch.setenv("RETRIEVAL_SOGLIA_PUNTEGGIO", valore)
-    assert cerca_normativa("formazione carrello elevatore")["errore"] is None
+    assert cerca_normativa("formazione")["errore"] is None
 
 
-# --- Compito 6: guasto simulato (SERVIZIO_NON_DISPONIBILE) ----------------------------------
+def test_punteggio_negativo_diventa_zero(monkeypatch):
+    # Vettore "opposto" a tutti i frammenti: coseni negativi, ma il contratto vuole 0..1.
+    monkeypatch.setattr(search, "calcola_embedding", lambda testi, timeout: [[-1.0, 0.0, 0.0, 0.0, -0.1]])
+    monkeypatch.setenv("RETRIEVAL_SOGLIA_PUNTEGGIO", "0")
+    r = cerca_normativa("qualsiasi")
+    assert r["risultati"] and all(x["punteggio"] >= 0.0 for x in r["risultati"])
 
 
-def test_guasto_simulato(monkeypatch):
-    monkeypatch.setenv("RETRIEVAL_MOCK_GUASTO", "1")
-    r = cerca_normativa("formazione carrello elevatore")
-    assert r["errore"]["codice"] == "SERVIZIO_NON_DISPONIBILE" and r["risultati"] == []
+# --- SERVIZIO_NON_DISPONIBILE e "mai eccezioni" ---------------------------------------------
 
 
-def test_parametri_controllati_prima_del_guasto(monkeypatch):
-    monkeypatch.setenv("RETRIEVAL_MOCK_GUASTO", "1")
+def _servizio_non_disponibile(r: dict) -> str:
+    """Controlla la forma dell'errore di servizio e ne restituisce il messaggio."""
+    assert r["risultati"] == []
+    assert r["errore"]["codice"] == "SERVIZIO_NON_DISPONIBILE"
+    return r["errore"]["messaggio"]
+
+
+def test_collezione_inesistente(monkeypatch):
+    monkeypatch.setenv("QDRANT_COLLECTION", "altra")
+    assert "ingestion" in _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
+def test_variabile_mancante(monkeypatch):
+    monkeypatch.delenv("QDRANT_COLLECTION")
+    assert "QDRANT_COLLECTION" in _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
+def test_embedding_non_disponibile(monkeypatch):
+    def guasto(testi, timeout):
+        raise ErroreEmbedding("giù")
+
+    monkeypatch.setattr(search, "calcola_embedding", guasto)
+    assert "giù" in _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
+def test_qdrant_non_raggiungibile(monkeypatch):
+    class QdrantSpento:
+        def collection_exists(self, nome):
+            raise ConnectionError("rifiutata")
+
+    monkeypatch.setattr(search, "_crea_client", lambda: QdrantSpento())
+    _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
+def test_collezione_incompatibile(monkeypatch):
+    # Es. dopo un cambio di modello senza --ricrea: la domanda ha 3 numeri, la collezione 5.
+    monkeypatch.setattr(search, "calcola_embedding", lambda testi, timeout: [[1.0, 0.0, 0.0]])
+    _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
+def test_mai_eccezioni(monkeypatch):
+    # Un errore imprevisto in una parte qualsiasi (qui il controllo dei parametri) non deve uscire.
+    def rotto(*argomenti):
+        raise RuntimeError("imprevisto")
+
+    monkeypatch.setattr(search, "_controlla_parametri", rotto)
+    r = cerca_normativa("formazione")
+    _servizio_non_disponibile(r)
+    assert set(r) == {"query", "filtri", "risultati", "errore"}
+
+
+def test_parametri_controllati_prima_del_servizio(monkeypatch):
+    # Servizio non configurato, ma la query vuota si segnala per prima (ordine dei controlli).
+    monkeypatch.delenv("QDRANT_COLLECTION")
     assert cerca_normativa("")["errore"]["codice"] == "PARAMETRI_NON_VALIDI"
-
-
-def test_guasto_disattivato_con_valore_diverso_da_1(monkeypatch):
-    monkeypatch.setenv("RETRIEVAL_MOCK_GUASTO", "0")
-    assert cerca_normativa("formazione carrello elevatore")["errore"] is None
