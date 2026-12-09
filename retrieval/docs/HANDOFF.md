@@ -1,8 +1,33 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-09**, fine della diciassettesima sessione (**compito 7 eseguito**: Task 1–3
-`complete`; **PR #6** del Compose aperta; manca la **revisione finale del branch**, da fare in una nuova chat).
-Consegna del progetto: 16 dicembre 2026 (**mancano 7 giorni**: pesare la semplicità).
+Ultimo aggiornamento: **2026-12-09**, fine della diciottesima sessione (**compito 7 chiuso**: revisione finale
+fatta, correzioni in `4abd50f`, cartella del piano cancellata; `retrieval/indicizzazione` resta **locale**,
+opzione 3). Consegna del progetto: 16 dicembre 2026 (**mancano 7 giorni**: pesare la semplicità).
+
+## Diciottesima sessione (2026-12-09): revisione finale del compito 7
+
+- **Repo**: nessuna novità (`git fetch`: `main` a `930b065`; Federica allo scheletro `6fa0900`, Gabriele a
+  `895b34e`; PR #3, #4, #5, #6 `MERGEABLE`, 0 revisioni, nessun commento nuovo).
+- **Revisione finale** (passo "Final Review" di `executing-plans`): pacchetto `c5bf14c..56cb835` + `55a4e5a`
+  della PR #6, **un** revisore separato Opus in sola lettura. Esito: 0 critici, **1 importante**, 8 minori, "Sì,
+  dopo le correzioni"; i 5 punti di "Attenzione in revisione" controllati sul codice e tutti OK; `qdrant_pronto`
+  provato con 7 URL malformati (sempre `False`, mai eccezioni).
+- **Importante I1**: la nota su Linux del README diceva che `extra_hosts` mancava ("file di Gabriele:
+  segnalato"), ma la PR #6 lo aggiunge. **Corretto** in `4abd50f` insieme ai minori scelti da Diego (3, 4, 8):
+  frase sull'attesa di Qdrant anche fuori da Docker, commento superato a `index.py:191`, 2 messaggi in più nella
+  tabella degli errori ("Risposta non valida dal servizio di embedding", "Qdrant non raggiungibile o in errore"),
+  riga di "Stato" completata. Solo documentazione e un commento: nessun test possibile, verifica contro
+  `git show 55a4e5a:docker-compose.yml`. Suite **217 passed, 4 skipped**.
+- **Descrizione della PR #6 aggiornata** (con l'ok di Diego, `gh pr edit`): una nota dice che `index.py` con
+  l'attesa arriva in `main` con la PR della ricerca vera (fino ad allora il commento nel Compose anticipa codice
+  che in `main` non c'è; `ingest` in `main` è ancora il segnaposto).
+- **Ruling sui punti lasciati fuori dal revisore** (tutte: il codice resta com'è): `--ricrea` con LM Studio
+  spento cancella prima (minore 3 già rimandato); "completa" = stesso numero di punti; immagine come root con
+  `tests/` e `docs/`; ramo "aspetta e poi riesce" non provato dal vero; proxy HTTP; `mcp_server` non aspetta
+  (Federica); "circa 30 s" con caso peggiore ~38 s.
+- **Minori rimandati** nuovi: vedi "Minori rimandati dalla revisione finale del compito 7" più sotto.
+- `finishing-a-development-branch`: **opzione 3** (Diego), `retrieval/indicizzazione` resta locale. Cartella
+  `.superpowers/sdd/2026-12-09-ingest-docker-piano/` **cancellata** (le `Ruling` sono qui e nel messaggio a Diego).
 
 ## Diciassettesima sessione (2026-12-09): esecuzione del compito 7 e PR #6
 
@@ -297,7 +322,7 @@ Consegna del progetto: 16 dicembre 2026 (**mancano 7 giorni**: pesare la semplic
 | Chunking `chunk.py` (compito 4) | design approvato (`retrieval/docs/2026-12-08-chunk-design.md`); piano (`retrieval/docs/2026-12-08-chunk-piano.md`) **eseguito tutto**: Task 1 `a158a0d`, Task 2 `0b6e71a`, Task 3 `a0739e3`, Task 4 `0c0f2e9`; **revisione finale fatta** (decima sessione), correzioni in `7e70e76`; **184 test verdi**. Sul file vero **2.322 frammenti** (876 commi interi, 1.065 lettere, 30 parti di 13 commi lunghi, 351 blocchi di 47 allegati), id tutti diversi, oltre il limite solo `art2_c1_a` (1.780). Branch locale **`retrieval/chunking`** (non pushato): **pronto per la PR**, da aprire quando la PR #3 è unita e la #4 approvata (decisione di Diego: per ora resta com'è) |
 | Variabili dell'embedding in `.env.example` | **PR #5** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/5> (`docs/variabili-embedding`, `f665ff9`), revisori Federica e Gabriele. In attesa |
 | `.env` di Diego | **aggiornato** il 2026-12-09 (diciassettesima sessione) con le variabili della PR #5 |
-| Compito 7 (servizio `ingest` in Docker) | design `1871f91`, piano `0d9c4a5`, **eseguito**: Task 1 `b45a071`, correzione `4519b91`, Task 2 `56cb835`; 217 test verdi + 4 sul sistema vero. **Manca la revisione finale** del branch |
+| Compito 7 (servizio `ingest` in Docker) | design `1871f91`, piano `0d9c4a5`, **eseguito**: Task 1 `b45a071`, correzione `4519b91`, Task 2 `56cb835`; **revisione finale fatta** (diciottesima sessione), correzioni `4abd50f`; 217 test verdi + 4 sul sistema vero. **Chiuso**: il codice arriva in `main` con la PR della ricerca vera |
 | Compose (`extra_hosts`, Qdrant v1.20.3, `.dockerignore`) | **PR #6** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/6> (`app/compose-ingest`, `55a4e5a`), revisore Gabriele. In attesa |
 
 ### Branch
@@ -315,9 +340,11 @@ Consegna del progetto: 16 dicembre 2026 (**mancano 7 giorni**: pesare la semplic
   tredicesima sessione (`e505996`), handoff quattordicesima sessione (`0dca8f1`), **correzioni della revisione
   finale (`0a23ee0`)**, handoff quindicesima sessione (`76141bc`), **design del compito 7 (`1871f91`)**, **piano
   del compito 7 (`0d9c4a5`)**, handoff sedicesima sessione (`c5bf14c`), **Task 1 del compito 7 (`b45a071`)**,
-  **correzione dell'attesa (`4519b91`)**, **Task 2 (`56cb835`)**, più il commit di fine diciassettesima sessione
-  con questo HANDOFF. Resta locale (opzione 3) fino alla fine del compito 7. La revisione dei compiti 5–6 è stata
-  fatta su `e1df286..e505996`; quella del compito 7 va fatta su **`c5bf14c..56cb835`**.
+  **correzione dell'attesa (`4519b91`)**, **Task 2 (`56cb835`)**, handoff diciassettesima sessione (`827dcf6`),
+  **correzioni della revisione finale del compito 7 (`4abd50f`)**, più il commit di fine diciottesima sessione con
+  questo HANDOFF. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
+  apre dopo il merge della PR #3 e la PR di `chunk.py` (oggi mostrerebbe anche parser e chunking). Revisioni
+  finali fatte: compiti 5–6 su `e1df286..e505996`, compito 7 su `c5bf14c..56cb835`.
 - **`app/compose-ingest`** = `origin` (`55a4e5a`, da `main` `930b065`, solo `docker-compose.yml` e
   `.dockerignore`): è la **PR #6**, revisore Gabriele.
 - **`docs/variabili-embedding`** = `origin` (`f665ff9`, da `main` `930b065`, solo `.env.example`): è la **PR #5**.
@@ -477,14 +504,15 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    b. ~~PR di `docs/variabili-embedding`~~: **fatta**, PR #5 (sedicesima sessione). Seguire revisioni e commenti.
    c. ~~Cancellare la cartella del piano~~: **fatto**.
    d. ~~Compito 7: eseguire il piano~~: **fatto** (diciassettesima sessione, Task 1–3 `complete`, PR #6).
-   e. **Revisione finale del compito 7** (passo "Final Review" di `superpowers:executing-plans`): pacchetto con
-      lo script `review-package` della skill `subagent-driven-development` (`<piano assoluto> c5bf14c 56cb835`),
-      **un** revisore separato in sola lettura (Opus) con piano, design, "Attenzione in revisione" del piano, le
-      `Ruling` del registro e la PR #6 (`git show 55a4e5a`). Poi rivalutare per effetto, correggere critici e
-      importanti (test visto fallire prima), minori nel registro come `Final: minor (deferred)`; elenco delle
-      `Ruling` a Diego. Poi `finishing-a-development-branch` (la PR della ricerca vera arriva dopo la #3 e quella
-      di `chunk.py`) e cancellare `.superpowers/sdd/2026-12-09-ingest-docker-piano/`.
+   e. ~~Revisione finale del compito 7~~: **fatta** (diciottesima sessione, `4abd50f`; opzione 3; cartella del
+      piano cancellata).
    f. Seguire la PR #6 (Gabriele): se chiede modifiche, si cambiano su `app/compose-ingest`.
+   g. **Compito 8** (prossimo lavoro nuovo, mentre le PR aspettano): test e 10–15 query di prova per il rapporto
+      di valutazione. Partire con `superpowers:brainstorming` (quali domande, coperte e non coperte, come si misura
+      e dove si scrive il rapporto; la soglia 0,35 "da fissare nel compito 8"). Prima rileggere
+      `docs/requisiti.md` da `origin/main` per cosa chiede la traccia sulla valutazione.
+   h. Quando arriva la PR della ricerca vera: decidere con Diego se correggere prima i minori rimandati del
+      compito 7 (soprattutto 1 e 5, poco costosi).
 5. Branch piccolo per i rinvii a parentesi singole.
 6. **Domande di verifica: alla fine** (Diego: "le facciamo alla fine"), una alla volta, aspettando la risposta:
    - **mock**: la 4 (posta tre volte, senza risposta): perché `type(k) is int` e non `isinstance`
@@ -567,6 +595,12 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
      Qdrant" non è comparso e cosa resta quindi non provato dal vero; perché il contesto di build era 4 MB e non
      124 MB; perché le modifiche al Compose sono in una PR a parte, da `main`, con revisore Gabriele; perché
      `docker compose build` su un altro branch ha sovrascritto la nostra immagine `ingest`.
+   - **revisione finale del compito 7** (diciottesima sessione): perché la nota su Linux era diventata falsa
+     senza che nessun test se ne accorgesse (e come l'abbiamo verificata invece); perché "Qdrant non raggiungibile"
+     ora vuol dire "caduto dopo l'attesa"; perché Python come PID 1 ignora SIGTERM e cosa fa `STOPSIGNAL SIGINT`;
+     perché un `QDRANT_URL` senza `http://` aspetta 30 s invece di fallire subito; perché il revisore lavora in sola
+     lettura e perché la sua etichetta "Minore"/"Importante" non è l'ultima parola (rivalutare per effetto); perché
+     la PR della ricerca vera non si apre oggi (cosa mostrerebbe).
 7. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
 8. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
    `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
@@ -588,6 +622,18 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
   campo `model` della risposta).
 - ~~Da riprendere nel compito 7: healthcheck di Qdrant / `depends_on`, `extra_hosts` (Gabriele), minore 6~~:
   **fatti** (attesa in `index.py`; `extra_hosts` nella PR #6; minore 6 scritto nel README "Con Docker").
+
+### Minori rimandati dalla revisione finale del compito 7 (diciottesima sessione)
+
+- 1: Python è il PID 1 del container e ignora SIGTERM: `docker compose stop` o Ctrl+C durante l'ingestion
+  aspettano 10 s prima del SIGKILL (dati salvi: il rilancio rifà la collezione). Rimedio: `STOPSIGNAL SIGINT` nel
+  `retrieval/Dockerfile` (verifica solo con Docker: tempo di stop prima/dopo).
+- 2: `QDRANT_URL` malformato (senza `http://`) → 30 s di attesa e "Qdrant non pronto" invece di un errore di
+  configurazione.
+- 5: nessun test che `main` legga le variabili **prima** di `attendi_qdrant` (Attenzione 1 del piano): con
+  `EMBEDDING_BASE_URL` mancante, un `attendi_qdrant` finto che solleva `AssertionError`.
+- 6: nel piano del compito 7 restano blocchi di codice con `TENTATIVI_QDRANT` (superati dalla nota di modifica).
+- 7: `retrieval/requirements.txt` non fissa le versioni (`qdrant-client>=1.12`, `httpx>=0.27`).
 
 ## Scoperte utili
 
@@ -621,19 +667,15 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Diciassettesima sessione", "Branch" e "Cose da fare", punti 1 e 4e-4f), poi il piano
-retrieval/docs/2026-12-09-ingest-docker-piano.md (con la nota di modifica nel Task 1), il design
-retrieval/docs/2026-12-09-ingest-docker-design.md e il registro
-.superpowers/sdd/2026-12-09-ingest-docker-piano/progress.md (Task 1-3 complete, con le Ruling).
+(soprattutto "Diciottesima sessione", "Branch" e "Cose da fare", punti 1-3, 4f-4h e 6).
 Siamo sul branch retrieval/indicizzazione (locale, resta così).
-Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4, #5 e #6.
+Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4, #5 e #6
+(se la #3 è unita: punto 8 e PR di chunk.py, vedi punto 2).
 
-Poi facciamo la revisione finale del compito 7 come dice superpowers:executing-plans (passo "Final
-Review"): pacchetto c5bf14c..56cb835, un revisore separato in sola lettura (Opus) con piano, design,
-"Attenzione in revisione", le Ruling del registro e la PR #6 (55a4e5a). Prima di correggere qualcosa
-mostrami i risultati rivalutati e decidiamo insieme; ogni correzione con un test visto fallire prima.
-Poi finishing-a-development-branch. Push e PR solo con il mio ok esplicito.
-Le domande di verifica le facciamo alla fine.
+Se non ci sono novità che cambiano i piani, cominciamo il compito 8 (query di prova e rapporto di
+valutazione) con superpowers:brainstorming: prima rileggi docs/requisiti.md da origin/main, spiegami
+cosa chiede la traccia e le alternative, decidiamo insieme, poi design e piano.
+Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo alla fine.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
 ```
