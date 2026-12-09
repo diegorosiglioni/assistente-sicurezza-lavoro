@@ -114,3 +114,24 @@ def test_servizio_irraggiungibile(lm_studio_finto):
     lm_studio_finto["risposta"] = httpx.ConnectError("rifiutata")
     with pytest.raises(ErroreEmbedding, match="non raggiungibile"):
         calcola_embedding(["a", "b"])
+
+
+def test_errore_http_riporta_codice_e_motivo(lm_studio_finto):
+    # LM Studio è acceso ma rifiuta la richiesta (es. modello non caricato o id sbagliato):
+    # non è "non raggiungibile", e il motivo scritto nel corpo della risposta non va perso.
+    lm_studio_finto["risposta"] = httpx.Response(400, json={"error": "Model 'modello-finto' not found"})
+    with pytest.raises(ErroreEmbedding) as info:
+        calcola_embedding(["a", "b"])
+    messaggio = str(info.value)
+    assert "400" in messaggio
+    assert "Model 'modello-finto' not found" in messaggio
+    assert "non raggiungibile" not in messaggio
+
+
+def test_url_malformato(monkeypatch):
+    # Niente finto: è il vero httpx a rifiutare la porta "abc", prima di qualsiasi rete.
+    # httpx.InvalidURL NON è un httpx.HTTPError: senza una cattura apposta uscirebbe così com'è.
+    monkeypatch.setenv("EMBEDDING_BASE_URL", "http://lm:abc/v1")
+    monkeypatch.setenv("EMBEDDING_MODEL", "modello-finto")
+    with pytest.raises(ErroreEmbedding, match="abc"):
+        calcola_embedding(["a"])

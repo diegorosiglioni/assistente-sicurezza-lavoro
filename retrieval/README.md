@@ -165,9 +165,9 @@ piano: [`docs/2026-12-08-chunk-piano.md`](docs/2026-12-08-chunk-piano.md).
 `url` è la pagina Normattiva dell'articolo con il numero senza trattini (`~art3bis`: con `~art3-bis` Normattiva
 aprirebbe l'art. 3); `None` per gli allegati, che non hanno un indirizzo stabile.
 
-- **Limite**: `LIMITE_CARATTERI = 1500`, intestazione compresa (circa 375 token, sotto i 512 di molti modelli
-  di embedding multilingue; da ricontrollare con il modello scelto per `index.py`). Unica eccezione voluta:
-  la lettera a) dell'art. 2 c.1 (1.780 caratteri), lasciata intera.
+- **Limite**: `LIMITE_CARATTERI = 1500`, intestazione compresa (al massimo un token per carattere con
+  `bge-m3`, quindi sotto i 2.048 token di contesto con cui LM Studio lo carica: vedi "Indicizzazione").
+  Unica eccezione voluta: la lettera a) dell'art. 2 c.1 (1.780 caratteri), lasciata intera.
 - **Commi lunghi** (13, senza lettere): divisi per frasi (dopo `.` `;` `:` seguiti da maiuscola, virgoletta,
   parentesi o marcatore di lettera come `b) `; non dopo `D.Lgs. 81` o `art. 3`), poi alle virgole, poi tra
   le parole; le frasi si rimettono insieme finché stanno nel limite.

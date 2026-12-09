@@ -25,6 +25,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from qdrant_client import QdrantClient
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from qdrant_client.models import Distance, PayloadSchemaType, PointStruct, VectorParams
 
 from retrieval.configurazione import ErroreConfigurazione, variabile_obbligatoria
@@ -128,6 +129,10 @@ def main(argv: list[str] | None = None) -> None:
         scritti = indicizza(frammenti, client, nome, ricrea=argomenti.ricrea)
     except (ErroreConfigurazione, ErroreEmbedding) as e:
         raise SystemExit(f"Errore: {e}") from e
+    except (ResponseHandlingException, UnexpectedResponse) as e:
+        # ResponseHandlingException: Qdrant non risponde (spento o non ancora pronto, es. con
+        # docker compose up appena lanciato). UnexpectedResponse: risponde, ma con un errore.
+        raise SystemExit(f"Errore: Qdrant non raggiungibile o in errore ({url_qdrant}): {e}") from e
 
     dimensione = client.get_collection(nome).config.params.vectors.size
     if scritti == 0:

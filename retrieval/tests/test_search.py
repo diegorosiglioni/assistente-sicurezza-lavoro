@@ -9,6 +9,9 @@ from retrieval.ingest.index import indicizza
 from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI, cerca_normativa
 from retrieval.tests.finti import FRAMMENTI_FINTI, embedding_finto
 
+# Il vero _crea_client, preso all'import: la fixture qui sotto lo sostituisce in ogni test.
+_CREA_CLIENT_VERO = search._crea_client
+
 # Campi di ogni risultato, come da contratto.
 CAMPI = {"id", "testo", "titolo", "titolo_nome", "capo", "capo_nome", "sezione", "sezione_nome",
          "articolo", "articolo_rubrica", "comma", "allegato", "fonte", "url", "punteggio"}
@@ -205,6 +208,23 @@ def test_embedding_non_disponibile(monkeypatch):
 
     monkeypatch.setattr(search, "calcola_embedding", guasto)
     assert "giù" in _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
+def test_client_senza_controllo_di_versione(monkeypatch):
+    # Con check_compatibility attivo, ogni QdrantClient avvia un thread che chiede la versione al
+    # server; search.py crea un client a OGNI ricerca: sarebbe una richiesta in più per domanda
+    # (e un avviso in inglese a Qdrant spento). Registriamo gli argomenti senza creare client veri.
+    ricevuti = {}
+
+    class QdrantClientFinto:
+        def __init__(self, **argomenti):
+            ricevuti.update(argomenti)
+
+    monkeypatch.setenv("QDRANT_URL", "http://qdrant:6333")
+    monkeypatch.setattr(search, "QdrantClient", QdrantClientFinto)
+    _CREA_CLIENT_VERO()
+    assert ricevuti["url"] == "http://qdrant:6333"
+    assert ricevuti.get("check_compatibility") is False
 
 
 def test_qdrant_non_raggiungibile(monkeypatch):

@@ -47,7 +47,17 @@ def calcola_embedding(testi: list[str], timeout: float = TIMEOUT_INGESTIONE) -> 
     try:
         risposta = httpx.post(url, json={"model": modello, "input": testi}, timeout=timeout)
         risposta.raise_for_status()  # 4xx/5xx → httpx.HTTPStatusError (sottoclasse di HTTPError)
-    except httpx.HTTPError as e:
+    except httpx.HTTPStatusError as e:
+        # Va PRIMA di HTTPError (ne è una sottoclasse). Qui LM Studio è raggiungibile ma rifiuta la
+        # richiesta (es. modello non caricato, id sbagliato): il motivo è nel corpo della risposta,
+        # che teniamo (al massimo 200 caratteri) perché è l'unica spiegazione utile.
+        raise ErroreEmbedding(
+            f"Il servizio di embedding ha risposto con un errore (HTTP {e.response.status_code}, {url}): "
+            f"{e.response.text[:200]}"
+        ) from e
+    except (httpx.HTTPError, httpx.InvalidURL) as e:
+        # HTTPError: rete giù, timeout, indirizzo senza http://. InvalidURL (es. porta "abc") non è
+        # una sottoclasse di HTTPError, per questo è nominata a parte.
         raise ErroreEmbedding(f"Servizio di embedding non raggiungibile ({url}): {e}") from e
 
     try:

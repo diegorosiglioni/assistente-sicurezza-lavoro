@@ -45,10 +45,10 @@ ALLEGATI_VALIDI: list[str] = [
 ]
 
 # Soglia minima di punteggio (coseno di bge-m3): i passaggi sotto non sono restituiti.
-# PROVVISORIA (design §7): su 9 frammenti di prova "formazione carrello elevatore" ha dato 0,419
-# (art. 73 c.5) e la domanda fuori tema "ricetta della pasta alla carbonara" 0,266. La vecchia 0,45
-# del mock avrebbe scartato il carrello. Da ricontrollare su tutto il decreto (Task 5 del piano)
-# e da fissare con le query di prova (compito 8).
+# PROVVISORIA. Ricontrollata su tutto il decreto (design §7.1): nessuna soglia separa le domande
+# pertinenti da quelle fuori tema ("patentino del muletto" arriva al massimo a 0,42, "quanti giorni
+# di ferie spettano?" a 0,50). 0,35 scarta solo il palesemente estraneo: la pertinenza la giudica
+# l'agente. Da fissare con le query di prova (compito 8).
 SOGLIA_PREDEFINITA: float = 0.35
 
 
@@ -159,8 +159,14 @@ def _crea_client() -> QdrantClient:
     """Client Qdrant, creato a ogni chiamata (semplice; costa poco rispetto all'embedding).
 
     Funzione a parte perché i test la sostituiscono con un Qdrant in memoria.
+
+    check_compatibility=False: altrimenti ogni client avvia un thread che chiede la versione al
+    server, cioè una richiesta in più a OGNI ricerca (e un avviso in inglese se Qdrant è spento).
+    Il controllo di versione resta in index.py, che crea un solo client per tutta l'ingestion.
     """
-    return QdrantClient(url=variabile_obbligatoria("QDRANT_URL"), timeout=int(TIMEOUT_RICERCA))
+    return QdrantClient(
+        url=variabile_obbligatoria("QDRANT_URL"), timeout=int(TIMEOUT_RICERCA), check_compatibility=False
+    )
 
 
 def _cerca(query: str, titolo: str | None, allegato: str | None, k: int) -> list[dict]:

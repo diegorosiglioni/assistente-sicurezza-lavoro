@@ -3,10 +3,13 @@
 import uuid
 from dataclasses import asdict
 
+import httpx
 import pytest
 from qdrant_client import QdrantClient
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from qdrant_client.models import Distance
 
+from retrieval.ingest import index
 from retrieval.ingest.index import id_punto, indicizza, main
 from retrieval.tests.finti import FRAMMENTI_FINTI, embedding_finto, frammento
 
@@ -89,4 +92,31 @@ def test_conteggio_finale_sbagliato(client):
 def test_main_senza_variabili():
     # conftest.py ha tolto le variabili: main si ferma SUBITO, prima di leggere il decreto.
     with pytest.raises(SystemExit, match="QDRANT_URL"):
+        main([])
+
+
+@pytest.mark.parametrize("guasto", [
+    # Qdrant spento (o non ancora pronto): è l'eccezione vista davvero con una porta chiusa.
+    ResponseHandlingException(httpx.ConnectError("connessione rifiutata")),
+    # Qdrant risponde, ma con un errore.
+    UnexpectedResponse(500, "Internal Server Error", b"guasto interno", httpx.Headers()),
+], ids=["spento", "errore_500"])
+def test_main_qdrant_non_disponibile(guasto, monkeypatch):
+    # Come per LM Studio e le variabili mancanti: un messaggio "Errore: ..." e non un traceback.
+    for nome, valore in (("QDRANT_URL", "http://qdrant:6333"), ("QDRANT_COLLECTION", "prova"),
+                         ("EMBEDDING_BASE_URL", "http://lm:1234/v1"), ("EMBEDDING_MODEL", "finto")):
+        monkeypatch.setenv(nome, valore)
+    # Niente decreto vero (2.322 frammenti): bastano i 5 finti.
+    monkeypatch.setattr(index, "leggi_decreto", lambda percorso: None)
+    monkeypatch.setattr(index, "crea_frammenti", lambda decreto: FRAMMENTI_FINTI)
+
+    class QdrantGuasto:
+        def __init__(self, **argomenti):
+            pass
+
+        def collection_exists(self, nome):  # il primo contatto con Qdrant, dentro indicizza
+            raise guasto
+
+    monkeypatch.setattr(index, "QdrantClient", QdrantGuasto)
+    with pytest.raises(SystemExit, match=r"^Errore: .*Qdrant.*http://qdrant:6333"):
         main([])

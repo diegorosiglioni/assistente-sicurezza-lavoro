@@ -2,7 +2,7 @@
 
 Questi test LEGGONO SOLTANTO (nessuna scrittura nella collezione) e si SALTANO DA SOLI se i
 servizi sono spenti, le variabili mancano o l'ingestion non è completa: vedi la fixture
-`ambiente_vero` in conftest.py. Senza Docker e LM Studio la suite resta verde ("3 skipped").
+`ambiente_vero` in conftest.py. Senza Docker e LM Studio la suite resta verde ("4 skipped").
 
 Per farli girare davvero (PowerShell, dalla radice della repo, servizi accesi e ingestion fatta):
     $env:EMBEDDING_BASE_URL="http://localhost:1234/v1"; $env:EMBEDDING_MODEL="text-embedding-bge-m3"
