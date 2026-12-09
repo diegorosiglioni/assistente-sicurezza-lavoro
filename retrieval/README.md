@@ -11,7 +11,7 @@ strumento di ricerca `cerca_normativa` (contratto: [`docs/contratti.md`](../docs
 
 ```
 retrieval/
-├── Dockerfile             immagine del servizio "ingest" (segnaposto per ora)
+├── Dockerfile             immagine del servizio "ingest" (python -m retrieval.ingest.index)
 ├── requirements.txt       dipendenze di ingest e del server MCP (qdrant-client, httpx)
 ├── requirements-dev.txt   dipendenze solo per lo sviluppo (pytest)
 ├── configurazione.py      variabili d'ambiente obbligatorie (errore chiaro se mancano)
@@ -286,6 +286,59 @@ Misurato il 2026-12-09 (Qdrant 1.20.3, LM Studio con `bge-m3` Q8_0): **2.322 pun
 collezione non è completa: senza servizi la suite resta verde. Con una variabile impostata e un servizio spento
 il salto impiega 10–20 s (su Windows `localhost` prova prima IPv6 e poi IPv4).
 
+### Con Docker (servizio `ingest`)
+
+Design: [`docs/2026-12-09-ingest-docker-design.md`](docs/2026-12-09-ingest-docker-design.md). L'immagine
+([`Dockerfile`](Dockerfile)) contiene il codice di `retrieval/` e il testo del decreto (`data/raw/`, vigenza
+2026-11-30) e lancia `python -m retrieval.ingest.index`: legge il decreto, crea i frammenti, chiede gli embedding a
+LM Studio sull'host e li scrive in Qdrant, poi **esce** (esecuzione singola, `restart: "no"`).
+
+Prima di cominciare serve:
+
+- **Docker Desktop** acceso;
+- **LM Studio** acceso sull'host con `text-embedding-bge-m3` **caricato a mano** (contesto ≥ 2.048 token);
+- un **`.env`** con le variabili di [`.env.example`](../.env.example), comprese `EMBEDDING_BASE_URL` e
+  `EMBEDDING_MODEL` (PR #5). Con un `.env` vecchio `ingest` si ferma subito e dice quale variabile manca:
+  `Errore: Variabile d'ambiente EMBEDDING_BASE_URL mancante o vuota: impostarla nel file .env (vedi .env.example).`
+
+```bash
+docker compose up --build                   # tutto il sistema: ingest parte insieme a Qdrant
+docker compose run --rm ingest              # solo l'ingestion (fa partire anche Qdrant se è spento)
+docker compose run --rm ingest --ricrea     # rifà tutto anche se la collezione è completa
+docker compose logs ingest                  # i messaggi dell'ultima esecuzione
+```
+
+Misurato il 2026-12-09 (Windows 11, Docker Desktop, Qdrant 1.20.3, LM Studio con `bge-m3`):
+
+- immagine di **346 MB** (125 MB di dipendenze: `qdrant-client` porta con sé `numpy` e `grpcio`; niente PyTorch,
+  gli embedding li calcola LM Studio);
+- prima ingestion (o `--ricrea`): **2.322 punti** da 1.024 dimensioni in **6 min 40 s** (73 lotti da 32);
+- collezione già completa: `Collezione dlgs81_2008 già completa (2322 punti): niente da fare.` in **~3 s**.
+
+**Attesa di Qdrant.** `depends_on` fa partire prima il container di Qdrant, ma non aspetta che risponda: per
+questo `index.py` controlla `GET /readyz` ogni 2 s, per al massimo **circa 30 s** (stampa una volta
+`In attesa di Qdrant (http://qdrant:6333)...`). Se Qdrant non arriva:
+`Errore: Qdrant non pronto dopo circa 30 s (http://qdrant:6333).` (provato con `--no-deps` e Qdrant fermo: 35 s,
+avvio del container compreso). Il limite è sul tempo e non sul numero di tentativi, perché con Qdrant spento ogni
+tentativo dura ~8 s (il DNS di Docker impiega tanto a dire che il nome `qdrant` non esiste).
+
+Errori tipici e cosa fare:
+
+| Messaggio | Cosa fare |
+|---|---|
+| `Errore: Variabile d'ambiente ... mancante o vuota` | aggiungerla al `.env` (vedi `.env.example`) |
+| `Errore: Servizio di embedding non raggiungibile ...` o `... ha risposto con un errore ...` | accendere LM Studio, caricare `bge-m3`, controllare `EMBEDDING_MODEL` |
+| `Errore: Qdrant non pronto dopo circa 30 s ...` | `docker compose up -d qdrant`, poi rilanciare |
+
+Limiti noti:
+
+- **Ingestion interrotta** (Ctrl+C, LM Studio spento a metà...): resta una collezione **parziale** che
+  `cerca_normativa` usa **in silenzio** (meno risultati, nessun errore) finché non si rilancia `ingest`, che se ne
+  accorge (meno punti dei frammenti) e la rifà da zero.
+- **Linux**: `host.docker.internal` funziona solo con `extra_hosts: ["host.docker.internal:host-gateway"]` nel
+  servizio `ingest` di `docker-compose.yml` (file di Gabriele: segnalato). Su Windows e Mac con Docker Desktop non
+  serve.
+
 ## Query per la valutazione
 
 Domande **pertinenti ma non coperte** dal D.Lgs. 81/2008: il sistema deve rispondere che il decreto non
@@ -319,4 +372,6 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       piano: [`docs/2026-12-08-indicizzazione-ricerca-piano.md`](docs/2026-12-08-indicizzazione-ricerca-piano.md);
       prova sul sistema vero fatta il 2026-12-09 (2.322 punti, 4 test verdi); soglia 0,35 ricontrollata,
       da fissare nel compito 8
-- [ ] Dockerfile reale
+- [x] Dockerfile reale del servizio `ingest` con attesa di Qdrant (217 test verdi senza servizi; piano:
+      [`docs/2026-12-09-ingest-docker-piano.md`](docs/2026-12-09-ingest-docker-piano.md)); provato il 2026-12-09
+      con `docker compose`: ingestion completa nel container in 6 min 40 s, 4 test sul sistema vero verdi dopo
