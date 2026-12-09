@@ -3,7 +3,27 @@
 pytest carica questo file automaticamente prima dei test della cartella.
 """
 
+import functools
+import os
+
+import httpx
 import pytest
+from qdrant_client import QdrantClient
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
+
+from retrieval.ingest.chunk import crea_frammenti
+from retrieval.ingest.index import collezione_completa
+from retrieval.ingest.parse import PERCORSO_PREDEFINITO, leggi_decreto
+
+# Le quattro variabili dei servizi veri (LM Studio e Qdrant).
+_VARIABILI_SERVIZI = ("EMBEDDING_BASE_URL", "EMBEDDING_MODEL", "QDRANT_URL", "QDRANT_COLLECTION")
+
+# Valori letti UNA volta, quando pytest importa questo file: cioè PRIMA che `ambiente_pulito`
+# (sotto) li cancelli all'inizio di ogni test. Servono solo alla fixture `ambiente_vero`.
+_AMBIENTE_ORIGINALE: dict[str, str | None] = {nome: os.environ.get(nome) for nome in _VARIABILI_SERVIZI}
+
+# Attesa massima per "il servizio risponde?": breve, così a servizi spenti la suite non rallenta.
+_TIMEOUT_CONTROLLO = 5
 
 # Variabili d'ambiente che cambiano il comportamento del retrieval (ricerca, embedding, Qdrant).
 # Le quattro di embedding e Qdrant non hanno valori predefiniti nel codice: se un test le vuole,
@@ -39,3 +59,53 @@ def ambiente_pulito(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     for nome in _VARIABILI_RETRIEVAL:
         monkeypatch.delenv(nome, raising=False)  # raising=False: nessun errore se non c'è
+
+
+@functools.cache  # calcolato una volta sola per tutta la suite (legge e divide il decreto: ~1 s)
+def _frammenti_attesi() -> int:
+    """Quanti punti deve avere la collezione completa: tanti quanti i frammenti del decreto."""
+    return len(crea_frammenti(leggi_decreto(PERCORSO_PREDEFINITO)))
+
+
+@pytest.fixture
+def ambiente_vero(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rimette le variabili dei servizi veri, oppure SALTA il test se il sistema vero non è pronto.
+
+    Non è autouse: la usano solo i test di test_sistema_vero.py. Gira DOPO `ambiente_pulito`
+    (pytest esegue prima le fixture autouse), quindi rimette ciò che quella ha appena tolto.
+    Il test si salta (skip, non fallisce) se:
+    1. manca una delle quattro variabili (chi lancia i test non ha configurato il sistema vero);
+    2. LM Studio non risponde a GET {EMBEDDING_BASE_URL}/models;
+    3. Qdrant non risponde;
+    4. la collezione non è completa (ingestion non fatta o interrotta a metà).
+    Così chi non ha Docker né LM Studio vede la suite verde, con questi test "skipped".
+    """
+    mancanti = [nome for nome, valore in _AMBIENTE_ORIGINALE.items() if not valore]
+    if mancanti:
+        pytest.skip(f"sistema vero non configurato, mancano: {', '.join(mancanti)}")
+    for nome, valore in _AMBIENTE_ORIGINALE.items():
+        monkeypatch.setenv(nome, valore)  # monkeypatch le ritoglie alla fine del test
+
+    url_embedding = _AMBIENTE_ORIGINALE["EMBEDDING_BASE_URL"].rstrip("/")
+    try:
+        httpx.get(f"{url_embedding}/models", timeout=_TIMEOUT_CONTROLLO).raise_for_status()
+    except httpx.HTTPError as e:  # connessione rifiutata, timeout, risposta 4xx/5xx
+        pytest.skip(f"LM Studio non risponde ({url_embedding}): {type(e).__name__}")
+
+    url_qdrant = _AMBIENTE_ORIGINALE["QDRANT_URL"]
+    nome = _AMBIENTE_ORIGINALE["QDRANT_COLLECTION"]
+    # check_compatibility=False: niente controllo di versione all'avvio, che a Qdrant spento
+    # stamperebbe un avviso "Failed to obtain server version" prima ancora dello skip.
+    client = QdrantClient(url=url_qdrant, timeout=_TIMEOUT_CONTROLLO, check_compatibility=False)
+    try:
+        client.get_collections()  # una richiesta leggera: Qdrant risponde?
+        completa = collezione_completa(client, nome, _frammenti_attesi())
+    except (ResponseHandlingException, UnexpectedResponse) as e:  # spento / risposta d'errore
+        pytest.skip(f"Qdrant non risponde ({url_qdrant}): {type(e).__name__}")
+    finally:
+        client.close()
+    if not completa:
+        pytest.skip(
+            f"collezione {nome} assente o incompleta (attesi {_frammenti_attesi()} punti): "
+            "eseguire l'ingestion (python -m retrieval.ingest.index)"
+        )
