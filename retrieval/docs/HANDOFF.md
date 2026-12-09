@@ -1,8 +1,64 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-09**, fine della tredicesima sessione (**Task 1–5 del piano di indicizzazione e
-ricerca fatti**, 204 test verdi + 4 sul sistema vero; **si riparte dal Task 6**). Consegna del progetto: 16
-dicembre 2026 (**mancano 7 giorni**: pesare la semplicità).
+Ultimo aggiornamento: **2026-12-09**, fine della quattordicesima sessione (**piano di indicizzazione e ricerca
+eseguito tutto, Task 1–6**; **revisione finale fatta, correzioni ancora da fare**: si riparte dalla decisione di
+Diego su quali correggere). Consegna del progetto: 16 dicembre 2026 (**mancano 7 giorni**: pesare la semplicità).
+
+## Quattordicesima sessione (2026-12-09): Task 6 e revisione finale
+
+- **Repo**: nessuna novità (`git fetch` vuoto; `main` a `930b065`; Federica ferma allo scheletro, Gabriele a
+  `895b34e`; PR #3 e #4 `MERGEABLE`, nessuna revisione né commento; revisori in attesa come prima).
+- **Task 6, Passo 1**: branch **`config/embedding`** (locale, `--no-track`, da `origin/main`), commit **`99cd83b`**:
+  `.env.example`, sezione Retrieval: `EMBEDDING_BASE_URL=http://host.docker.internal:1234/v1` (nuova),
+  `EMBEDDING_MODEL=text-embedding-bge-m3`, `RETRIEVAL_SOGLIA_PUNTEGGIO=0.35`, 3 righe di commento;
+  `RETRIEVAL_K_PREDEFINITO=5` lasciata (nessun codice la legge: `k=5` viene dalla firma del contratto). Verificato
+  che il mock di `main` (legge la soglia) risponde uguale con 0,45 e 0,35 sulle 9 domande provate (solo un po' più
+  permissivo, 2 parole su 5 = 0,40); l'agente finto di Gabriele non chiama il retrieval.
+- **Task 6, Passo 2**: bozza del messaggio per Federica e Gabriele, da usare come **descrizione della PR** di
+  `config/embedding`: `.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/bozza-pr-config-embedding.md`
+  (git-ignored; **non cancellare la cartella del piano prima di averla pubblicata**). Contiene: tabella delle 3
+  variabili, aggiornare il proprio `.env`; ricerca vera sul branch, formato invariato, in `main` col compito 7;
+  Federica: `requirements.txt` nel Dockerfile di `mcp_server`, LM Studio con modello linguistico + `bge-m3`
+  caricati insieme; **l'agente riformula** (carrello: art. 73 122° vs 3° con "attrezzature di lavoro che
+  richiedono conoscenze particolari"; frasi verificate sul testo dell'art. 73 c.4 e c.5; Accordo Stato-Regioni);
+  **`NESSUN_RISULTATO` raro** (ferie 0,50 vs muletto 0,42: la pertinenza la giudica l'agente, regola 6); casi di
+  `SERVIZIO_NON_DISPONIBILE`; Gabriele: `extra_hosts` su Linux per `ingest` e `mcp_server`, `ingest` ~10 min la
+  prima volta. **Diego non l'ha ancora letta/approvata.** Due aggiunte proposte dalla revisione: dire che
+  `RETRIEVAL_K_PREDEFINITO` non è letta da nessun codice; consigliare a Federica di caricare `bge-m3` **a mano** in
+  LM Studio (con il caricamento automatico la prima ricerca può superare i 15 s → `SERVIZIO_NON_DISPONIBILE`).
+- Ledger: `Task 6: complete` (suite 204 + 4 saltati), con le `Ruling`. Il Passo 3 (questo HANDOFF) fatto a fine
+  sessione.
+- **Revisione finale** (un revisore separato, Opus, sola lettura; pacchetto `review-e1df286..e505996.diff` nella
+  cartella del piano, + `99cd83b`): **"con correzioni"**, 0 critici, 0 importanti, 9 minori; `Ruling` tutte
+  ragionevoli; 5 punti di "Attenzione in revisione" tutti coperti; `99cd83b` coerente col codice. Affermazioni
+  ricontrollate da Claude sul codice (vere; numeri di riga del revisore spostati). **Rivalutati per effetto**
+  (nel ledger, righe `Final:`):
+  - **M2 → importante**: `embedding.py:50-51`, un 4xx/5xx di LM Studio (es. `bge-m3` non caricato, id sbagliato)
+    finisce in "Servizio di embedding **non raggiungibile**" e il corpo della risposta (che spiega il motivo) si
+    perde; messaggio lungo con link in inglese per l'agente. Correzione: `except httpx.HTTPStatusError` separato
+    prima di `HTTPError`, con codice e `risposta.text[:200]`; aggiungere anche `httpx.InvalidURL`.
+  - **M8 → da correggere prima del push**: `docs/workflow-git.md` riga 25 vuole il prefisso **`docs/`** per
+    `.env.example` (il piano diceva `config/`): `git branch -m config/embedding docs/variabili-embedding` e
+    messaggio del commit `docs: variabili dell'embedding (bge-m3 via LM Studio)` (`git commit --amend` sul branch
+    non pushato).
+  - Minori: (1) `search.py:162` `_crea_client` senza `check_compatibility=False` (thread + GET di versione a ogni
+    ricerca, avviso in inglese a Qdrant spento; la fixture lo fa già; **non** in `index.py`); (2) `index.py:129`
+    Qdrant irraggiungibile → traceback invece di "Errore: ..." (prendere `ResponseHandlingException` e
+    `UnexpectedResponse`; conta per il compito 7, `depends_on` senza healthcheck); (3) `index.py:84-88` la
+    collezione si cancella prima di sapere se l'embedding funziona (calcolare il primo lotto prima del
+    `delete_collection`); (4) `embedding.py:56` indici ripetuti (`[0, 0]`) non rilevati (controllo
+    `== list(range(len(testi)))`); (5) commenti vecchi: `search.py:48-51` "da ricontrollare (Task 5)",
+    `test_sistema_vero.py:5` "3 skipped" (sono 4), `README.md:168` "512 token"; (6) README: un'ingestion fallita
+    a metà lascia una collezione parziale servita **in silenzio** finché non si rilancia; (7) query non
+    serializzabile (dal server MCP arriva sempre `str`: si può lasciare).
+  - **Proposta di Claude** (Diego non ha ancora risposto): correggere M2, M8 e i minori 1, 2, 5, ciascuno con un
+    test che prima fallisce (i commenti senza test), poi suite intera; 3, 4, 6, 7 rimandati (`Final: minor
+    (deferred)` nel ledger). Poi `finishing-a-development-branch` e cancellare la cartella del piano (dopo aver
+    salvato la bozza).
+  - Messe da parte dal revisore e decise da Claude (`Final: Ruling` nel ledger): arrotondamento prima della
+    soglia, cambio di modello con la stessa dimensione, collezione parziale durante una ricreazione, carrello e
+    soglia (§7.1), JIT di LM Studio (consiglio nella bozza), healthcheck/`extra_hosts` (compito 7, Gabriele), type
+    hint nei test, client Qdrant non chiuso.
 
 ## Tredicesima sessione (2026-12-09): Task 4 e 5 (test e prova sul sistema vero)
 
@@ -134,9 +190,13 @@ dicembre 2026 (**mancano 7 giorni**: pesare la semplicità).
   aperta oggi mostrerebbe 38 commit (parser compreso) invece dei ~11 del chunking.
 - **`retrieval/indicizzazione`** (locale, non pushato, da `retrieval/chunking` `e1df286`): design (`05413c2`),
   piano (`55b6d78`), handoff undicesima sessione (`b987274`), Task 1 (`247c876`), Task 2 (`b31cecd`), Task 3
-  (`c688b7e`), handoff dodicesima sessione (`ae72a5e`), Task 4 (`47bb497`), Task 5 (`58971d6`), più il commit di
-  fine tredicesima sessione con questo HANDOFF. **Si riparte da qui (Task 6).** Per
-  la revisione finale del piano il punto di partenza è `b987274` (o `e1df286` per includere design e piano).
+  (`c688b7e`), handoff dodicesima sessione (`ae72a5e`), Task 4 (`47bb497`), Task 5 (`58971d6`), handoff
+  tredicesima sessione (`e505996`), più il commit di fine quattordicesima sessione con questo HANDOFF. **Si riparte
+  da qui: correzioni della revisione finale** (vedi "Quattordicesima sessione"). La revisione è stata fatta su
+  `e1df286..e505996` (design e piano compresi).
+- **`config/embedding`** (locale, non pushato, `--no-track`, da `origin/main` `930b065`): un commit, `99cd83b`
+  (solo `.env.example`). Da rinominare in **`docs/variabili-embedding`** (regola di `docs/workflow-git.md`, minore
+  M8) prima del push. Push e PR solo con l'ok esplicito di Diego, con la bozza come descrizione.
 - `docs/contratto-frammenti` = `origin` (`9b8f527`, da `main`), è la PR #4.
 - Entrambi partono da `feb2918`, **prima** del merge della PR #1: la loro copia di `docs/contratti.md` non ha
   `sezione`/`sezione_nome` né i formati di `id`/`fonte` di `main`. **Il contratto si legge sempre da `main`**:
@@ -285,18 +345,20 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    PR #4, cambiano `_id`/`_fonte` in `chunk.py` (e i test). Decidere con Diego se, nel frattempo, conviene una
    PR "a pila" con base `retrieval/parsing-normattiva` (mostra solo i commit del chunking).
 3. Se le PR restano ferme: ricordare a Federica (e Gabriele per la #4) le revisioni, solo con l'ok di Diego.
-4. **Compiti 5 e 6: continuare il piano** `retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md` con
-   `superpowers:executing-plans`, in sessione, **pausa a fine di ogni Task**, dal **Task 6** (Task 1–5 fatti, vedi
-   "Tredicesima sessione" e il ledger). Task 6: branch `config/embedding` **da `main`** per `.env.example`
-   (`EMBEDDING_BASE_URL`, `EMBEDDING_MODEL=text-embedding-bge-m3`, `RETRIEVAL_SOGLIA_PUNTEGGIO=0.35`) e bozza di
-   messaggio per Federica e Gabriele, che deve dire anche le due cose del §7.1: **l'agente riformula** la domanda con
-   le parole del decreto (carrello → "attrezzature che richiedono conoscenze particolari", art. 73) e
-   **`NESSUN_RISULTATO` è raro** (la pertinenza la giudica l'agente); più: il Dockerfile del server MCP dovrà
-   installare `retrieval/requirements.txt`. Branch e commit locali; push, PR e messaggio **solo con l'ok esplicito
-   di Diego** dopo che ha letto la bozza. Dopo il Task 6:
-   revisione finale dell'intero branch (un revisore separato in sola lettura, con le `Ruling` del ledger), poi
-   `finishing-a-development-branch`. Poi il compito 7 (Dockerfile di `ingest`, con un suo piano) sullo stesso
-   branch, e solo allora la PR (dopo la #3 e quella di `chunk.py`).
+4. **Compiti 5 e 6: piano eseguito tutto e revisione finale fatta** (quattordicesima sessione). Restano, in
+   ordine:
+   a. **Decisione di Diego sulle correzioni** (proposta di Claude: M2, M8 e i minori 1, 2, 5; rimandati 3, 4, 6,
+      7). Poi un **solo** giro di correzioni su `retrieval/indicizzazione` (skill `executing-plans`, sezione Final
+      Review): ogni correzione di codice con un test visto fallire prima, poi suite intera; nel ledger `Final:
+      fixed ...` e `Final: minor (deferred): ...`. M8 si fa su `config/embedding` (rinomina + `--amend`).
+   b. **Bozza per Federica e Gabriele**: farla leggere a Diego (con le due aggiunte proposte), poi push di
+      `docs/variabili-embedding` e PR con la bozza come descrizione **solo con l'ok esplicito di Diego**.
+   c. Messaggio finale con tutte le `Ruling` del ledger e i minori rimandati; `finishing-a-development-branch`;
+      cancellare la cartella del piano (`.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/`) **dopo** aver
+      pubblicato o salvato la bozza.
+   d. Poi il compito 7 (Dockerfile di `ingest`, con un suo design e piano) sullo stesso branch, e solo allora la PR
+      della ricerca vera (dopo la #3 e quella di `chunk.py`). Il minore 2 (traceback a Qdrant non pronto) e
+      l'healthcheck vanno ripresi lì.
 5. Branch piccolo per i rinvii a parentesi singole.
 6. **Domande di verifica: alla fine** (Diego: "le facciamo alla fine"), una alla volta, aspettando la risposta:
    - **mock**: la 4 (posta tre volte, senza risposta): perché `type(k) is int` e non `isinstance`
@@ -353,6 +415,13 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
      intero no; come abbiamo escluso che fosse un bug (coseno 1,0000); perché la strada B era la stessa cosa delle
      parole chiave nascoste; perché nessuna soglia separa pertinenti e fuori tema ("patentino del muletto" 0,42 vs
      "ferie" 0,50) e chi deve allora decidere; cosa prova la rottura con la carbonara.
+   - **Task 6 e revisione finale** (quattordicesima sessione): perché `config/embedding` parte da `main` e non
+     dal nostro branch (cosa mostrerebbe la PR); perché `--no-track`; perché `EMBEDDING_BASE_URL` è separata da
+     `LLM_BASE_URL` anche se oggi coincidono; perché abbiamo controllato il mock di `main` prima di cambiare la
+     soglia in `.env.example`; perché la bozza dice all'agente di riformulare e non di "fidarsi" del primo
+     risultato; perché un 4xx di LM Studio non è "non raggiungibile" (differenza tra rete giù e servizio che
+     risponde con un errore); perché `check_compatibility=False` in `search.py` ma non in `index.py`; cosa vuol
+     dire rivalutare un problema "per effetto" e non per l'etichetta del revisore.
 7. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
 8. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
    `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
@@ -395,19 +464,22 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Tredicesima sessione", "Branch" e "Cose da fare", punti 1-4), poi il design
-retrieval/docs/2026-12-08-indicizzazione-ricerca-design.md (soprattutto §7.1, la decisione sul carrello e
-sulla soglia) e il piano retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md (entrambi approvati), e il
-ledger .superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/progress.md (Task 1-5 complete, con le Ruling).
-Siamo sul branch retrieval/indicizzazione (locale, non pushato, da retrieval/chunking).
+(soprattutto "Quattordicesima sessione", "Branch" e "Cose da fare", punti 1-4), poi il ledger
+.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/progress.md (Task 1-6 complete, Ruling e righe
+"Final:" della revisione finale) e la bozza bozza-pr-config-embedding.md nella stessa cartella. Il design
+retrieval/docs/2026-12-08-indicizzazione-ricerca-design.md e il piano ...-piano.md sono approvati: aprili solo
+dove serve. Siamo sul branch retrieval/indicizzazione (locale, non pushato); c'è anche config/embedding
+(locale, da main, solo .env.example).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3 e #4.
 
-Poi continua il piano con superpowers:executing-plans, in questa sessione, dal Task 6 (branch
-config/embedding da main per .env.example e bozza di messaggio per Federica e Gabriele, con le due cose del
-§7.1), spiegandomi cosa fai e perché. Branch e commit restano locali: push, PR e messaggi su GitHub solo con
-il mio ok esplicito, dopo che ho letto la bozza. Dopo il Task 6 fai la revisione finale del branch
-retrieval/indicizzazione (un revisore separato in sola lettura, con le Ruling del ledger) e fermati a
-mostrarmi i risultati prima di correggere. Le domande di verifica le facciamo alla fine.
+Poi riprendi la revisione finale con superpowers:executing-plans (sezione Final Review): ricordami in breve
+i problemi trovati e la tua proposta (M2, M8 e i minori 1, 2, 5; rimandati 3, 4, 6, 7) e aspetta la mia
+decisione. Poi fai le correzioni in un solo giro, spiegandomi cosa fai e perché, ognuna con un test visto
+fallire prima (TDD) e la suite intera alla fine; M8 = rinominare config/embedding in docs/variabili-embedding
+e correggere il messaggio del commit. Poi fammi rileggere la bozza per Federica e Gabriele (con le due
+aggiunte proposte dalla revisione). Branch e commit restano locali: push, PR e messaggi su GitHub solo con il
+mio ok esplicito. Alla fine: elenco di tutte le Ruling e dei minori rimandati, poi
+finishing-a-development-branch. Le domande di verifica le facciamo alla fine.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
 ```
