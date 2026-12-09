@@ -214,9 +214,11 @@ PR. Installazione nella `.venv` durante il piano.
 - **Sul sistema vero** *(scelte di Claude, dalla revisione del design)*: **leggono soltanto** la collezione
   vera (`QDRANT_COLLECTION`), non scrivono mai; si **saltano da soli** se LM Studio o Qdrant non rispondono, le
   variabili mancano o la collezione non è completa (numero di punti diverso da `len(crea_frammenti(...))`).
-  Passano se "formazione carrello elevatore" ha l'art. 73 (c.4 o c.5) **tra i primi 5**, con la soglia forzata a
-  `0` (così non si rompono quando il compito 8 ricalibra la soglia); con `allegato="VI"` solo frammenti
-  dell'Allegato VI.
+  Passano se "formazione per attrezzature di lavoro che richiedono conoscenze particolari" ha l'art. 73 (c.4 o
+  c.5) **tra i primi 5** e "formazione carrello elevatore" ha come primo risultato un frammento che parla di
+  carrelli (cambiato il 2026-12-09, vedi §7.1: in origine era "formazione carrello elevatore" → art. 73), con la
+  soglia forzata a `0` (così non si rompono quando il compito 8 ricalibra la soglia); con `allegato="VI"` solo
+  frammenti dell'Allegato VI.
 - Come sempre: test di regressione aggiunti dopo il codice "rotti apposta" per vederli fallire.
 
 ## 7. Prova con LM Studio (fatta il 2026-12-08, script da buttare fuori dalla repo)
@@ -246,6 +248,54 @@ dire che la durata non è nel decreto. Da rivedere nel compito 8.
 
 Nel piano, appena la collezione vera esiste: rilanciare le stesse query su **tutto** il decreto e ricontrollare
 0,35. Se `bge-m3` desse problemi, ci si ferma e si ridecide con Diego.
+
+### 7.1 Ricontrollo sul decreto intero (2026-12-09, Task 5) e decisione
+
+Ingestion vera: 2.322 punti, 1.024 dimensioni, **9 min 30 s** (stima: ~7), rilancio "già completa" in 1,8 s.
+Vettori controllati: quelli salvati di `art73_c4`/`art73_c5` coincidono con quelli ricalcolati (coseno 1,0000).
+
+**Il carrello.** Su tutto il decreto "formazione carrello elevatore" **non** trova l'art. 73 tra i primi 5: i
+punteggi dell'art. 73 sono quelli di §7 (0,419 e 0,415), ma molti frammenti sono più vicini. In testa l'Allegato
+V (`allV_p14` 0,544: la parola "carrello elevatore" c'è davvero, ma per il ribaltamento della macchina; "carrell"
+compare in 6 frammenti, tutti di allegati) e commi sulla formazione di altri rischi (art. 136 ponteggi, art. 258
+amianto). Posizione dell'art. 73 (migliore tra c.4 e c.5) secondo la domanda:
+
+| Domanda | Primo risultato | Art. 73 |
+|---|---|---|
+| "formazione carrello elevatore" | `allV_p14` 0,544 | 122ª (0,419) |
+| "che formazione serve per guidare il carrello elevatore?" | `allXXI_p3` 0,554 | 26ª (0,475) |
+| "abilitazione per usare il carrello elevatore" | `allV_p14` 0,586 | 9ª (0,543) |
+| "patentino del muletto" | `art27_c12` 0,416 | 856ª (0,271) |
+| "attrezzature che richiedono una specifica abilitazione degli operatori" | `art71_c7_b` 0,658 | 10ª (0,629) |
+| "formazione per attrezzature di lavoro che richiedono conoscenze particolari" | `art37_c4_c` 0,701 | **3ª** (0,678) |
+
+**Decisione di Diego: strada A.** La ricerca resta com'è. Il collegamento "carrello → art. 73 c.5 → Accordo
+Stato-Regioni" non è nel decreto (limite già noto): lo fa l'**agente**, riformulando la domanda con le parole del
+decreto (da dire a Federica per il prompt, con il messaggio del Task 6). Il test sul sistema vero cambia di
+conseguenza: (1) "formazione per attrezzature di lavoro che richiedono conoscenze particolari" → art. 73 (c.4 o
+c.5) tra i primi 5; (2) "formazione carrello elevatore" → il primo risultato contiene "carrell" (la ricerca trova
+i passaggi sul carrello). Scartate: **B** arricchire a mano il vettore dei commi dell'art. 73 con "carrelli
+elevatori, gru..." (sono le parole chiave nascoste tolte dal mock: conoscenza messa da noi); ricerca ibrida o
+reranker ("carrello" come parola premia ancora di più l'Allegato V; un reranker sui primi 50 non vede l'art. 73,
+122°); `k` più grande (122 è troppo lontano).
+
+**La soglia** (punteggio massimo, `k=5`, soglia 0):
+
+| Pertinenti | max | Fuori tema | max |
+|---|---|---|---|
+| "obblighi del datore di lavoro" | 0,74 | "quanti giorni di ferie spettano?" | 0,50 |
+| "valutazione del rischio rumore" | 0,72 | "orari dei treni" | 0,49 |
+| "dispositivi di protezione individuale" | 0,67 | "ricetta della pasta alla carbonara" | 0,38 |
+| "chi nomina il medico competente" | 0,65 | "chi ha vinto il campionato di calcio" | 0,32 |
+| "quanto dura il corso per il carrello" | 0,56 | | |
+| "formazione carrello elevatore" | 0,54 | | |
+| "patentino del muletto" | 0,42 | | |
+
+Su tutto il decreto i punteggi massimi sono più alti che su 9 frammenti, e **nessuna soglia separa** pertinenti e
+fuori tema: tagliare "ferie" (0,50) taglierebbe anche "patentino del muletto" (0,42). *(Scelta di Claude, da
+approvare)*: **0,35 resta** (nessuna modifica al codice): scarta solo il palesemente estraneo; decidere se i
+risultati c'entrano tocca all'agente (da dire a Federica: `NESSUN_RISULTATO` arriverà di rado). Ricalibrata nel
+compito 8 con le 10–15 query del rapporto.
 
 ## 7-bis. Quando la ricerca vera entra in `main` (scelta di Diego: **il mock resta finché funziona tutto insieme**)
 

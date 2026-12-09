@@ -357,6 +357,14 @@ Contratto: `git show origin/main:docs/contratti.md` (sezione 1), **non** la copi
 - [ ] **Passo 4: test sul sistema vero** con le stesse variabili:
   `.venv/Scripts/python -m pytest retrieval/tests/test_sistema_vero.py -v` → **3 passed** (non skipped).
 
+  > **Modifica del 2026-12-09 (decisa con Diego, design §7.1).** Al primo lancio `test_carrello_elevatore_trova_art73`
+  > è fallito: su tutto il decreto l'art. 73 è 122° per "formazione carrello elevatore" (non è un errore del
+  > codice). Strada A: il test diventa due test, (1) `test_attrezzature_conoscenze_particolari_trova_art73`:
+  > "formazione per attrezzature di lavoro che richiedono conoscenze particolari" → `art73_c4` o `art73_c5` tra i
+  > primi 5; (2) `test_carrello_elevatore_trova_i_carrelli`: "formazione carrello elevatore" → il primo risultato
+  > contiene "carrell". Rotti apposta (embedding di una domanda fuori tema al posto di quella vera): devono fallire.
+  > Atteso dopo la modifica: **4 passed**; senza servizi **4 skipped**. Soglia: resta 0,35 (nessuna modifica).
+
 - [ ] **Passo 5: ricontrollo della soglia** con uno script da buttare (scratchpad) che chiama
   `cerca_normativa(..., k=5)` con soglia `0`, sulle query del design §7 più 3–4 fuori tema (es. "ricetta della
   carbonara", "orari dei treni", "quanti giorni di ferie spettano?"). Annotare il punteggio massimo di ciascuna

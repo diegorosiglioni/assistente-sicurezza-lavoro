@@ -34,6 +34,9 @@ python -m venv .venv                                              # una volta so
 .venv/Scripts/python -m pytest retrieval/tests -v
 ```
 
+Senza Docker né LM Studio i 4 test di `tests/test_sistema_vero.py` risultano `skipped`: per farli girare vedi
+"Prova sul sistema vero" più sotto.
+
 `search.py` è importato dal server MCP di Federica: deve restare una funzione Python configurata solo da
 variabili d'ambiente e con le dipendenze di [`requirements.txt`](requirements.txt) (`qdrant-client`, `httpx`).
 
@@ -60,8 +63,12 @@ Come funziona:
 5. tiene i frammenti con punteggio ≥ soglia; se non ne resta nessuno, `NESSUN_RISULTATO` con il punteggio
    massimo nel messaggio.
 
-"carrello" non compare in nessun articolo del decreto: l'art. 73 si trova **per significato** (il mock usava
-parole chiave nascoste, ora tolte). **Non solleva mai eccezioni** (regola 5 di `CLAUDE.md`): ogni problema
+La ricerca è **per significato** (il mock usava parole chiave nascoste, ora tolte), ma trova i passaggi vicini
+alle **parole della domanda**: "formazione carrello elevatore" dà per primo l'Allegato V (requisiti dei carrelli
+elevatori), non l'art. 73, che è 122° (design §7.1); "formazione per attrezzature di lavoro che richiedono
+conoscenze particolari" dà l'art. 73 al 3° posto. "Carrello" non compare in nessun articolo: collegarlo all'art.
+73 (e all'Accordo Stato-Regioni) tocca all'**agente**, riformulando la domanda con le parole del decreto.
+**Non solleva mai eccezioni** (regola 5 di `CLAUDE.md`): ogni problema
 arriva nel campo `errore`, e un `try/except` di sicurezza attorno a tutta la funzione trasforma anche gli errori
 imprevisti in `SERVIZIO_NON_DISPONIBILE`.
 
@@ -73,9 +80,11 @@ imprevisti in `SERVIZIO_NON_DISPONIBILE`.
 | `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL` | LM Studio e modello (`text-embedding-bge-m3`): **gli stessi** dell'ingestion | nessuno: come sopra |
 | `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa il predefinito | `0.35` (**provvisoria**: vedi sotto) |
 
-La soglia 0,35 viene da una prova su 9 frammenti (design §7): "formazione carrello elevatore" 0,419, una
-domanda fuori tema 0,266; la 0,45 del mock avrebbe scartato il carrello. Va ricontrollata su tutto il decreto e
-fissata con le query di prova (compito 8).
+La soglia 0,35 viene da una prova su 9 frammenti (design §7). Ricontrollata su tutto il decreto (§7.1): nessuna
+soglia separa le domande pertinenti da quelle fuori tema ("quanti giorni di ferie spettano?" arriva a 0,50,
+"patentino del muletto", pertinente, solo a 0,42). Quindi 0,35 scarta solo il palesemente estraneo ("chi ha vinto
+il campionato di calcio", 0,32) e **decidere se i risultati c'entrano tocca all'agente**: `NESSUN_RISULTATO`
+arriva di rado. Si fissa con le query di prova (compito 8).
 
 ### Un esempio per ogni codice di errore
 
@@ -229,7 +238,7 @@ python -m retrieval.ingest.index --ricrea   # rifà tutto comunque
 
 Variabili d'ambiente obbligatorie (nessun valore predefinito nel codice: se ne manca una, si ferma subito e dice
 quale): `QDRANT_URL`, `QDRANT_COLLECTION`, `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`. I comandi per lanciarla da
-Windows sul sistema vero sono più sotto (compito 5, Task 5 del piano).
+Windows sul sistema vero sono più sotto ("Prova sul sistema vero").
 
 **Idempotenza: "salta solo se completa".** Se la collezione esiste e ha tanti punti quanti frammenti, non fa
 niente (un `docker compose up` ripetuto non ricalcola gli embedding). Altrimenti, per esempio dopo
@@ -244,11 +253,45 @@ Limiti noti:
   numero di frammenti) serve `--ricrea`.
 - Durante una ricreazione la ricerca vede una collezione parziale o assente.
 
+### Prova sul sistema vero (da Windows, fuori dai container)
+
+Servono **Docker Desktop** acceso (per Qdrant) e **LM Studio** acceso sull'host con `text-embedding-bge-m3`
+caricato (contesto ≥ 2.048 token). Fuori dai container gli indirizzi sono `localhost` (dentro sarebbero `qdrant`
+e `host.docker.internal`). Tutto dalla radice della repo.
+
+```bash
+# Git Bash
+docker compose up -d qdrant        # solo Qdrant (porta 6333, dati nel volume qdrant_data)
+curl -s http://localhost:6333/collections
+export QDRANT_URL=http://localhost:6333 QDRANT_COLLECTION=dlgs81_2008 \
+       EMBEDDING_BASE_URL=http://localhost:1234/v1 EMBEDDING_MODEL=text-embedding-bge-m3
+export PYTHONIOENCODING=utf-8      # facoltativo: senza, Git Bash stampa "gi�" invece di "già"
+.venv/Scripts/python -m retrieval.ingest.index                                  # ingestion
+.venv/Scripts/python -m pytest retrieval/tests/test_sistema_vero.py -v -rs      # test sul sistema vero
+```
+
+```powershell
+# PowerShell
+docker compose up -d qdrant
+$env:QDRANT_URL="http://localhost:6333"; $env:QDRANT_COLLECTION="dlgs81_2008"
+$env:EMBEDDING_BASE_URL="http://localhost:1234/v1"; $env:EMBEDDING_MODEL="text-embedding-bge-m3"
+.venv/Scripts/python -m retrieval.ingest.index
+.venv/Scripts/python -m pytest retrieval/tests/test_sistema_vero.py -v -rs
+```
+
+Misurato il 2026-12-09 (Qdrant 1.20.3, LM Studio con `bge-m3` Q8_0): **2.322 punti** da 1.024 dimensioni in
+**9 min 30 s** (73 lotti da 32); il rilancio vede la collezione completa e finisce in ~2 s. I 4 test di
+[`tests/test_sistema_vero.py`](tests/test_sistema_vero.py) **leggono soltanto** e si **saltano da soli**
+(`skipped`, con il motivo se si usa `-rs`) se manca una variabile, LM Studio o Qdrant non rispondono o la
+collezione non è completa: senza servizi la suite resta verde. Con una variabile impostata e un servizio spento
+il salto impiega 10–20 s (su Windows `localhost` prova prima IPv6 e poi IPv4).
+
 ## Query per la valutazione
 
 Domande **pertinenti ma non coperte** dal D.Lgs. 81/2008: il sistema deve rispondere che il decreto non
-contiene la risposta (`NESSUN_RISULTATO`), senza inventare articoli. Serviranno al compito 8 (rapporto di
-valutazione), insieme alle domande coperte.
+contiene la risposta, senza inventare articoli. Con la ricerca vera di solito **non** arriva `NESSUN_RISULTATO`
+(per "ferie" il punteggio massimo è 0,50, sopra la soglia): arrivano passaggi poco pertinenti e deve accorgersene
+l'agente. Serviranno al compito 8 (rapporto di valutazione), insieme alle domande coperte.
 
 - Quanti giorni di ferie spettano? (materia del contratto collettivo, non del decreto)
 - Si può fumare in ufficio? (divieto di fumo: legge n. 3/2003, non il D.Lgs. 81/2008)
@@ -272,7 +315,8 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       [`docs/2026-12-08-chunk-piano.md`](docs/2026-12-08-chunk-piano.md)); i formati di `id` e `fonte` di
       lettere e parti aspettano l'approvazione della PR #4 sul contratto
 - [x] embedding e indicizzazione (`embedding.py`, `ingest/index.py`) e ricerca vera con filtri, soglia ed
-      errori (`search.py`): 204 test verdi in tutto, senza servizi; piano:
-      [`docs/2026-12-08-indicizzazione-ricerca-piano.md`](docs/2026-12-08-indicizzazione-ricerca-piano.md);
-      prova sul sistema vero (Docker + LM Studio) e soglia definitiva ancora da fare
+      errori (`search.py`): 204 test verdi senza servizi, più 4 sul sistema vero (saltati senza servizi);
+      piano: [`docs/2026-12-08-indicizzazione-ricerca-piano.md`](docs/2026-12-08-indicizzazione-ricerca-piano.md);
+      prova sul sistema vero fatta il 2026-12-09 (2.322 punti, 4 test verdi); soglia 0,35 ricontrollata,
+      da fissare nel compito 8
 - [ ] Dockerfile reale

@@ -18,13 +18,26 @@ import pytest
 from retrieval.search import cerca_normativa
 
 
-def test_carrello_elevatore_trova_art73(ambiente_vero: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    # "carrello" non compare in nessun articolo del decreto: l'art. 73 (attrezzature che richiedono
-    # conoscenze particolari) si può trovare solo per significato, cioè grazie all'embedding.
+def test_attrezzature_conoscenze_particolari_trova_art73(
+    ambiente_vero: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # L'art. 73 (commi 4 e 5) è la norma sulla formazione per le attrezzature che richiedono
+    # "conoscenze o responsabilità particolari" (es. il carrello elevatore, ma il decreto non lo
+    # nomina). Domanda con parole vicine a quelle del decreto, ma non le stesse: serve l'embedding.
     monkeypatch.setenv("RETRIEVAL_SOGLIA_PUNTEGGIO", "0")
-    r = cerca_normativa("formazione carrello elevatore")  # k=5, il valore predefinito
+    r = cerca_normativa("formazione per attrezzature di lavoro che richiedono conoscenze particolari")  # k=5
     assert r["errore"] is None
     assert {"art73_c4", "art73_c5"} & {x["id"] for x in r["risultati"]}  # almeno uno tra i primi 5
+
+
+def test_carrello_elevatore_trova_i_carrelli(ambiente_vero: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Con le parole dell'utente la ricerca trova i passaggi che parlano davvero di carrelli (Allegato V),
+    # NON l'art. 73, che è 122° (design §7.1): collegare il carrello all'art. 73 e all'Accordo
+    # Stato-Regioni tocca all'agente, riformulando la domanda con le parole del decreto.
+    monkeypatch.setenv("RETRIEVAL_SOGLIA_PUNTEGGIO", "0")
+    r = cerca_normativa("formazione carrello elevatore")
+    assert r["errore"] is None
+    assert "carrell" in r["risultati"][0]["testo"].lower()
 
 
 def test_filtro_allegato_vero(ambiente_vero: None, monkeypatch: pytest.MonkeyPatch) -> None:
