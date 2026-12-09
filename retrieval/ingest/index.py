@@ -188,8 +188,8 @@ def main(argv: list[str] | None = None) -> None:
     except (ErroreConfigurazione, ErroreEmbedding) as e:
         raise SystemExit(f"Errore: {e}") from e
     except (ResponseHandlingException, UnexpectedResponse) as e:
-        # ResponseHandlingException: Qdrant non risponde (spento o non ancora pronto, es. con
-        # docker compose up appena lanciato). UnexpectedResponse: risponde, ma con un errore.
+        # ResponseHandlingException: Qdrant non risponde più (era pronto all'attesa, poi è caduto
+        # o è stato riavviato). UnexpectedResponse: risponde, ma con un errore.
         raise SystemExit(f"Errore: Qdrant non raggiungibile o in errore ({url_qdrant}): {e}") from e
 
     dimensione = client.get_collection(nome).config.params.vectors.size

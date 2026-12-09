@@ -286,6 +286,10 @@ Misurato il 2026-12-09 (Qdrant 1.20.3, LM Studio con `bge-m3` Q8_0): **2.322 pun
 collezione non è completa: senza servizi la suite resta verde. Con una variabile impostata e un servizio spento
 il salto impiega 10–20 s (su Windows `localhost` prova prima IPv6 e poi IPv4).
 
+Anche da qui l'ingestion **aspetta Qdrant**: se è spento non si ferma subito, ma stampa
+`In attesa di Qdrant (http://localhost:6333)...` e dà l'errore dopo circa 30 s (vedi "Attesa di Qdrant" nella
+sezione seguente).
+
 ### Con Docker (servizio `ingest`)
 
 Design: [`docs/2026-12-09-ingest-docker-design.md`](docs/2026-12-09-ingest-docker-design.md). L'immagine
@@ -328,16 +332,18 @@ Errori tipici e cosa fare:
 |---|---|
 | `Errore: Variabile d'ambiente ... mancante o vuota` | aggiungerla al `.env` (vedi `.env.example`) |
 | `Errore: Servizio di embedding non raggiungibile ...` o `... ha risposto con un errore ...` | accendere LM Studio, caricare `bge-m3`, controllare `EMBEDDING_MODEL` |
+| `Errore: Risposta non valida dal servizio di embedding ...` | la risposta non ha il formato degli embedding: controllare che `EMBEDDING_BASE_URL` sia l'indirizzo di LM Studio con `/v1` e che sia caricato `bge-m3` |
 | `Errore: Qdrant non pronto dopo circa 30 s ...` | `docker compose up -d qdrant`, poi rilanciare |
+| `Errore: Qdrant non raggiungibile o in errore ...` | Qdrant era pronto ma è caduto durante l'ingestion: `docker compose up -d qdrant`, poi rilanciare `ingest` (rifà la collezione parziale) |
 
 Limiti noti:
 
 - **Ingestion interrotta** (Ctrl+C, LM Studio spento a metà...): resta una collezione **parziale** che
   `cerca_normativa` usa **in silenzio** (meno risultati, nessun errore) finché non si rilancia `ingest`, che se ne
   accorge (meno punti dei frammenti) e la rifà da zero.
-- **Linux**: `host.docker.internal` funziona solo con `extra_hosts: ["host.docker.internal:host-gateway"]` nel
-  servizio `ingest` di `docker-compose.yml` (file di Gabriele: segnalato). Su Windows e Mac con Docker Desktop non
-  serve.
+- **Linux**: `host.docker.internal` funziona solo con `extra_hosts: ["host.docker.internal:host-gateway"]`,
+  già presente in `docker-compose.yml` per `ingest` e `mcp_server` (PR #6). Su Windows e Mac con Docker Desktop
+  non servirebbe.
 
 ## Query per la valutazione
 
@@ -374,4 +380,4 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       da fissare nel compito 8
 - [x] Dockerfile reale del servizio `ingest` con attesa di Qdrant (217 test verdi senza servizi; piano:
       [`docs/2026-12-09-ingest-docker-piano.md`](docs/2026-12-09-ingest-docker-piano.md)); provato il 2026-12-09
-      con `docker compose`: ingestion completa nel container in 6 min 40 s, 4 test sul sistema vero verdi dopo
+      con `docker compose`: ingestion completa nel container in 6 min 40 s, poi 4 test sul sistema vero verdi.
