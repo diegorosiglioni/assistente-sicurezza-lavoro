@@ -1,8 +1,24 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-09**, fine della diciottesima sessione (**compito 7 chiuso**: revisione finale
+Ultimo aggiornamento: **2026-12-09**, fine della diciannovesima sessione (brainstorming del compito 8, design in bozza; prima: diciottesima (**compito 7 chiuso**: revisione finale
 fatta, correzioni in `4abd50f`, cartella del piano cancellata; `retrieval/indicizzazione` resta **locale**,
 opzione 3). Consegna del progetto: 16 dicembre 2026 (**mancano 7 giorni**: pesare la semplicità).
+
+## Diciannovesima sessione (2026-12-09): brainstorming del compito 8 (valutazione + reranker)
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica allo scheletro `6fa0900`, Gabriele a `895b34e`; PR #3–#6
+  `MERGEABLE`, 0 revisioni, nessun commento nuovo).
+- Spiegate a Diego ingestion e ricerca (com'è fatta oggi la sua parte).
+- **Decisioni di Diego**: compito 8 = **valutazione della sola ricerca** dentro `retrieval/` (non il rapporto
+  condiviso, che si compila quando c'è l'agente). Poi **percorso in 4 fasi**: (1) strumento di valutazione della
+  ricerca di oggi; (2) scaricare un modello di **reranker** ("su LM Studio ci sono, basta scaricarli": da
+  verificare, oggi `POST /v1/rerank` risponde "Unexpected endpoint"); (3) aggiungere il rerank in `retrieval/`;
+  (4) rivalutare con **stesse domande e stessi criteri**, confrontare, scegliere. Approccio A (script che si
+  rilancia); casi coperti in **due forme** (utente / agente).
+- **Design scritto, NON ancora approvato**: `retrieval/docs/2026-12-09-valutazione-ricerca-design.md` (percorso,
+  regole fisse del confronto §3, design della fase 1, scelte di Claude §11). Il **builder check** (revisore in sola
+  lettura) era partito ma la sessione si è chiusa per limite d'uso prima di leggerne l'esito: **rifarlo**.
+- Prossimo: rifare il builder check, sistemare il design, farlo approvare a Diego, poi `superpowers:writing-plans`.
 
 ## Diciottesima sessione (2026-12-09): revisione finale del compito 7
 
@@ -507,10 +523,9 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    e. ~~Revisione finale del compito 7~~: **fatta** (diciottesima sessione, `4abd50f`; opzione 3; cartella del
       piano cancellata).
    f. Seguire la PR #6 (Gabriele): se chiede modifiche, si cambiano su `app/compose-ingest`.
-   g. **Compito 8** (prossimo lavoro nuovo, mentre le PR aspettano): test e 10–15 query di prova per il rapporto
-      di valutazione. Partire con `superpowers:brainstorming` (quali domande, coperte e non coperte, come si misura
-      e dove si scrive il rapporto; la soglia 0,35 "da fissare nel compito 8"). Prima rileggere
-      `docs/requisiti.md` da `origin/main` per cosa chiede la traccia sulla valutazione.
+   g. **Compito 8 + reranker** (in corso): leggere **`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`**
+      (percorso in 4 fasi e regole fisse del confronto). Design in bozza: rifare il builder check, approvazione di
+      Diego, poi `superpowers:writing-plans` per la fase 1.
    h. Quando arriva la PR della ricerca vera: decidere con Diego se correggere prima i minori rimandati del
       compito 7 (soprattutto 1 e 5, poco costosi).
 5. Branch piccolo per i rinvii a parentesi singole.
@@ -670,14 +685,15 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Diciottesima sessione", "Branch" e "Cose da fare", punti 1-3, 4f-4h e 6).
+(soprattutto "Diciannovesima sessione", "Branch" e "Cose da fare", punti 1-3, 4f-4h e 6) e il design
+retrieval/docs/2026-12-09-valutazione-ricerca-design.md (percorso in 4 fasi: valutazione, reranker).
 Siamo sul branch retrieval/indicizzazione (locale, resta così).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4, #5 e #6
 (se la #3 è unita: punto 8 e PR di chunk.py, vedi punto 2).
 
-Se non ci sono novità che cambiano i piani, cominciamo il compito 8 (query di prova e rapporto di
-valutazione) con superpowers:brainstorming: prima rileggi docs/requisiti.md da origin/main, spiegami
-cosa chiede la traccia e le alternative, decidiamo insieme, poi design e piano.
+Poi riprendiamo il brainstorming (superpowers:brainstorming) dal design in bozza: fai il builder check
+con un revisore in sola lettura, portami le sue domande, sistemiamo il design e lo approvo; poi
+superpowers:writing-plans per la fase 1 (strumento di valutazione della ricerca).
 Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
