@@ -1,8 +1,51 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-08**, fine dell'undicesima sessione (**design e piano dei compiti 5 e 6
-approvati**, prova con `bge-m3` fatta; **nessun codice ancora**: si riparte dal Task 1 del piano). Consegna del
-progetto: 16 dicembre 2026 (**mancano 8 giorni**: pesare la semplicità).
+Ultimo aggiornamento: **2026-12-09**, fine della dodicesima sessione (**Task 1, 2 e 3 del piano di
+indicizzazione e ricerca fatti**, 204 test verdi; **si riparte dal Task 4**). Consegna del progetto: 16 dicembre
+2026 (**mancano 7 giorni**: pesare la semplicità).
+
+## Dodicesima sessione (2026-12-08/09): Task 1–3 del piano di indicizzazione e ricerca
+
+- **Repo**: nessuna novità (`git fetch` vuoto; `main` a `930b065`; Federica e Gabriele fermi; PR #3 e #4
+  `MERGEABLE`, nessuna revisione né commento; revisori in attesa: Federica sulla #3, Federica e Gabriele sulla #4).
+- Piano eseguito con `superpowers:executing-plans`, in sessione, pausa a fine Task. **Registro (ledger)**:
+  `.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/progress.md` (git-ignored): Task 1–3 `complete`, con
+  le `Ruling`. Il brief di un Task si rigenera con lo script `task-start` della skill (`.../executing-plans/scripts/
+  task-start <piano assoluto> N`, stampa anche il BASE); a fine Task `task-done <piano> N <BASE> -- <comando test>`.
+- **Task 1** (`247c876`): `retrieval/requirements.txt` (`qdrant-client>=1.12`, `httpx>=0.27`; nella `.venv`
+  1.20.0 e 0.29.0), `retrieval/configurazione.py` (`variabile_obbligatoria`, `ErroreConfigurazione`),
+  `retrieval/embedding.py` (`calcola_embedding(testi, timeout)`, `ErroreEmbedding`, `TIMEOUT_INGESTIONE` 120 s,
+  `TIMEOUT_RICERCA` 15 s; ordine dal campo `index`, numero di vettori controllato, `rstrip("/")`), 12 test in
+  `test_embedding.py` (finto `httpx.post`), `conftest.py` pulisce anche le 4 variabili nuove. Suite 196. Rotti
+  apposta 3 modi (rstrip, ordinamento, conteggio): ognuno preso dal suo test.
+- **Task 2** (`b31cecd`): `retrieval/ingest/index.py` (`NAMESPACE_FRAMMENTI`, `DIMENSIONE_LOTTO = 32`,
+  `id_punto` = `uuid5`, `collezione_completa`, `indicizza(frammenti, client, nome, embedding, ricrea, lotto)`,
+  `main [percorso] [--ricrea]`), `retrieval/tests/finti.py` (embedding finto a 5 dimensioni: 4 parole + `0.1`;
+  5 frammenti finti), 9 test in `test_index.py` con `QdrantClient(":memory:")`, sezione "Indicizzazione" del
+  README. Suite 205. Rotti apposta 3 modi (non salta mai, ignora `--ricrea`, senza controllo finale).
+- **Task 3** (`c688b7e`): `search.py` vera. Tolte le parti FINTE (corpus, parole chiave nascoste,
+  `RETRIEVAL_MOCK_GUASTO`); restano identiche le VERE; nuovi `_crea_client`, `_cerca` (collezione esiste? →
+  embedding 15 s → `query_points` con filtro → `punteggio = round(max(score, 0), 2)`), `ErroreServizio`,
+  `SOGLIA_PREDEFINITA = 0.35`; due livelli di protezione: errori previsti → `SERVIZIO_NON_DISPONIBILE` col loro
+  messaggio, altri errori di servizio → col nome del tipo; `try/except` esterno su tutto (`_cerca_normativa`).
+  `test_search.py`: fixture autouse `servizi_finti` (Qdrant in memoria + embedding finto), test di parametri e
+  filtri invariati, tolti quelli del corpus finto, 20 nuovi con punteggi calcolati a mano. README: sezione
+  "Ricerca (`cerca_normativa`)" e "Stato". Suite **204** (tolti più test di quanti aggiunti). Rotti apposta i 2
+  modi del piano (`max`, `try` esterno).
+- **`Ruling` (decisioni di Claude, nel ledger, da far vedere al revisore finale)**: Task 2: parametro
+  `id_frammento` in `finti.frammento` (come M6); `main` controlla tutte e 4 le variabili prima di leggere il
+  decreto (così non cancella una collezione incompleta per poi fermarsi); zittito solo l'avviso "Payload indexes
+  have no effect in the local Qdrant" (`pytest_configure` in `conftest.py`); avanzamento stampato ogni 10 lotti;
+  README "Test" installa anche `requirements.txt`. Task 3: al passo RED tutti i test del file in errore (fixture
+  autouse); `test_parametri_controllati_prima_del_servizio` toglie `QDRANT_COLLECTION` (non `QDRANT_URL`, mai
+  letta nei test); un test in più (`test_risultato_ha_i_campi_del_frammento`); tolto lo slice `[:k]` (lo fa
+  `limit=k`); testo del messaggio del `try` esterno.
+- **Inciampo (risolto, niente nel codice)**: lo script di rottura del Task 1 ha riscritto `embedding.py` con
+  `write_text`, che su Windows mette CRLF; il commit è comunque LF (`autocrlf=true`). Da allora gli script di
+  rottura leggono e scrivono **in binario** (`read_bytes`/`write_bytes`) e controllano `ripristinato: True`.
+- Qdrant in memoria con un vettore di dimensione sbagliata dà `ValueError: shapes (5,5) and (3,) not aligned`
+  (ramo generico); il Qdrant vero darà un errore HTTP 400, stesso ramo.
+- Minore rimandato dal mock ancora aperto: la query viene restituita anche se non è serializzabile in JSON.
 
 ## Undicesima sessione (2026-12-08): design e piano di indicizzazione + ricerca vera
 
@@ -48,10 +91,14 @@ progetto: 16 dicembre 2026 (**mancano 8 giorni**: pesare la semplicità).
 - `retrieval/parsing-normattiva` = `origin` (`97e7046`), è la PR #3.
 - **`retrieval/chunking`** (locale, da `97e7046`): design (`ba57e21`, `32fc311`), piano (`8e27622`), Task 1
   (`a158a0d`), handoff ottava sessione (`8f0044c`), Task 2 (`0b6e71a`), Task 3 (`a0739e3`), Task 4 (`0c0f2e9`),
-  handoff nona sessione (`b7df3ae`), correzioni della revisione finale (`7e70e76`), più il commit di fine decima
-  sessione con questo HANDOFF. **Si riparte da qui.** Il punto di partenza del branch è **`97e7046`** (non
+  handoff nona sessione (`b7df3ae`), correzioni della revisione finale (`7e70e76`), handoff decima sessione
+  (`e1df286`). Pronto per la PR (vedi "Cose da fare", punto 2). Il punto di partenza del branch è **`97e7046`** (non
   `git merge-base main HEAD`, che è `feb2918` e includerebbe tutto il parser della PR #3): una PR verso `main`
   aperta oggi mostrerebbe 38 commit (parser compreso) invece dei ~11 del chunking.
+- **`retrieval/indicizzazione`** (locale, non pushato, da `retrieval/chunking` `e1df286`): design (`05413c2`),
+  piano (`55b6d78`), handoff undicesima sessione (`b987274`), Task 1 (`247c876`), Task 2 (`b31cecd`), Task 3
+  (`c688b7e`), più il commit di fine dodicesima sessione con questo HANDOFF. **Si riparte da qui (Task 4).** Per
+  la revisione finale del piano il punto di partenza è `b987274` (o `e1df286` per includere design e piano).
 - `docs/contratto-frammenti` = `origin` (`9b8f527`, da `main`), è la PR #4.
 - Entrambi partono da `feb2918`, **prima** del merge della PR #1: la loro copia di `docs/contratti.md` non ha
   `sezione`/`sezione_nome` né i formati di `id`/`fonte` di `main`. **Il contratto si legge sempre da `main`**:
@@ -200,10 +247,14 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    PR #4, cambiano `_id`/`_fonte` in `chunk.py` (e i test). Decidere con Diego se, nel frattempo, conviene una
    PR "a pila" con base `retrieval/parsing-normattiva` (mostra solo i commit del chunking).
 3. Se le PR restano ferme: ricordare a Federica (e Gabriele per la #4) le revisioni, solo con l'ok di Diego.
-4. **Compiti 5 e 6: eseguire il piano** `retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md` con
-   `superpowers:executing-plans`, in sessione, **pausa a fine di ogni Task**, partendo dal **Task 1** sul branch
-   `retrieval/indicizzazione`. Poi il compito 7 (Dockerfile di `ingest`, con un suo piano) sullo stesso branch,
-   e solo allora la PR (dopo la #3 e quella di `chunk.py`).
+4. **Compiti 5 e 6: continuare il piano** `retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md` con
+   `superpowers:executing-plans`, in sessione, **pausa a fine di ogni Task**, dal **Task 4** (Task 1–3 fatti, vedi
+   "Dodicesima sessione" e il ledger) sul branch `retrieval/indicizzazione`. Task 4: test sul sistema vero
+   (`test_sistema_vero.py` + fixture `ambiente_vero` in `conftest.py`), che senza servizi risultano `3 skipped`.
+   **Prima del Task 5 chiedere a Diego** di accendere Docker Desktop e LM Studio con `bge-m3`. Dopo il Task 6:
+   revisione finale dell'intero branch (un revisore separato in sola lettura, con le `Ruling` del ledger), poi
+   `finishing-a-development-branch`. Poi il compito 7 (Dockerfile di `ingest`, con un suo piano) sullo stesso
+   branch, e solo allora la PR (dopo la #3 e quella di `chunk.py`).
 5. Branch piccolo per i rinvii a parentesi singole.
 6. **Domande di verifica: alla fine** (Diego: "le facciamo alla fine"), una alla volta, aspettando la risposta:
    - **mock**: la 4 (posta tre volte, senza risposta): perché `type(k) is int` e non `isinstance`
@@ -245,6 +296,15 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
      `ValueError` in `crea_frammenti` va bene ma in `cerca_normativa` no (regola 5); perché il test M3 usa una
      regex **più larga** di quella del codice (e cosa succede se un XML nuovo ha "COMMA SOPPRESSO"); perché il
      parametro `id` nascondeva una funzione di Python.
+   - **Task 1–3 di indicizzazione e ricerca** (dodicesima sessione): perché `variabile_obbligatoria` non ha un
+     valore predefinito (cosa vuol dire `localhost` dentro un container); perché le variabili si leggono a ogni
+     chiamata; perché l'ordine dei vettori si prende dal campo `index`; perché due timeout diversi (120 s e 15 s);
+     perché la collezione si crea **dopo** il primo lotto; cosa succede se un'ingestion si interrompe a metà e la
+     si rilancia; perché alla fine `indicizza` conta i punti (cosa farebbero due id uguali); come funziona
+     l'embedding finto e perché lo `0.1` (vettore nullo); calcolare a mano il punteggio 0.71 di "formazione"
+     su `art73_c4`; perché un coseno negativo diventa 0; perché la soglia si applica nel codice e non con
+     `score_threshold`; perché due livelli di `try/except` in `cerca_normativa` e cosa protegge quello esterno;
+     perché gli script di rottura scrivono in binario (CRLF).
 7. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
 8. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
    `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
@@ -252,8 +312,8 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ### Minori rimandati dal mock (servono per la `cerca_normativa` vera)
 
-- Manca un `try/except` di sicurezza attorno a tutta `cerca_normativa` (garantire "mai eccezioni").
-- La query viene restituita anche se non è serializzabile in JSON.
+- ~~Manca un `try/except` di sicurezza attorno a tutta `cerca_normativa`~~: **fatto** nel Task 3 (`c688b7e`).
+- La query viene restituita anche se non è serializzabile in JSON (ancora aperto).
 
 ## Scoperte utili
 
@@ -287,13 +347,14 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Undicesima sessione", "Branch" e "Cose da fare", punti 1-4), poi il design
+(soprattutto "Dodicesima sessione", "Branch" e "Cose da fare", punti 1-4), poi il design
 retrieval/docs/2026-12-08-indicizzazione-ricerca-design.md e il piano
-retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md (entrambi approvati).
+retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md (entrambi approvati), e il ledger
+.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/progress.md (Task 1-3 complete, con le Ruling).
 Siamo sul branch retrieval/indicizzazione (locale, non pushato, da retrieval/chunking).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3 e #4.
 
-Poi esegui il piano con superpowers:executing-plans, in questa sessione, partendo dal Task 1, con pausa alla
+Poi continua il piano con superpowers:executing-plans, in questa sessione, dal Task 4, con pausa alla
 fine di ogni Task (spiegami cosa fai e perché, codice commentato, test prima del codice). Per il Task 5 avrò
 acceso Docker Desktop e LM Studio con bge-m3: chiedimelo prima di cominciarlo.
 Push, PR e messaggi su GitHub solo con il mio ok esplicito. Le domande di verifica le facciamo alla fine.
