@@ -10,7 +10,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
 from retrieval.ingest import index
-from retrieval.ingest.index import id_punto, indicizza, main, metadati_collezione
+from retrieval.ingest.index import ErroreMetadati, id_punto, indicizza, main, metadati_collezione
 from retrieval.ingest.parse import Decreto
 from retrieval.tests.finti import FRAMMENTI_FINTI, METADATI_FINTI, embedding_finto, frammento
 
@@ -118,6 +118,37 @@ def test_ricrea_se_collezione_senza_metadati(client):
         PointStruct(id=id_punto(f.id), vector=v, payload=asdict(f)) for f, v in zip(FRAMMENTI_FINTI, vettori)
     ])
     assert indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, metadati=METADATI_FINTI) == 5
+
+
+def test_qdrant_che_non_conserva_i_metadati(client, contatore, monkeypatch):
+    # Un Qdrant vecchio (prima dei metadati delle collezioni) ignora il campo senza errori: lo
+    # simuliamo togliendo `metadata` alla creazione. Senza controllo l'ingestion finirebbe "bene",
+    # ogni avvio la rifarebbe da capo e ogni ricerca direbbe "eseguire di nuovo l'ingestion".
+    crea_vera = client.create_collection
+
+    def crea_senza_metadati(*argomenti, metadata=None, **altri):
+        return crea_vera(*argomenti, **altri)
+
+    monkeypatch.setattr(client, "create_collection", crea_senza_metadati)
+    with pytest.raises(ErroreMetadati, match=r"Qdrant >= 1\.16"):
+        indicizza(FRAMMENTI_FINTI, client, "prova", contatore["funzione"], lotto=2, metadati=METADATI_FINTI)
+    assert contatore["chiamate"] == 1  # fermo al primo lotto, non dopo tutti gli embedding (3 lotti)
+
+
+def test_main_errore_metadati(monkeypatch):
+    # Come gli altri errori previsti: "Errore: ..." e non un traceback.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setattr(index, "attendi_qdrant", lambda url: True)
+    monkeypatch.setattr(index, "leggi_decreto", lambda percorso: DECRETO_VUOTO)
+    monkeypatch.setattr(index, "crea_frammenti", lambda decreto: FRAMMENTI_FINTI)
+    monkeypatch.setattr(index, "QdrantClient", lambda **argomenti: None)  # non usato: indicizza è finta
+
+    def indicizza_senza_metadati(*argomenti, **altri):
+        raise ErroreMetadati("Qdrant non ha conservato i metadati della collezione prova.")
+
+    monkeypatch.setattr(index, "indicizza", indicizza_senza_metadati)
+    with pytest.raises(SystemExit, match=r"^Errore: Qdrant non ha conservato i metadati"):
+        main([])
 
 
 def test_conteggio_finale_sbagliato(client):

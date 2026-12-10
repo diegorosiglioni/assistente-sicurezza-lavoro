@@ -136,11 +136,26 @@ def collezione_completa(client: QdrantClient, nome: str, attesi: int, metadati: 
     return (client.get_collection(nome).config.metadata or {}) == metadati
 
 
+class ErroreMetadati(RuntimeError):
+    """Qdrant ha creato la collezione ma non ne ha conservato i metadati (versione troppo vecchia)."""
+
+
 def _crea_collezione(client: QdrantClient, nome: str, dimensione: int, metadati: dict[str, str]) -> None:
-    """Crea la collezione (distanza coseno, con i metadati) e gli indici sui campi dei filtri."""
+    """Crea la collezione (distanza coseno, con i metadati) e gli indici sui campi dei filtri.
+
+    Subito dopo rilegge i metadati: un Qdrant più vecchio dei metadati delle collezioni li ignora
+    senza errori. Senza questo controllo l'ingestion finirebbe "bene", ogni avvio la rifarebbe da
+    capo (collezione mai completa) e ogni ricerca risponderebbe "eseguire di nuovo l'ingestion".
+    Il controllo sta qui, al primo lotto, per fermarsi subito e non dopo minuti di embedding.
+    """
     client.create_collection(
         nome, vectors_config=VectorParams(size=dimensione, distance=Distance.COSINE), metadata=metadati
     )
+    if (client.get_collection(nome).config.metadata or {}) != metadati:
+        raise ErroreMetadati(
+            f"Qdrant non ha conservato i metadati della collezione {nome}: serve Qdrant >= 1.16 "
+            "(aggiornare l'immagine di Qdrant)."
+        )
     for campo in _CAMPI_FILTRO:
         client.create_payload_index(nome, field_name=campo, field_schema=PayloadSchemaType.KEYWORD)
 
@@ -216,7 +231,7 @@ def main(argv: list[str] | None = None) -> None:
         metadati = metadati_collezione(modello, decreto.versione)
         client = QdrantClient(url=url_qdrant)
         scritti = indicizza(frammenti, client, nome, ricrea=argomenti.ricrea, metadati=metadati)
-    except (ErroreConfigurazione, ErroreEmbedding) as e:
+    except (ErroreConfigurazione, ErroreEmbedding, ErroreMetadati) as e:
         raise SystemExit(f"Errore: {e}") from e
     except (ResponseHandlingException, UnexpectedResponse) as e:
         # ResponseHandlingException: Qdrant non risponde più (era pronto all'attesa, poi è caduto

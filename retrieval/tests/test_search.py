@@ -212,7 +212,10 @@ def test_collezione_senza_modello(monkeypatch):
     client = QdrantClient(":memory:")
     client.create_collection("prova", vectors_config=VectorParams(size=5, distance=Distance.COSINE))
     monkeypatch.setattr(search, "_crea_client", lambda: client)
-    assert "ingestion" in _servizio_non_disponibile(cerca_normativa("formazione"))
+    messaggio = _servizio_non_disponibile(cerca_normativa("formazione"))
+    # "non indica il modello": distingue questo ramo da "collezione inesistente" e da "modello diverso",
+    # che contengono anche loro la parola "ingestion".
+    assert "non indica il modello" in messaggio and "ingestion" in messaggio
 
 
 def test_modello_controllato_prima_dell_embedding(monkeypatch):

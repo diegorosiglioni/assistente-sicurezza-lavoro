@@ -354,6 +354,7 @@ Errori tipici e cosa fare:
 | `Errore: Servizio di embedding non raggiungibile ...` o `... ha risposto con un errore ...` | accendere LM Studio, caricare `bge-m3`, controllare `EMBEDDING_MODEL` |
 | `Errore: Risposta non valida dal servizio di embedding ...` | la risposta non ha il formato degli embedding: controllare che `EMBEDDING_BASE_URL` sia l'indirizzo di LM Studio con `/v1` e che sia caricato `bge-m3` |
 | `Errore: Qdrant non pronto dopo circa 30 s ...` | `docker compose up -d qdrant`, poi rilanciare |
+| `Errore: Qdrant non ha conservato i metadati della collezione ...` | l'immagine di Qdrant è più vecchia dei metadati delle collezioni (succede con un `qdrant:latest` vecchio in cache): `docker compose pull qdrant` (o una versione fissata, es. 1.20.3), poi rilanciare. L'ingestion si ferma al primo lotto |
 | `Errore: Qdrant non raggiungibile o in errore ...` | Qdrant era pronto ma è caduto durante l'ingestion: `docker compose up -d qdrant`, poi rilanciare `ingest` (rifà la collezione parziale) |
 
 Limiti noti:
