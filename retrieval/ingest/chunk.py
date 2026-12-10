@@ -18,7 +18,7 @@ import argparse
 import re
 import sys
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from retrieval.ingest.parse import PERCORSO_PREDEFINITO, Allegato, Articolo, Decreto, leggi_decreto
@@ -51,6 +51,10 @@ class Frammento:
     allegato: str | None  # "IV", "I-bis", "3A"; None per gli articoli
     fonte: str  # "D.Lgs. 81/2008, art. 73, comma 4"
     url: str | None  # pagina Normattiva dell'articolo; None per gli allegati
+    # Data del testo consolidato ("2026-04-07"), uguale per tutti. Predefinito None perché frammenti_articolo
+    # e frammenti_allegato lavorano su un solo articolo/allegato e non conoscono il decreto: la versione la
+    # mette crea_frammenti, l'unica che produce i frammenti per Qdrant. In Qdrant non arriva mai None.
+    versione: str | None = None
 
 
 # --- Formati del contratto ----------------------------------------------------------------
@@ -313,6 +317,8 @@ def frammenti_allegato(allegato: Allegato) -> list[Frammento]:
 def crea_frammenti(decreto: Decreto) -> list[Frammento]:
     """Tutti i frammenti del decreto: prima gli articoli, poi gli allegati, nell'ordine del testo.
 
+    Ogni frammento riceve `decreto.versione` (data del testo consolidato).
+
     Solleva `ValueError` se due frammenti hanno lo stesso `id` (es. due commi senza numero nello stesso
     articolo, oggi non succede): in Qdrant il secondo sovrascriverebbe il primo e si perderebbe testo in
     silenzio. Meglio fermare l'ingestion. (Non è uno strumento dell'agente: la regola "niente eccezioni"
@@ -328,7 +334,8 @@ def crea_frammenti(decreto: Decreto) -> list[Frammento]:
     ripetuti = sorted(id_frammento for id_frammento, quanti in conteggi.items() if quanti > 1)
     if ripetuti:
         raise ValueError(f"id di frammento ripetuti (in Qdrant si sovrascriverebbero): {', '.join(ripetuti)}")
-    return frammenti
+    # replace: Frammento è frozen, se ne crea una copia con la versione.
+    return [replace(f, versione=decreto.versione) for f in frammenti]
 
 
 # --- Comando di controllo -----------------------------------------------------------------

@@ -14,7 +14,7 @@ _CREA_CLIENT_VERO = search._crea_client
 
 # Campi di ogni risultato, come da contratto.
 CAMPI = {"id", "testo", "titolo", "titolo_nome", "capo", "capo_nome", "sezione", "sezione_nome",
-         "articolo", "articolo_rubrica", "comma", "allegato", "fonte", "url", "punteggio"}
+         "articolo", "articolo_rubrica", "comma", "allegato", "fonte", "url", "versione", "punteggio"}
 
 
 @pytest.fixture(autouse=True)

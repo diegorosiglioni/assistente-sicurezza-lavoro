@@ -77,6 +77,10 @@ def test_art29_c7_lettere(frammenti: list[Frammento]) -> None:
 # --- Proprietà di tutti i frammenti ------------------------------------------------------
 
 
+def test_versione_in_tutti(frammenti: list[Frammento]) -> None:
+    assert {f.versione for f in frammenti} == {"2026-04-07"}
+
+
 def test_id_tutti_diversi(frammenti: list[Frammento]) -> None:
     # In Qdrant un id ripetuto sovrascriverebbe il frammento precedente.
     ids = [f.id for f in frammenti]

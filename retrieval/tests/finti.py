@@ -23,7 +23,7 @@ def frammento(id_frammento: str, testo: str, titolo: str | None = None, allegato
     return Frammento(
         id=id_frammento, testo=testo, titolo=titolo, titolo_nome=None, capo=None, capo_nome=None,
         sezione=None, sezione_nome=None, articolo=None, articolo_rubrica=None, comma=None,
-        allegato=allegato, fonte=f"fonte di {id_frammento}", url=None,
+        allegato=allegato, fonte=f"fonte di {id_frammento}", url=None, versione="2026-04-07",
     )
 
 

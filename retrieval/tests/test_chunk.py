@@ -55,7 +55,7 @@ def test_campi_come_il_contratto() -> None:
     # Stessi nomi e stesso ordine dei campi del contratto (senza "punteggio", che nasce dalla ricerca).
     assert [c.name for c in fields(Frammento)] == [
         "id", "testo", "titolo", "titolo_nome", "capo", "capo_nome", "sezione", "sezione_nome",
-        "articolo", "articolo_rubrica", "comma", "allegato", "fonte", "url",
+        "articolo", "articolo_rubrica", "comma", "allegato", "fonte", "url", "versione",
     ]  # fmt: skip
     frammento = frammenti_articolo(_articolo("73", "R", [Comma("4", "Testo.", [])]))[0]
     with pytest.raises(FrozenInstanceError):
@@ -335,6 +335,17 @@ def test_crea_frammenti_ordine() -> None:
         versione="2026-04-07",
     )
     assert [f.id for f in crea_frammenti(decreto)] == ["art73_c1", "allIV_p1"]
+
+
+def test_crea_frammenti_versione() -> None:
+    # La versione del decreto arriva in ogni frammento, sia di articolo sia di allegato.
+    decreto = Decreto(
+        articoli=[_articolo("73", "R", [Comma("1", "Testo.", [])])],
+        allegati=[_allegato("IV", "R", "Riga.")],
+        avvisi=[],
+        versione="2026-04-07",
+    )
+    assert {f.versione for f in crea_frammenti(decreto)} == {"2026-04-07"}
 
 
 def test_id_ripetuti_errore() -> None:
