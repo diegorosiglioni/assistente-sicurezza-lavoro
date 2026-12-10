@@ -32,6 +32,9 @@ resta **locale**). Consegna del progetto: 16 dicembre 2026 (**mancano 6 giorni**
 - Restano: **Task 4** (controllo del modello in `search.py`), **Task 5** (contratto su `docs/contratto-versione`,
   niente push), **Task 6** (README + prova sul sistema vero con Diego: Docker + LM Studio), poi revisione finale
   del piano (revisore separato in sola lettura) e cancellazione della cartella del piano.
+- **Skill personali per cambiare chat** (richiesta di Diego): `/chiudi-sessione` (aggiorna HANDOFF e
+  `CLAUDE.local.md`, commit dell'handoff senza push, mostra il prompt) e `/riprendi` (esegue il "Prompt per
+  ripartire" qui sotto). In `.claude/skills/`, **escluse da Git** con `.git/info/exclude` (solo sul PC di Diego).
 
 ## Ventunesima sessione (2026-12-10): confronto con le slide e metadati (versione, modello)
 
@@ -765,6 +768,8 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 - Nei test di regressione aggiunti dopo il codice: **rompere apposta** il codice per vederli fallire.
 - **Contratto e file condivisi: leggerli da `origin/main`**, non dal branch.
 - Push, PR e commenti su GitHub **solo con l'ok di Diego**.
+- Cambio di chat: Diego scrive `/chiudi-sessione` a fine sessione e `/riprendi` nella chat nuova; il "Prompt per
+  ripartire" va quindi tenuto sempre aggiornato.
 - Comandi: `.venv/Scripts/python -m pytest retrieval/tests -q`; `.venv/Scripts/python -m retrieval.ingest.parse
   --articolo N`; script fuori dalla repo con `PYTHONPATH="$PWD"`; per gli accenti
   `sys.stdout.reconfigure(encoding="utf-8")`.
