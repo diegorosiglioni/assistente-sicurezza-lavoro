@@ -9,8 +9,7 @@ pesare la semplicità).
 
 - **Task 1 del piano della fase 1** (compito 8) risulta **fatto**: `cb2ae58` (31 casi in `retrieval/valutazione/casi.py`,
   attesi verificati sul testo, `test_valutazione_casi.py`). Suite: **224 passed, 4 skipped**. Prossimo: Task 2.
-- **Confronto con le slide** del corso (`docs/Lezioni_7-8_RAG_teoria.md`, non versionato; c'è anche
-  `docs/Lezioni_7-8_RAG.md`, non versionato). Lezione 7 quasi tutta coperta; della lezione 8 c'è il contratto del
+- **Confronto con le slide** del corso (`docs/Lezioni_7-8_RAG_teoria.md`, non versionato). Lezione 7 quasi tutta coperta; della lezione 8 c'è il contratto del
   tool, mancano la parte di Federica (agente, MCP, controllo delle citazioni nell'host) e il RAG avanzato (non
   richiesto dalla traccia). Spunti emersi, **non decisi** (da riprendere solo se resta tempo): `k` massimo 10
   invece di 20 (budget di contesto: 20 × 1.500 caratteri ≈ 30.000 per chiamata); descrizione del tool che dica
