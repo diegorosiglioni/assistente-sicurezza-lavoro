@@ -262,6 +262,17 @@ def test_main_collezione_incompleta(monkeypatch, tmp_path):
                         "metadati": {"modello_embedding": "modello-finto", "versione": "2026-04-07"}}
 
 
+def test_controlla_servizi_registra_gli_indirizzi(monkeypatch):
+    # I tempi dipendono dall'indirizzo: su Windows "localhost" costa ~2 s per ricerca in più di
+    # "127.0.0.1" (docs/valutazione-ricerca.md, §6). Il file dei risultati deve dire quale si è usato,
+    # altrimenti i tempi di due misure non si possono confrontare.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setattr(valuta, "collezione_completa", lambda client, nome, attesi, metadati: True)
+    righe = valuta.controlla_servizi()
+    assert righe["embedding_base_url"] == "http://lm:1234/v1"
+    assert righe["qdrant_url"] == "http://qdrant:6333"
+
+
 def test_main_qdrant_spento(monkeypatch, tmp_path):
     _imposta_variabili(monkeypatch)
 

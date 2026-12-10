@@ -223,7 +223,10 @@ def controlla_servizi() -> dict[str, str]:
     try:
         url = variabile_obbligatoria("QDRANT_URL")
         nome = variabile_obbligatoria("QDRANT_COLLECTION")
-        variabile_obbligatoria("EMBEDDING_BASE_URL")  # la usa la ricerca: meglio fermarsi subito se manca
+        # La usa la ricerca: meglio fermarsi subito se manca. Va anche nell'intestazione: su Windows
+        # "localhost" costa ~2 s per ricerca in più di "127.0.0.1" (IPv6 provato per primo), quindi i
+        # tempi di due misure si confrontano solo con lo stesso indirizzo.
+        embedding_url = variabile_obbligatoria("EMBEDDING_BASE_URL")
         modello = variabile_obbligatoria("EMBEDDING_MODEL")
     except ErroreConfigurazione as e:
         raise SystemExit(f"Errore: {e}") from e
@@ -241,7 +244,10 @@ def controlla_servizi() -> dict[str, str]:
             f"Errore: la collezione {nome} non è completa (servono {attesi} punti con modello {modello} e "
             f"versione {decreto.versione}): rilanciare l'ingestion (python -m retrieval.ingest.index)."
         )
-    return {"modello": modello, "versione": decreto.versione, "collezione": nome, "punti": str(attesi)}
+    return {
+        "modello": modello, "versione": decreto.versione, "collezione": nome, "punti": str(attesi),
+        "embedding_base_url": embedding_url, "qdrant_url": url,
+    }
 
 
 def _commit() -> str:

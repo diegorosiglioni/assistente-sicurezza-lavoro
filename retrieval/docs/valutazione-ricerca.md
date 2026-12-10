@@ -73,11 +73,12 @@ controlli periodici delle attrezzature di lavoro".
   che si ribalta, non di formazione.
 - **D06** (quante ore servono): `art73_c5` **non è tra i primi 50 in nessuna delle due forme**. È il frammento che
   dice che durata e requisiti della formazione li fissa la Conferenza Stato-Regioni; non contiene né "carrello" né
-  "ore". Il primo risultato è l'**Allegato XXI** (`allXXI_p4`: "durata complessiva di 28 ore"), che però è il corso
-  per i **lavori in quota**, non per il carrello. **Rischio per l'agente**: citare le 28 ore dell'Allegato XXI come
+  "ore". Il primo risultato è in tutte e due le forme l'**Allegato XXI** (forma utente `allXXI_p4`: "durata
+  complessiva di 28 ore"; forma agente `allXXI_p1`, il titolo dell'accordo), che però è il corso per i **lavori in
+  quota**, non per il carrello. **Rischio per l'agente**: citare le 28 ore dell'Allegato XXI come
   risposta sul carrello. Un reranker **non** può rimediare (l'atteso non è tra i candidati); serve che l'agente,
   sulle domande di durata, cerchi anche "formazione e abilitazione per attrezzature di lavoro" (forma di D04-a, che
-  trova `art73_c4` al 2° posto) e controlli che il frammento citato parli dell'attrezzatura giusta.
+  trova al 2° posto uno degli attesi `art73_c4`, `art73_c5`, `art71_c7`; il file della misura non dice quale) e controlli che il frammento citato parli dell'attrezzatura giusta.
 
 ### 3.3 I filtri (D03-a, D12-a)
 
@@ -109,7 +110,8 @@ Quindi per la forma utente la misura è **più severa del vero**. Per il confron
   amianto, art. 257; agenti biologici, art. 273), non in ufficio. La classificazione "non coperta" resta giusta.
 - **N01** (giorni di ferie) arriva a 0,53 con `art254_c5` (periodi di riposo per chi lavora con l'amianto).
 
-Sono questi due casi, più D05-u (0,44), a impedire una soglia che separi coperti ed estranei nella forma utente.
+Nella forma utente N02 (0,58) supera cinque coperti (D04-u, D08-u e D10-u a 0,56, D09-u a 0,54, D05-u a 0,44) e
+N01 (0,53) supera D05-u; anche senza di loro non ci sarebbe una soglia, perché N03 vale 0,44, quanto D05-u.
 
 ### 3.6 Dove può aiutare un reranker
 
@@ -127,9 +129,22 @@ Il margine di miglioramento nella **posizione** è quindi piccolo, soprattutto n
 aiutare di più sulla **soglia**: i suoi punteggi misurano la pertinenza della coppia domanda–frammento e
 potrebbero separare meglio coperti ed estranei (da verificare nella fase 4).
 
-## 4. Attesi cambiati prima della misura (Task 1, Passo 5)
+## 4. Attesi cambiati prima della misura
 
-Gli attesi candidati del design sono stati verificati **leggendo i frammenti, prima di qualunque misura**, con la
+Gli attesi sono cambiati in due momenti, **entrambi prima della misura** (regola 1 rispettata).
+
+**Dal design al piano** (piano scritto il 2026-12-10 alle 02:34, commit `d954acd`). Il motivo non era stato
+annotato allora; quello qui sotto è ricostruito dal testo dei frammenti (dalla revisione finale della fase 1):
+
+| Caso | Design | Piano | Motivo |
+|---|---|---|---|
+| D03 DPI | `art78`, `art77`, `art74` | `art75`, `art77`, `art78` | l'art. 74 è la **definizione** di DPI e non dice *quando* si usano; l'art. 75 ("Obbligo di uso") sì |
+| D08 rumore | `art190` | `art190`, `art192` | l'art. 192 ("Misure di prevenzione e protezione") risponde a "cosa deve fare l'azienda" |
+
+Effetto da sapere: il 1° risultato di D03-a è proprio `art74_c1` (con gli attesi del design sarebbe al 1° posto
+invece che al 17°), e il 1° di D08-a, `art192_c2`, conta grazie all'aggiunta.
+
+**Nel Task 1, Passo 5**: gli attesi del piano sono stati verificati **leggendo i frammenti, prima di qualunque misura**, con la
 domanda "un agente che legge questo frammento può rispondere citandolo?". Dove un articolo intero conteneva commi
 su altro, l'atteso è stato ristretto (le domande non sono cambiate; i motivi sono accanto agli attesi in
 `casi.py`):
@@ -151,8 +166,8 @@ Oggi la soglia è **0,35** (provvisoria, `SOGLIA_PREDEFINITA` in `search.py`).
 
 - **Forma utente**: nessuna soglia separa. Il coperto con il punteggio più basso è D05-u (0,44, atteso al 5°);
   l'estraneo più alto è N02 (0,58).
-- **Forma agente**: una soglia tra 0,58 e 0,60 separerebbe, ma con un margine di 0,02 su 24 casi e confrontando
-  coperti in forma agente con estranei in forma utente: troppo poco per fidarsi.
+- **Forma agente**: una soglia tra 0,58 e 0,60 separerebbe, ma con un margine di 0,02 (12 coperti contro 7
+  estranei) e confrontando coperti in forma agente con estranei in forma utente: troppo poco per fidarsi.
 - **Fuori tema**: tutti tra 0,33 e 0,41. Una soglia a 0,42 li scarterebbe tutti e terrebbe tutti i coperti, ma con
   2 centesimi di margine da D05-u (0,44).
 
@@ -183,8 +198,11 @@ Per ricerca: medio **2.699 ms**, massimo 2.768 ms. Troppi per ~0,4 s di embeddin
 l'indirizzo è `host.docker.internal`, che è IPv4. Il tempo vero di una ricerca è quindi circa **0,65 s**, quasi
 tutto embedding (~0,36 s) e creazione del client (~0,2 s).
 
-Conseguenza per la fase 4: i tempi della misura base contengono i 2 s di IPv6. Per confrontare i tempi con il
-reranker, le due misure vanno lanciate con lo **stesso indirizzo** (regola 3).
+Conseguenza per la fase 4: i tempi della misura base contengono i 2 s di IPv6 (lanciata con `localhost`, come nei
+comandi del README di allora). Per confrontare i tempi con il reranker, le due misure vanno lanciate con lo **stesso
+indirizzo** (regola 3): conviene rilanciare `--etichetta base` lo stesso giorno della misura `reranker`. Dalla
+revisione finale della fase 1 l'intestazione del file dei risultati riporta anche `embedding_base_url` e
+`qdrant_url`; il file `2026-12-10-base.md`, scritto prima, non li ha.
 
 ## 7. Limiti
 
