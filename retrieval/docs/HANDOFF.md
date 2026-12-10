@@ -1,9 +1,37 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-10**, ventunesima sessione (confronto con le slide L7–L8; design e piano di
-**versione e modello di embedding nei metadati**, da eseguire **prima** dei Task 2–4 della fase 1 del compito 8;
-`retrieval/indicizzazione` resta **locale**). Consegna del progetto: 16 dicembre 2026 (**mancano 6 giorni**:
-pesare la semplicità).
+Ultimo aggiornamento: **2026-12-10**, ventiduesima sessione (piano di **versione e modello di embedding nei
+metadati**: **Task 1–3 fatti**, restano 4–6; poi Task 2–4 della fase 1 del compito 8; `retrieval/indicizzazione`
+resta **locale**). Consegna del progetto: 16 dicembre 2026 (**mancano 6 giorni**: pesare la semplicità).
+
+## Ventiduesima sessione (2026-12-10): piano dei metadati, Task 1–3
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica e Gabriele fermi; PR #3–#6 aperte, 0 revisioni, nessun
+  commento nuovo). La #3 non è unita: punto 8 e PR di `chunk.py` ancora in attesa.
+- Piano `retrieval/docs/2026-12-10-metadati-versione-modello-piano.md` eseguito con `superpowers:executing-plans`,
+  pausa a fine Task. **Ledger**: `.superpowers/sdd/2026-12-10-metadati-versione-modello-piano/progress.md`
+  (Task 1–3 `complete`, con i Ruling): **ripartire dal Task 4**.
+  - **Task 1** `4388c21`: `Decreto.versione` letta da `act/meta/identification/FRBRExpression/FRBRdate`
+    (`_leggi_versione`; `ValueError` se manca o non valida); `parse` stampa `Versione del testo: 2026-04-07`.
+    Scoperte: c'è anche un `FRBRdate` sotto `FRBRWork` (`2008-04-09`, decreto originale); **tutti** i 56
+    `FRBRExpression` hanno `2026-04-07` (il test sul file vero non distingue l'allegato sbagliato: protegge il
+    percorso esplicito). 228 passed.
+  - **Task 2** `0495c7e`: `Frammento.versione: str | None = None` (ultimo campo), messa da `crea_frammenti` con
+    `replace`; `finti.frammento` con `versione`; `CAMPI` e `test_campi_come_il_contratto` con `"versione"`.
+    230 passed.
+  - **Task 3** `b2c641b`: `embedding.METADATO_MODELLO`, `index.METADATO_VERSIONE`, `metadati_collezione`,
+    `collezione_completa(..., metadati)` (punti **e** metadati), `indicizza(..., *, metadati)`, `main` stampa
+    `Modello: ... Versione del testo: ...`; `conftest._decreto_vero()`; `requirements.txt` `qdrant-client>=1.16`;
+    `finti.METADATI_FINTI`; `servizi_finti` imposta `EMBEDDING_MODEL=modello-finto`. Test nuovi verificati anche
+    **rompendo apposta** il codice (4 failed). **235 passed, 4 skipped**.
+- **Ruling** (tutti a costo nullo, nel ledger): nome del test che fallisce per `CAMPI` sbagliato nel piano;
+  `test_campi_come_il_contratto` aggiornato; `test_main_qdrant_non_disponibile` usa `DECRETO_VUOTO` (main legge
+  `decreto.versione`); commento di `test_ricrea_forzata` ("cambio di chunking", non "di modello").
+- Incidente evitato: uno script Python con `write_text` su Windows aveva messo CRLF in `parse.py`; rimesso LF
+  prima del commit. **Scrivere i file con `open(..., newline="\n")`**.
+- Restano: **Task 4** (controllo del modello in `search.py`), **Task 5** (contratto su `docs/contratto-versione`,
+  niente push), **Task 6** (README + prova sul sistema vero con Diego: Docker + LM Studio), poi revisione finale
+  del piano (revisore separato in sola lettura) e cancellazione della cartella del piano.
 
 ## Ventunesima sessione (2026-12-10): confronto con le slide e metadati (versione, modello)
 
@@ -390,7 +418,7 @@ pesare la semplicità).
 | `.env` di Diego | **aggiornato** il 2026-12-09 (diciassettesima sessione) con le variabili della PR #5 |
 | Compito 7 (servizio `ingest` in Docker) | design `1871f91`, piano `0d9c4a5`, **eseguito**: Task 1 `b45a071`, correzione `4519b91`, Task 2 `56cb835`; **revisione finale fatta** (diciottesima sessione), correzioni `4abd50f`; 217 test verdi + 4 sul sistema vero. **Chiuso**: il codice arriva in `main` con la PR della ricerca vera |
 | Compito 8 (valutazione della ricerca) + reranker | percorso in 4 fasi (valutazione di oggi → reranker in LM Studio → rerank in `retrieval/` → rivalutazione e scelta). Design **approvato** (`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`), piano della fase 1 (`retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`, 4 Task): **Task 1 fatto** (`cb2ae58`), Task 2–4 da eseguire **dopo** il piano dei metadati |
-| Versione e modello di embedding nei metadati | design **approvato** (`retrieval/docs/2026-12-10-metadati-versione-modello-design.md`, `5f6d8f6`), piano (`retrieval/docs/2026-12-10-metadati-versione-modello-piano.md`, 6 Task) **da eseguire**: nessun Task fatto. Comprende la modifica del contratto su `docs/contratto-versione` |
+| Versione e modello di embedding nei metadati | design **approvato** (`retrieval/docs/2026-12-10-metadati-versione-modello-design.md`, `5f6d8f6`), piano (`retrieval/docs/2026-12-10-metadati-versione-modello-piano.md`, 6 Task): **Task 1–3 fatti** (`4388c21`, `0495c7e`, `b2c641b`; 235 passed, 4 skipped), restano 4–6. Comprende la modifica del contratto su `docs/contratto-versione` |
 | Compose (`extra_hosts`, Qdrant v1.20.3, `.dockerignore`) | **PR #6** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/6> (`app/compose-ingest`, `55a4e5a`), revisore Gabriele. In attesa |
 
 ### Branch
@@ -413,7 +441,8 @@ pesare la semplicità).
   `77dc32c`), **compito 8**: design in bozza + handoff (`97eae2a`), design rivisto (`5861cb7`), **design approvato
   (`b2d9c94`)**, **piano della fase 1 (`d954acd`)**, handoff ventesima sessione (`bdc441c`, `bea57a9`), **Task 1
   della fase 1 (`cb2ae58`)**, **design dei metadati (`5f6d8f6`)**, **piano dei metadati (`d510573`)**, più il commit
-  dell'handoff della ventunesima sessione. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
+  dell'handoff della ventunesima sessione, **Task 1–3 del piano dei metadati (`4388c21`, `0495c7e`, `b2c641b`)**,
+  handoff della ventiduesima sessione. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
   apre dopo il merge della PR #3 e la PR di `chunk.py` (oggi mostrerebbe anche parser e chunking). Revisioni
   finali fatte: compiti 5–6 su `e1df286..e505996`, compito 7 su `c5bf14c..56cb835`.
 - **`app/compose-ingest`** = `origin` (`55a4e5a`, da `main` `930b065`, solo `docker-compose.yml` e
@@ -578,7 +607,8 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    e. ~~Revisione finale del compito 7~~: **fatta** (diciottesima sessione, `4abd50f`; opzione 3; cartella del
       piano cancellata).
    f. Seguire la PR #6 (Gabriele): se chiede modifiche, si cambiano su `app/compose-ingest`.
-   g0. **Versione e modello nei metadati** (PRIMA di 4g): eseguire tutto il piano
+   g0. **Versione e modello nei metadati** (PRIMA di 4g; **Task 1–3 fatti**, ripartire dal **Task 4**, vedi
+      il ledger): eseguire il piano
       `retrieval/docs/2026-12-10-metadati-versione-modello-piano.md` (design
       `2026-12-10-metadati-versione-modello-design.md`) con `superpowers:executing-plans`, dal Task 1. Il Task 5
       crea `docs/contratto-versione` da `origin/main` (niente push senza ok); il Task 6 richiede Docker e LM Studio
@@ -746,7 +776,8 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Ventunesima sessione", "Branch" e "Cose da fare", punti 1-3, 4f, 4g0, 4g, 4h e 6).
+(soprattutto "Ventiduesima sessione", "Ventunesima sessione", "Branch" e "Cose da fare", punti 1-3, 4f, 4g0,
+4g, 4h e 6).
 Siamo sul branch retrieval/indicizzazione (locale, resta così).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4, #5 e #6
 (se la #3 è unita: punto 8 e PR di chunk.py, vedi punto 2).
@@ -754,7 +785,8 @@ Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle
 Poi eseguiamo due piani, in quest'ordine, con superpowers:executing-plans, in sessione, con la pausa e il
 riepilogo alla fine di ogni Task:
 1. retrieval/docs/2026-12-10-metadati-versione-modello-piano.md (design
-   retrieval/docs/2026-12-10-metadati-versione-modello-design.md), tutti i Task dal primo non fatto.
+   retrieval/docs/2026-12-10-metadati-versione-modello-design.md), dal Task 4 (Task 1-3 fatti: 4388c21,
+   0495c7e, b2c641b; ledger in .superpowers/sdd/2026-12-10-metadati-versione-modello-piano/progress.md).
    Il Task 6 (prova sul sistema vero) lo facciamo insieme: dimmi quando accendere Docker e LM Studio.
 2. retrieval/docs/2026-12-10-valutazione-ricerca-piano.md (design
    retrieval/docs/2026-12-09-valutazione-ricerca-design.md), dal Task 2 (il Task 1 è fatto, cb2ae58).
