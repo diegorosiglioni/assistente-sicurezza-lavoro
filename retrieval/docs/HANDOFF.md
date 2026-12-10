@@ -1,9 +1,43 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-10**, ventitreesima sessione (piano dei **metadati chiuso**, revisione finale
-compresa; fase 1 del compito 8: **Task 2–3 fatti**, Task 4 **in corso**: misura vera fatta, restano commento,
-soglia, README e commit; `retrieval/indicizzazione` resta **locale**). Consegna del progetto: 16 dicembre 2026
-(**mancano 6 giorni**: pesare la semplicità).
+Ultimo aggiornamento: **2026-12-10**, ventiquattresima sessione (**fase 1 del compito 8 chiusa**: Task 4,
+revisione finale e correzioni; `127.0.0.1` nei comandi; `retrieval/indicizzazione` resta **locale**). Consegna del
+progetto: 16 dicembre 2026 (**mancano 6 giorni**: pesare la semplicità).
+
+## Ventiquattresima sessione (2026-12-10): fase 1 del compito 8 chiusa, causa dei 2,7 s
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica e Gabriele fermi; PR #3–#6 aperte, 0 revisioni, nessun
+  commento nuovo).
+- **Task 4** (`4cce648`): commento `retrieval/docs/valutazione-ricerca.md` (numeri, casi notevoli, attesi cambiati,
+  spazio per un reranker, tempi, limiti), file della misura `risultati/2026-12-10-base.md` **versionato**, README
+  (struttura con `valutazione/`, "Query per la valutazione" con il comando e D06 tra le coperte, stato).
+  - **Decisioni di Diego**: soglia **0,35 resta**, provvisoria fino alla fase 4 (scartate 0,42: 2 centesimi di
+    margine su D05-u; 0,40: scarta 2 fuori tema su 4); attesi di D07 e D09 **invariati** (aggiungerli ora sarebbe
+    un ritocco guardando i risultati, regola 1); `127.0.0.1` nel README **dopo** il Task 4, commit a parte.
+  - **Scoperte**: D07-u ha al 1° `art2_c1_h` (la definizione: "è nominato dallo stesso [datore di lavoro]"), che
+    risponde ma non è atteso; D09-u ha al 1° `allIV_p37` (aspirazione dei fumi, risposta parziale); N02 resta non
+    coperta (il decreto vieta di fumare solo in zone particolari, artt. 238, 257, 273); D06: `art73_c5` oltre il
+    50° in entrambe le forme, al 1° l'**Allegato XXI** (28 ore, ma è il corso per i **lavori in quota**): rischio
+    che l'agente lo citi per il carrello.
+- **I 2,7 s per ricerca: causa trovata** (systematic-debugging, misura passo per passo): LM Studio ascolta solo su
+  `127.0.0.1`; su Windows `localhost` prova prima `::1`, la connessione è rifiutata e Windows rinuncia dopo
+  **2,04 s** (`curl http://[::1]:1234`). Embedding ~2.400 ms con `localhost`, ~360 ms con `127.0.0.1`; creazione
+  del client Qdrant ~210 ms; Qdrant ~50 ms. Ricerca vera **~0,65 s**. Nei container non succede
+  (`host.docker.internal` è IPv4). Nessun bug nel codice.
+- **Revisione finale della fase 1** (revisore separato, sola lettura, pacchetto limitato ai file del piano): 0
+  Critici, 2 Importanti, 7 minori; numeri del commento tutti verificati. Correzioni `6122c89`: §4 del commento con
+  gli attesi cambiati **dal design al piano** (D03 `art74`→`art75`, D08 + `art192`, fatti in `d954acd` prima della
+  misura; motivo ricostruito, non annotato allora: il 1° di D03-a è proprio `art74_c1`); intestazione dei risultati
+  con `embedding_base_url` e `qdrant_url` (`test_controlla_servizi_registra_gli_indirizzi`, visto fallire); minori
+  5, 6, 7 **rivalutati a Importanti** (frasi false o non verificabili nel commento) e corretti. Minori rimandati:
+  vedi "Minori rimandati dalla revisione finale della valutazione (fase 1)". Cartella del piano **cancellata**.
+- **`127.0.0.1`** (`68a5bc5`): comandi del README ("Prova sul sistema vero", con la spiegazione) e commento di
+  `test_sistema_vero.py`; i 4 test sul sistema vero passano con i nuovi indirizzi (~0,6 s per ricerca).
+- Suite: **259 passed, 4 skipped**.
+- **Restano**: decidere i minori rimandati; messaggio per Federica (forme agente che funzionano, avviso
+  sull'Allegato XXI: §3.1–3.2 del commento; solo con l'ok di Diego); **fase 2** (reranker in LM Studio, design §10).
+  Consigli del revisore per la fase 4: rilanciare `--etichetta base` lo stesso giorno della misura `reranker` (tempi
+  confrontabili); punteggi del reranker arrotondati a 2 decimali come `_cerca`.
 
 ## Ventitreesima sessione (2026-12-10): metadati chiusi, valutazione Task 2–3 e misura vera
 
@@ -471,7 +505,7 @@ soglia, README e commit; `retrieval/indicizzazione` resta **locale**). Consegna 
 | Variabili dell'embedding in `.env.example` | **PR #5** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/5> (`docs/variabili-embedding`, `f665ff9`), revisori Federica e Gabriele. In attesa |
 | `.env` di Diego | **aggiornato** il 2026-12-09 (diciassettesima sessione) con le variabili della PR #5 |
 | Compito 7 (servizio `ingest` in Docker) | design `1871f91`, piano `0d9c4a5`, **eseguito**: Task 1 `b45a071`, correzione `4519b91`, Task 2 `56cb835`; **revisione finale fatta** (diciottesima sessione), correzioni `4abd50f`; 217 test verdi + 4 sul sistema vero. **Chiuso**: il codice arriva in `main` con la PR della ricerca vera |
-| Compito 8 (valutazione della ricerca) + reranker | percorso in 4 fasi (valutazione di oggi → reranker in LM Studio → rerank in `retrieval/` → rivalutazione e scelta). Design **approvato** (`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`), piano della fase 1 (`retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`, 4 Task): **Task 1–3 fatti** (`cb2ae58`, `90778ce`, `8a5ec82`; 258 passed, 4 skipped), **Task 4 in corso**: misura vera fatta (`retrieval/valutazione/risultati/2026-12-10-base.md`, non versionato), restano commento, soglia, README, commit |
+| Compito 8 (valutazione della ricerca) + reranker | percorso in 4 fasi (valutazione di oggi → reranker in LM Studio → rerank in `retrieval/` → rivalutazione e scelta). Design **approvato** (`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`), piano della fase 1 (`retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`, 4 Task): **fase 1 chiusa** (ventiquattresima sessione): Task 1–4 (`cb2ae58`, `90778ce`, `8a5ec82`, `4cce648`), revisione finale e correzioni (`6122c89`); commento `retrieval/docs/valutazione-ricerca.md`; soglia 0,35 provvisoria; 259 passed, 4 skipped. **Prossimo: fase 2** (reranker in LM Studio) |
 | Versione e modello di embedding nei metadati | **chiuso** (ventitreesima sessione): Task 1–6 (`4388c21`, `0495c7e`, `b2c641b`, `f78b3ce`, `f8aff38`), revisione finale e correzioni (`6c2c958`), prova sul sistema vero fatta. Contratto: `d5ea125` su `docs/contratto-versione` (**locale, PR da aprire** con l'ok di Diego; conflitto di una riga con la #4; va unito con o dopo la PR del retrieval) |
 | Compose (`extra_hosts`, Qdrant v1.20.3, `.dockerignore`) | **PR #6** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/6> (`app/compose-ingest`, `55a4e5a`), revisore Gabriele. In attesa |
 
@@ -498,7 +532,9 @@ soglia, README e commit; `retrieval/indicizzazione` resta **locale**). Consegna 
   dell'handoff della ventunesima sessione, **Task 1–3 del piano dei metadati (`4388c21`, `0495c7e`, `b2c641b`)**,
   handoff della ventiduesima sessione (`242182e`, `b6e54f6`), **Task 4–6 dei metadati (`f78b3ce`, `f8aff38`)**,
   **correzioni della revisione finale dei metadati (`6c2c958`)**, **Task 2–3 della fase 1 (`90778ce`, `8a5ec82`)**,
-  handoff della ventitreesima sessione. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
+  handoff della ventitreesima sessione (`5975187`), **Task 4 della fase 1 (`4cce648`)**, **correzioni della
+  revisione finale della fase 1 (`6122c89`)**, **`127.0.0.1` nei comandi (`68a5bc5`)**, handoff della
+  ventiquattresima sessione. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
   apre dopo il merge della PR #3 e la PR di `chunk.py` (oggi mostrerebbe anche parser e chunking). Revisioni
   finali fatte: compiti 5–6 su `e1df286..e505996`, compito 7 su `c5bf14c..56cb835`.
 - **`app/compose-ingest`** = `origin` (`55a4e5a`, da `main` `930b065`, solo `docker-compose.yml` e
@@ -670,12 +706,18 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    g0. ~~Versione e modello nei metadati~~: **fatto** (ventitreesima sessione, piano chiuso). Resta la PR di
       `docs/contratto-versione` (solo con l'ok di Diego; vedi "Branch").
    g. **Compito 8 + reranker** (in corso): design **`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`**
-      (percorso in 4 fasi e regole fisse del confronto, **approvato**), piano della fase 1
-      `retrieval/docs/2026-12-10-valutazione-ricerca-piano.md` con `superpowers:executing-plans`: Task 1–3 fatti
-      (`cb2ae58`, `90778ce`, `8a5ec82`), **Task 4 dal Passo 2** (il Passo 1, la misura, è fatto: file
-      `retrieval/valutazione/risultati/2026-12-10-base.md` non versionato, **non rilanciare**). Poi revisione finale
-      del piano (revisore separato) e cancellazione della cartella del piano. Da capire anche i **2,7 s per
-      ricerca** (ipotesi `localhost` IPv6 su Windows).
+      (percorso in 4 fasi e regole fisse del confronto, **approvato**).
+      - ~~Fase 1~~: **chiusa** (ventiquattresima sessione: Task 1–4, revisione finale, correzioni `6122c89`,
+        cartella del piano cancellata; ~~2,7 s per ricerca~~: spiegati, `127.0.0.1` in `68a5bc5`).
+      - Da decidere con Diego: i minori rimandati della fase 1 (vedi sotto); il **messaggio per Federica**
+        (§3.1–3.2 di `valutazione-ricerca.md`: forme agente che funzionano, avviso sull'Allegato XXI; mostrarlo a
+        Diego prima, mandarlo solo con il suo ok).
+      - **Fase 2** (prossima): reranker in LM Studio (design §10: oggi `POST /v1/rerank` non risponde; capire come
+        si chiama un modello reranker scaricato; alternative `fastembed`, `sentence-transformers`, servizio nel
+        Compose; vincolo: le librerie in `retrieval/requirements.txt` finiscono nell'immagine di Federica).
+        Brainstorming prima di ogni scelta. Serve LM Studio acceso.
+      - Fase 3 (design a parte), fase 4 (misura `reranker` + `base` rilanciata lo stesso giorno, stesso indirizzo;
+        scelta di Diego).
    h. Quando arriva la PR della ricerca vera: decidere con Diego se correggere prima i minori rimandati del
       compito 7 (soprattutto 1 e 5, poco costosi).
 5. Branch piccolo per i rinvii a parentesi singole.
@@ -778,6 +820,13 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
      `cerca_normativa` nella valutazione; perché il riscaldamento; perché `open(..., "x")`; perché `open("w")`
      con un `newline` sbagliato ha svuotato il file; cosa dicono i numeri della misura (utente contro agente,
      soglia che separa solo per l'agente).
+   - **fine della fase 1** (ventiquattresima sessione): perché `localhost` costava 2 s a ricerca e `127.0.0.1` no
+     (IPv6 `::1`, LM Studio solo su IPv4, connessione rifiutata riprovata da Windows) e perché nei container non
+     succede; come si è trovata la causa (misurare ogni passo separatamente invece di indovinare); perché la soglia
+     resta 0,35 (cosa cambierebbe a 0,42 e perché il reranker ha un'altra scala); perché non si aggiunge
+     `art2_c1_h` agli attesi di D07 anche se risponde (regola 1); cosa può e cosa non può fare un reranker
+     (riordina solo i candidati: D06 oltre il 50° resta perso); perché il cambio `art74`→`art75` andava dichiarato
+     anche se fatto prima della misura; perché l'indirizzo dei servizi va nell'intestazione dei risultati.
 7. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
 8. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
    `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
@@ -823,6 +872,19 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 - **Per Federica** (dal "lasciato fuori" del revisore): il suo `mcp_server` deve installare
   `retrieval/requirements.txt` (`qdrant-client` ≥ 1.16), altrimenti ogni ricerca dà `SERVIZIO_NON_DISPONIBILE`.
 
+### Minori rimandati dalla revisione finale della valutazione (fase 1, ventiquattresima sessione)
+
+- 3: `valuta.py`, `_cerca_o_fermati`: `{e or type(e).__name__}` non ripiega mai sul nome della classe (un'eccezione
+  è sempre "vera"): con un messaggio vuoto il messaggio d'errore finisce vuoto. Correzione: `str(e) or ...`.
+- 4: un errore nella ricerca di **riscaldamento** viene attribuito a "caso D01-u" (meglio "(riscaldamento)").
+- 7: colonna "Atteso trovato" nella tabella dei risultati (oggi non si sa quale atteso è stato trovato, es. D04-a
+  al 2°). Cambia solo il formato, non i numeri.
+- 8: `_commit()` non segnala modifiche non committate (aggiungere `-modificato` se `git status --porcelain --
+  retrieval` non è vuoto).
+- 9: il client Qdrant di `controlla_servizi` non viene chiuso (nessun effetto pratico).
+- Dal revisore: la frase dei "Limiti noti" del README sul client Qdrant in cache ora ha il numero (~210 ms su
+  ~650 ms per ricerca): aggiornarla quando si tocca quella parte.
+
 ## Scoperte utili
 
 - `from retrieval.ingest.parse import leggi_decreto, PERCORSO_PREDEFINITO`: niente file intermedi. Nel
@@ -858,20 +920,18 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Ventitreesima sessione", "Branch" e "Cose da fare", punti 1-3, 4f, 4g, 4h e 6).
+(soprattutto "Ventiquattresima sessione", "Branch" e "Cose da fare", punti 1-3, 4f, 4g, 4h e 6, e i "Minori
+rimandati dalla revisione finale della valutazione").
 Siamo sul branch retrieval/indicizzazione (locale, resta così).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4, #5 e #6
 (se la #3 è unita: punto 8 e PR di chunk.py, vedi punto 2).
 
-Poi continuiamo il piano retrieval/docs/2026-12-10-valutazione-ricerca-piano.md (design
-retrieval/docs/2026-12-09-valutazione-ricerca-design.md) con superpowers:executing-plans, in sessione, dal
-Task 4, Passo 2 (Task 1-3 fatti: cb2ae58, 90778ce, 8a5ec82; ledger in
-.superpowers/sdd/2026-12-10-valutazione-ricerca-piano/progress.md). La misura del Passo 1 è già fatta: il file
-retrieval/valutazione/risultati/2026-12-10-base.md esiste (non versionato), NON rilanciarla.
-Scrivi il commento (Passo 2), poi proponimi con i numeri la soglia (Passo 3: decido io), README, suite e commit;
-pausa con riepilogo a fine Task. Poi revisione finale del piano (revisore separato in sola lettura).
-Guarda anche perché ogni ricerca dura 2,7 s (ipotesi: localhost IPv6 su Windows); se serve Docker o LM Studio
-dimmelo.
+La fase 1 del compito 8 è chiusa (commento in retrieval/docs/valutazione-ricerca.md, soglia 0,35 provvisoria).
+Prima chiedimi, in breve, due cose: se correggere qualcuno dei minori rimandati della fase 1, e se preparare il
+messaggio per Federica (§3.1-3.2 del commento: me lo mostri prima, si manda solo con il mio ok).
+Poi cominciamo la fase 2 (design retrieval/docs/2026-12-09-valutazione-ricerca-design.md, §2 e §10): capire come
+usare un modello reranker in LM Studio, con superpowers:brainstorming prima di ogni scelta. Se serve LM Studio
+acceso o un modello da scaricare dimmelo. Per lanciare comandi dall'host usa 127.0.0.1, non localhost.
 Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
