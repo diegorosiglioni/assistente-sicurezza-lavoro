@@ -1,6 +1,6 @@
 # Design: valutazione della ricerca e prova del reranker (compito 8)
 
-Data: 2026-12-09 (rivisto il 2026-12-10 dopo la revisione del design). Stato: **bozza, da approvare da Diego**. Branch: `retrieval/indicizzazione` (locale).
+Data: 2026-12-09 (rivisto il 2026-12-10 dopo la revisione del design). Stato: **approvato da Diego** (2026-12-10, con il cambio dei 3 argomenti per l'officina metalmeccanica). Branch: `retrieval/indicizzazione` (locale).
 
 Questo documento ha due parti:
 
@@ -126,9 +126,15 @@ qualunque misura; se un atteso non regge si corregge lì (regola 1).
 | quanto dura il corso per il carrello | Gabriele B4-1, README | `art73_c5` (il decreto dice **chi** fissa la durata: l'Accordo Stato-Regioni) |
 | chi nomina il medico competente | §7.1 | `art18_c1_a` |
 | valutazione del rischio rumore | §7.1 | `art190` |
-| dispositivi di protezione individuale (definizione) | §7.1 | `art74` |
-| rappresentante dei lavoratori per la sicurezza | nuova | `art47` |
-| gestione delle emergenze e prevenzione incendi | nuova | `art43`, `art46` |
+| fumi di saldatura (rischio da agenti chimici) | nuova, officina metalmeccanica | Titolo IX, capo I (es. `art223` valutazione dei rischi, `art225` misure) |
+| vibrazioni di smerigliatrici e trapani | nuova, officina metalmeccanica | Titolo VIII, capo III (es. `art202` valutazione, `art201` valori limite) |
+| macchine e attrezzature conformi e manutenute | nuova, officina metalmeccanica | `art70`, `art71` (es. `art71_c4`) |
+
+Gli argomenti sono scelti per l'utente della traccia (§2.1): il **responsabile della sicurezza di una piccola
+azienda metalmeccanica**. Su richiesta di Diego (2026-12-10) sono stati tolti tre argomenti generici (definizione
+di DPI, doppione della domanda sui DPI; rappresentante dei lavoratori; emergenze) e messi tre rischi tipici di
+un'officina (fumi di saldatura, vibrazioni, macchine). Restano le domande di Gabriele (servono al rapporto
+condiviso), il carrello e il rumore.
 | un requisito preciso dei luoghi di lavoro (es. altezza minima dei locali; forma agente con filtro `allegato="IV"`) | nuova, prova il filtro | **un blocco preciso** `allIV_pN`, scelto leggendo il testo (non `allIV`: con il filtro ogni risultato è `allIV_*` e il caso sarebbe sempre al 1° posto, senza misurare nulla) |
 
 **Filtri** *(scelta di Claude, dalla revisione del design)*: solo nella **forma agente**, perché è l'agente che
@@ -232,7 +238,7 @@ Riepilogo, separato per forma (utente / agente):
 
 ## 11. Scelte di Claude (da controllare leggendo)
 
-- Due forme solo per i casi coperti; 31 casi; gli argomenti nuovi (RLS, emergenze, luoghi di lavoro con filtro).
+- Due forme solo per i casi coperti; 31 casi; argomento nuovo dei luoghi di lavoro con filtro (fumi di saldatura, vibrazioni e macchine: richiesta di Diego).
 - 50 candidati e soglia 0 per la misura; MRR come numero di confronto; "nei primi 20" perché è il `k` massimo.
 - Chiamare `search._cerca` invece di aggiungere una funzione pubblica.
 - La ricerca come parametro dello script (per la fase 4).
