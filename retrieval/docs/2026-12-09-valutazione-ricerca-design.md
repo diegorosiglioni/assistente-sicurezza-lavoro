@@ -1,6 +1,6 @@
 # Design: valutazione della ricerca e prova del reranker (compito 8)
 
-Data: 2026-12-09. Stato: **bozza, da approvare da Diego**. Branch: `retrieval/indicizzazione` (locale).
+Data: 2026-12-09 (rivisto il 2026-12-10 dopo la revisione del design). Stato: **bozza, da approvare da Diego**. Branch: `retrieval/indicizzazione` (locale).
 
 Questo documento ha due parti:
 
@@ -96,6 +96,21 @@ Le due forme per i casi coperti sono una **proposta di Claude accettata da Diego
 la differenza tra le due colonne dice quanto conta che l'agente riformuli (utile a Federica per il prompt), e il
 reranker potrebbe migliorare soprattutto la forma utente.
 
+**Chi scrive la forma agente: noi** (decisione di Diego, 2026-12-10). Non sappiamo come sarà costruito l'agente;
+ci aspettiamo che a `cerca_normativa` arrivi una domanda riformulata da un modello, quindi la **intuiamo** noi.
+Scartate: farla generare a Gemma in LM Studio (il prompt vero di Federica non esiste ancora, sarebbe comunque una
+nostra bozza); scriverla senza regole. Per non falsare il confronto *(regole di Claude)*:
+
+- le frasi di **tutte e due le forme** si scrivono **prima** di leggere i frammenti attesi e prima di qualunque
+  misura (nel piano: passo "scrivere i casi" prima del passo "verificare gli attesi");
+- la forma agente usa il **lessico giuridico generico** che userebbe un modello che conosce la materia ("obblighi
+  del datore di lavoro", "formazione dei lavoratori", "attrezzature"), **non** frasi copiate dai commi;
+- se la verifica degli attesi cambia un atteso, **le frasi restano come sono** (si cambia l'atteso, non la domanda).
+
+**Limite dichiarato**: la colonna agente è una nostra stima di come riformula un agente. Quando l'agente di
+Federica funziona, le domande che passa davvero a `cerca_normativa` si possono raccogliere e misurare con lo stesso
+script (una misura in più, non un ritocco dei casi).
+
 **Elenco di partenza** (dalle domande di Gabriele, `origin/app/mock-interfaccia:app/strumenti_dev/domande_di_prova.md`,
 e dalle query già misurate nel design di indicizzazione §7.1). Gli attesi sono **candidati**: nel piano ognuno si
 verifica **leggendo il testo del frammento** (`python -m retrieval.ingest.chunk --id ...`) prima di lanciare
@@ -105,7 +120,7 @@ qualunque misura; se un atteso non regge si corregge lì (regola 1).
 |---|---|---|
 | obblighi del datore di lavoro non delegabili | Gabriele B1-1 | `art17` |
 | contenuto del documento di valutazione dei rischi | Gabriele B1-2 | `art28_c2` |
-| quando il lavoratore deve usare i DPI | Gabriele B1-3 (anche con filtro `titolo="III"`) | `art78`, `art77`, `art74` |
+| quando il lavoratore deve usare i DPI | Gabriele B1-3 (forma agente con filtro `titolo="III"`) | `art78`, `art77`, `art74` |
 | formazione per il carrello elevatore | Gabriele B3-1, §7.1 | `art73_c4`, `art73_c5`, `art71_c7` |
 | formazione dei lavoratori | Gabriele B3-2 | `art37` |
 | quanto dura il corso per il carrello | Gabriele B4-1, README | `art73_c5` (il decreto dice **chi** fissa la durata: l'Accordo Stato-Regioni) |
@@ -114,7 +129,16 @@ qualunque misura; se un atteso non regge si corregge lì (regola 1).
 | dispositivi di protezione individuale (definizione) | §7.1 | `art74` |
 | rappresentante dei lavoratori per la sicurezza | nuova | `art47` |
 | gestione delle emergenze e prevenzione incendi | nuova | `art43`, `art46` |
-| requisiti dei luoghi di lavoro (con filtro `allegato="IV"`) | nuova, prova il filtro | `allIV` |
+| un requisito preciso dei luoghi di lavoro (es. altezza minima dei locali; forma agente con filtro `allegato="IV"`) | nuova, prova il filtro | **un blocco preciso** `allIV_pN`, scelto leggendo il testo (non `allIV`: con il filtro ogni risultato è `allIV_*` e il caso sarebbe sempre al 1° posto, senza misurare nulla) |
+
+**Filtri** *(scelta di Claude, dalla revisione del design)*: solo nella **forma agente**, perché è l'agente che
+sceglie i filtri; la forma utente cerca su tutto il decreto. Nessun caso in più: restano 31.
+
+**"Quanto dura il corso per il carrello" è coperta, di proposito** *(scelta di Claude)*: il comportamento giusto
+dell'agente è citare l'art. 73 c.5 (chi fissa la durata: l'Accordo Stato-Regioni) e dire che la durata non è nel
+decreto; per farlo la ricerca deve trovare `art73_c5`. Per questo conta tra i coperti, anche nel calcolo della
+soglia. Il README (sezione "Query per la valutazione") e la classificazione B4-1 di Gabriele la mettono tra le
+non coperte: il README si riallinea nella fase 1 (§9).
 
 Non coperte (solo utente): quanti giorni di ferie spettano; si può fumare in ufficio; cosa prevede l'Accordo
 Stato-Regioni del 2025. Fuori tema: ricetta della carbonara; chi ha vinto il campionato di calcio; che meteo fa
@@ -153,6 +177,10 @@ Riepilogo, separato per forma (utente / agente):
 - **La ricerca da misurare è un parametro**: le funzioni ricevono una funzione `ricerca(query, titolo, allegato, n)`
   che restituisce l'elenco ordinato dei risultati (`id`, `punteggio`). Nella fase 1 è la ricerca di oggi; nella
   fase 4 sarà quella con il reranker, **senza toccare il resto dello script**. *(Scelta di Claude.)*
+- **`--etichetta` sceglie anche la ricerca**, da una piccola tabella etichetta → funzione (nella fase 1 c'è solo
+  `base`; la fase 3 aggiunge `reranker`). Così la misura `base` si può **rifare uguale anche dopo la fase 3**
+  (regola 1). **Vincolo per il design della fase 3**: la ricerca senza riordino deve restare chiamabile.
+  *(Scelta di Claude, dalla revisione del design.)*
 - La ricerca di oggi si chiama attraverso la funzione interna **`search._cerca(query, titolo, allegato, 50)`**, non
   `cerca_normativa`: il contratto limita `k` a 20 e applica la soglia, mentre qui servono 50 candidati senza
   soglia. *(Scelta di Claude: chiamare una funzione interna dallo stesso pacchetto è accettabile; l'alternativa,
@@ -210,6 +238,9 @@ Riepilogo, separato per forma (utente / agente):
 - La ricerca come parametro dello script (per la fase 4).
 - Cartella `retrieval/valutazione/` con risultati versionati e un file per misura; commento in
   `retrieval/docs/valutazione-ricerca.md`.
+- Forma agente scritta da noi (decisione di Diego) con le regole contro il copiare dai commi (§6.1).
+- Filtri solo nella forma agente; atteso preciso per l'Allegato IV; "quanto dura il corso" tra le coperte;
+  `--etichetta` che sceglie la ricerca (dalla revisione del design, 2026-12-10).
 - Casi di errore (`titolo="XX"`, allegato senza testo) **non** inclusi: sono deterministici e già coperti dai test
   di `search.py`; il reranker non li cambia.
 
