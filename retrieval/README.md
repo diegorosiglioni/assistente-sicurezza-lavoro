@@ -12,7 +12,7 @@ strumento di ricerca `cerca_normativa` (contratto: [`docs/contratti.md`](../docs
 ```
 retrieval/
 ├── Dockerfile             immagine del servizio "ingest" (python -m retrieval.ingest.index)
-├── requirements.txt       dipendenze di ingest e del server MCP (qdrant-client, httpx)
+├── requirements.txt       dipendenze di ingest e del server MCP (qdrant-client >= 1.16, httpx)
 ├── requirements-dev.txt   dipendenze solo per lo sviluppo (pytest)
 ├── configurazione.py      variabili d'ambiente obbligatorie (errore chiaro se mancano)
 ├── embedding.py           calcola_embedding: POST /v1/embeddings di LM Studio (bge-m3)
@@ -55,12 +55,16 @@ risposta = cerca_normativa("formazione carrello elevatore", titolo="III", k=2)
 Come funziona:
 
 1. normalizza i filtri (`" x-BIS "` → `"X-bis"`, `""` = nessun filtro) e controlla parametri e filtri;
-2. trasforma la domanda in un vettore con **lo stesso modello dei frammenti** (`bge-m3` via LM Studio,
+2. controlla che la collezione esista e che sia stata calcolata con il modello `EMBEDDING_MODEL` (lo registra
+   `index.py` nei metadati della collezione, vedi "Indicizzazione"): vettori di modelli diversi non sono
+   confrontabili, anche con la stessa dimensione, e Qdrant risponderebbe lo stesso con risultati senza senso.
+   Il controllo si fa **prima** dell'embedding: con il modello sbagliato LM Studio non viene chiamato;
+3. trasforma la domanda in un vettore con **lo stesso modello dei frammenti** (`bge-m3` via LM Studio,
    `embedding.py`), con un timeout di 15 s;
-3. chiede a **Qdrant** i `k` frammenti più vicini (somiglianza coseno), con il filtro su `titolo` o
+4. chiede a **Qdrant** i `k` frammenti più vicini (somiglianza coseno), con il filtro su `titolo` o
    `allegato` se c'è;
-4. `punteggio` = coseno arrotondato a 2 decimali (un coseno negativo diventa 0: il contratto dice 0..1);
-5. tiene i frammenti con punteggio ≥ soglia; se non ne resta nessuno, `NESSUN_RISULTATO` con il punteggio
+5. `punteggio` = coseno arrotondato a 2 decimali (un coseno negativo diventa 0: il contratto dice 0..1);
+6. tiene i frammenti con punteggio ≥ soglia; se non ne resta nessuno, `NESSUN_RISULTATO` con il punteggio
    massimo nel messaggio.
 
 La ricerca è **per significato** (il mock usava parole chiave nascoste, ora tolte), ma trova i passaggi vicini
@@ -77,7 +81,7 @@ imprevisti in `SERVIZIO_NON_DISPONIBILE`.
 | Variabile | Effetto | Predefinito |
 |---|---|---|
 | `QDRANT_URL`, `QDRANT_COLLECTION` | dove sono i frammenti (scritti da `ingest/index.py`) | nessuno: se manca, `SERVIZIO_NON_DISPONIBILE` che la nomina |
-| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL` | LM Studio e modello (`text-embedding-bge-m3`): **gli stessi** dell'ingestion | nessuno: come sopra |
+| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL` | LM Studio e modello (`text-embedding-bge-m3`): **gli stessi** dell'ingestion. `EMBEDDING_MODEL` si confronta (testo esatto) con il modello registrato nella collezione | nessuno: come sopra |
 | `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa il predefinito | `0.35` (**provvisoria**: vedi sotto) |
 
 La soglia 0,35 viene da una prova su 9 frammenti (design §7). Ricontrollata su tutto il decreto (§7.1): nessuna
@@ -93,7 +97,7 @@ arriva di rado. Si fissa con le query di prova (compito 8).
 | `cerca_normativa("")`, `cerca_normativa("formazione", k=0)`, `cerca_normativa("formazione", titolo="III", allegato="VI")` | `PARAMETRI_NON_VALIDI` |
 | `cerca_normativa("formazione", titolo="XIV")`, `cerca_normativa("formazione", allegato="III")` (va usato `3A`/`3B`) | `FILTRO_NON_VALIDO` (con `valori_validi`) |
 | una domanda fuori tema, o un allegato senza testo (`allegato="VII"`, solo immagini) | `NESSUN_RISULTATO` |
-| LM Studio o Qdrant spenti, una variabile mancante, collezione non ancora creata ("eseguire l'ingestion"), collezione con vettori di un altro modello | `SERVIZIO_NON_DISPONIBILE` |
+| LM Studio o Qdrant spenti, una variabile mancante, collezione non ancora creata ("eseguire l'ingestion"), collezione calcolata con un modello diverso da `EMBEDDING_MODEL` o senza modello registrato (il messaggio mostra i due nomi e dice di rifare l'ingestion), vettori di dimensione diversa | `SERVIZIO_NON_DISPONIBILE` |
 
 Limiti noti: durante una ricreazione della collezione (`index.py --ricrea`) la ricerca vede una collezione
 parziale o assente; il client Qdrant si crea a ogni chiamata (semplice; da tenere in cache solo se le query di
@@ -165,6 +169,11 @@ piano: [`docs/2026-12-08-chunk-piano.md`](docs/2026-12-08-chunk-piano.md).
 `url` è la pagina Normattiva dell'articolo con il numero senza trattini (`~art3bis`: con `~art3-bis` Normattiva
 aprirebbe l'art. 3); `None` per gli allegati, che non hanno un indirizzo stabile.
 
+`versione` è la data del testo consolidato (`"2026-04-07"`, l'ultima modifica incorporata), uguale per tutti i
+frammenti: `parse.py` la legge dall'XML (`act/meta/identification/FRBRExpression/FRBRdate`, vedi
+[`data/raw/README.md`](../data/raw/README.md)) e la mette in `Decreto.versione`; se manca, la lettura si ferma con
+un errore invece di scrivere frammenti senza versione.
+
 - **Limite**: `LIMITE_CARATTERI = 1500`, intestazione compresa (al massimo un token per carattere con
   `bge-m3`, quindi sotto i 2.048 token di contesto con cui LM Studio lo carica: vedi "Indicizzazione").
   Unica eccezione voluta: la lettera a) dell'art. 2 c.1 (1.780 caratteri), lasciata intera.
@@ -228,8 +237,13 @@ lotti di 32 e li scrive in una collezione **Qdrant**:
   stesso a ogni ingestion;
 - **vettore**: l'embedding del testo; dimensione ricavata dal primo embedding (1.024 per `bge-m3`), distanza
   coseno;
-- **payload**: tutti i campi del frammento (quelli del contratto tranne `punteggio`), con un indice `keyword` su
-  `titolo` e `allegato` per i filtri.
+- **payload**: tutti i campi del frammento (quelli del contratto tranne `punteggio`, quindi anche `versione`), con
+  un indice `keyword` su `titolo` e `allegato` per i filtri;
+- **metadati della collezione**: `{"modello_embedding": <EMBEDDING_MODEL>, "versione": <versione del testo>}`,
+  registrati alla creazione (servono `qdrant-client` ≥ 1.16 e un Qdrant che li conservi). Stanno nella collezione
+  e non in un file a parte, così nascono e spariscono con i vettori. Li usano l'idempotenza (qui sotto) e il
+  controllo del modello di `cerca_normativa`. Per vederli:
+  `curl -s http://localhost:6333/collections/dlgs81_2008` (campo `result.config.metadata`).
 
 ```bash
 python -m retrieval.ingest.index            # salta se la collezione è già completa
@@ -240,17 +254,21 @@ Variabili d'ambiente obbligatorie (nessun valore predefinito nel codice: se ne m
 quale): `QDRANT_URL`, `QDRANT_COLLECTION`, `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`. I comandi per lanciarla da
 Windows sul sistema vero sono più sotto ("Prova sul sistema vero").
 
-**Idempotenza: "salta solo se completa".** Se la collezione esiste e ha tanti punti quanti frammenti, non fa
-niente (un `docker compose up` ripetuto non ricalcola gli embedding). Altrimenti, per esempio dopo
-un'ingestion interrotta a metà, la cancella e la rifà da zero. Alla fine controlla che i punti siano tanti
-quanti i frammenti.
+**Idempotenza: "salta solo se completa".** Se la collezione esiste, ha tanti punti quanti frammenti **e** i suoi
+metadati coincidono (stesso `EMBEDDING_MODEL`, stessa versione del testo), non fa niente (un `docker compose up`
+ripetuto non ricalcola gli embedding). Altrimenti la cancella e la rifà da zero: dopo un'ingestion interrotta a
+metà, dopo un cambio di modello o di testo vigente, e per una collezione creata prima dei metadati (non ne ha).
+Alla fine controlla che i punti siano tanti quanti i frammenti e stampa
+`Modello: text-embedding-bge-m3. Versione del testo: 2026-04-07.`
 
 Limiti noti:
 
 - Serve LM Studio acceso con `bge-m3` caricato, con un contesto di **almeno 2.048 token** (il predefinito):
   oltre, LM Studio tronca il testo **in silenzio**.
-- "Completa" vuol dire solo "stesso numero di punti": dopo un cambio di modello (o di chunking che non cambia il
-  numero di frammenti) serve `--ricrea`.
+- "Completa" non vede un cambio di chunking che non cambia il numero di frammenti: lì serve `--ricrea`.
+- Il modello registrato è il **nome** in `EMBEDDING_MODEL`: LM Studio calcola con il modello caricato, qualunque
+  nome riceva. Se è caricato un altro modello, nessun controllo se ne accorge (a dimensione diversa, la ricerca
+  dà `SERVIZIO_NON_DISPONIBILE`).
 - Durante una ricreazione la ricerca vede una collezione parziale o assente.
 
 ### Prova sul sistema vero (da Windows, fuori dai container)
@@ -280,7 +298,9 @@ $env:EMBEDDING_BASE_URL="http://localhost:1234/v1"; $env:EMBEDDING_MODEL="text-e
 ```
 
 Misurato il 2026-12-09 (Qdrant 1.20.3, LM Studio con `bge-m3` Q8_0): **2.322 punti** da 1.024 dimensioni in
-**9 min 30 s** (73 lotti da 32); il rilancio vede la collezione completa e finisce in ~2 s. I 4 test di
+**9 min 30 s** (73 lotti da 32); il rilancio vede la collezione completa e finisce in ~2 s. Il 2026-12-10, con i
+metadati: la collezione del giorno prima (senza metadati) è stata rifatta **da sola**, senza `--ricrea`, in
+**8 min 20 s**; il rilancio dice `già completa` in 0,4 s (Qdrant 1.20.3 conserva i metadati). I 4 test di
 [`tests/test_sistema_vero.py`](tests/test_sistema_vero.py) **leggono soltanto** e si **saltano da soli**
 (`skipped`, con il motivo se si usa `-rs`) se manca una variabile, LM Studio o Qdrant non rispondono o la
 collezione non è completa: senza servizi la suite resta verde. Con una variabile impostata e un servizio spento
@@ -381,3 +401,8 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
 - [x] Dockerfile reale del servizio `ingest` con attesa di Qdrant (217 test verdi senza servizi; piano:
       [`docs/2026-12-09-ingest-docker-piano.md`](docs/2026-12-09-ingest-docker-piano.md)); provato il 2026-12-09
       con `docker compose`: ingestion completa nel container in 6 min 40 s, poi 4 test sul sistema vero verdi.
+- [x] versione del testo in ogni frammento e metadati della collezione (modello di embedding, versione): l'ingestion
+      rifà la collezione se cambiano, `cerca_normativa` rifiuta una collezione calcolata con un altro modello
+      (238 test verdi senza servizi; piano:
+      [`docs/2026-12-10-metadati-versione-modello-piano.md`](docs/2026-12-10-metadati-versione-modello-piano.md));
+      campo `versione` nel contratto sul branch `docs/contratto-versione` (PR da aprire)
