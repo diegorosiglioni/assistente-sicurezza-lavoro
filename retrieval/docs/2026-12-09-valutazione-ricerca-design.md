@@ -137,6 +137,13 @@ un'officina (fumi di saldatura, vibrazioni, macchine). Restano le domande di Gab
 condiviso), il carrello e il rumore.
 | un requisito preciso dei luoghi di lavoro (es. altezza minima dei locali; forma agente con filtro `allegato="IV"`) | nuova, prova il filtro | **un blocco preciso** `allIV_pN`, scelto leggendo il testo (non `allIV`: con il filtro ogni risultato è `allIV_*` e il caso sarebbe sempre al 1° posto, senza misurare nulla) |
 
+**Domande doppie: escluse** (decisione di Diego, 2026-12-10: "lasciamo le domande singole"). Dividere una domanda
+con più richieste in più chiamate a `cerca_normativa` è compito dell'**agente** (comprensione del linguaggio,
+regola 4 di `CLAUDE.md`); ogni chiamata è una ricerca completa e indipendente, quindi il caso "l'agente divide" è
+già misurato dalle domande singole. Scartato: 2 casi doppi (rumore + vibrazioni, medico + DVR) per misurare cosa si
+perde se l'agente passa la frase intera. Il tempo per ricerca (§6.2) serve anche a stimare il costo di più chiamate
+per domanda (rilevante col reranker).
+
 **Filtri** *(scelta di Claude, dalla revisione del design)*: solo nella **forma agente**, perché è l'agente che
 sceglie i filtri; la forma utente cerca su tutto il decreto. Nessun caso in più: restano 31.
 

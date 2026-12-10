@@ -1,8 +1,26 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-09**, fine della diciannovesima sessione (brainstorming del compito 8, design in bozza; prima: diciottesima (**compito 7 chiuso**: revisione finale
-fatta, correzioni in `4abd50f`, cartella del piano cancellata; `retrieval/indicizzazione` resta **locale**,
-opzione 3). Consegna del progetto: 16 dicembre 2026 (**mancano 7 giorni**: pesare la semplicità).
+Ultimo aggiornamento: **2026-12-10**, ventesima sessione (compito 8: design **approvato**, piano della fase 1
+scritto; `retrieval/indicizzazione` resta **locale**). Consegna del progetto: 16 dicembre 2026 (**mancano 6
+giorni**: pesare la semplicità).
+
+## Ventesima sessione (2026-12-10): design approvato e piano della fase 1
+
+- **Repo**: nessuna novità (`main` a `930b065`; PR #3–#6 aperte, 0 revisioni, nessun commento nuovo).
+- **Builder check** del design fatto (revisore in sola lettura): 4 domande. Decise da Claude (nel design):
+  filtri **solo nella forma agente**; atteso **preciso** per l'Allegato IV (non `allIV`, sempre 1° col filtro);
+  `--etichetta` sceglie anche la ricerca (la misura `base` resta rifacibile dopo il reranker: **vincolo per la
+  fase 3**); "quanto dura il corso" resta **coperta** (atteso `art73_c5`; README da riallineare).
+- **Decisioni di Diego**: forma agente **scritta da noi** (non da Gemma), con le regole anti-copia (frasi scritte
+  prima di leggere i commi, lessico generico, si cambia l'atteso e mai la domanda); **3 argomenti per l'officina
+  metalmeccanica** (fumi di saldatura, vibrazioni, macchine) al posto di definizione DPI, RLS, emergenze; **niente
+  domande doppie** (dividere la domanda è compito dell'agente; ogni chiamata è una ricerca indipendente).
+- **Design approvato**: `retrieval/docs/2026-12-09-valutazione-ricerca-design.md` (`b2d9c94` + nota sulle doppie).
+- **Piano** `retrieval/docs/2026-12-10-valutazione-ricerca-piano.md` (`d954acd`), 4 Task: (1) `casi.py` con i 31
+  casi **già scritti nel piano** + verifica degli attesi sul testo; (2) funzioni pure di `valuta.py`; (3) `main`,
+  ricerca `base`, controllo dei servizi; (4) misura vera, `retrieval/docs/valutazione-ricerca.md`, soglia (decide
+  Diego), README. Esecuzione: `superpowers:executing-plans`, in sessione, pausa a fine Task.
+- Spiegato a Diego: con una domanda doppia (o divisa in 3) l'agente fa più chiamate, ognuna una ricerca completa.
 
 ## Diciannovesima sessione (2026-12-09): brainstorming del compito 8 (valutazione + reranker)
 
@@ -524,8 +542,8 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
       piano cancellata).
    f. Seguire la PR #6 (Gabriele): se chiede modifiche, si cambiano su `app/compose-ingest`.
    g. **Compito 8 + reranker** (in corso): leggere **`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`**
-      (percorso in 4 fasi e regole fisse del confronto). Design in bozza: rifare il builder check, approvazione di
-      Diego, poi `superpowers:writing-plans` per la fase 1.
+      (percorso in 4 fasi e regole fisse del confronto, **approvato**) e il piano della fase 1
+      `retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`: eseguirlo con `superpowers:executing-plans`.
    h. Quando arriva la PR della ricerca vera: decidere con Diego se correggere prima i minori rimandati del
       compito 7 (soprattutto 1 e 5, poco costosi).
 5. Branch piccolo per i rinvii a parentesi singole.
@@ -685,15 +703,15 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Diciannovesima sessione", "Branch" e "Cose da fare", punti 1-3, 4f-4h e 6) e il design
-retrieval/docs/2026-12-09-valutazione-ricerca-design.md (percorso in 4 fasi: valutazione, reranker).
+(soprattutto "Ventesima sessione", "Branch" e "Cose da fare", punti 1-3, 4f-4h e 6), il design
+retrieval/docs/2026-12-09-valutazione-ricerca-design.md (percorso in 4 fasi: valutazione, reranker) e il
+piano retrieval/docs/2026-12-10-valutazione-ricerca-piano.md.
 Siamo sul branch retrieval/indicizzazione (locale, resta così).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4, #5 e #6
 (se la #3 è unita: punto 8 e PR di chunk.py, vedi punto 2).
 
-Poi riprendiamo il brainstorming (superpowers:brainstorming) dal design in bozza: fai il builder check
-con un revisore in sola lettura, portami le sue domande, sistemiamo il design e lo approvo; poi
-superpowers:writing-plans per la fase 1 (strumento di valutazione della ricerca).
+Poi eseguiamo il piano della fase 1 con superpowers:executing-plans, in sessione, dal primo Task non
+fatto, con la pausa e il riepilogo alla fine di ogni Task.
 Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
