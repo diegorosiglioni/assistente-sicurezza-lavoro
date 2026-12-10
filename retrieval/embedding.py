@@ -24,6 +24,12 @@ from retrieval.configurazione import variabile_obbligatoria
 TIMEOUT_INGESTIONE: float = 120.0
 TIMEOUT_RICERCA: float = 15.0
 
+# Chiave dei metadati della collezione Qdrant con il nome del modello che ha calcolato i vettori
+# (il valore di EMBEDDING_MODEL all'ingestion). Sta qui e non in index.py perché la usano entrambi
+# i lati: index.py la scrive, search.py la confronta con EMBEDDING_MODEL (e search.py non deve
+# importare la catena dell'ingestion: parser e chunking).
+METADATO_MODELLO: str = "modello_embedding"
+
 
 class ErroreEmbedding(Exception):
     """LM Studio non risponde o risponde in modo non utilizzabile."""

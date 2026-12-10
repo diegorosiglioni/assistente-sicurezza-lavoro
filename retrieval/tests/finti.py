@@ -27,6 +27,11 @@ def frammento(id_frammento: str, testo: str, titolo: str | None = None, allegato
     )
 
 
+# Metadati della collezione finta (index.metadati_collezione): modello dell'embedding finto e versione
+# dei frammenti finti. search.py li confronta con EMBEDDING_MODEL, che i test impostano a "modello-finto".
+METADATI_FINTI: dict[str, str] = {"modello_embedding": "modello-finto", "versione": "2026-04-07"}
+
+
 # Cinque frammenti: tre articoli (con titolo) e due allegati, per provare i filtri.
 FRAMMENTI_FINTI: list[Frammento] = [
     frammento("art37_c1", "formazione dei lavoratori", titolo="I"),           # [1, 0, 0, 0, 0.1]

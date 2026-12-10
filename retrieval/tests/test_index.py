@@ -7,11 +7,16 @@ import httpx
 import pytest
 from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
-from qdrant_client.models import Distance
+from qdrant_client.models import Distance, PointStruct, VectorParams
 
 from retrieval.ingest import index
-from retrieval.ingest.index import id_punto, indicizza, main
-from retrieval.tests.finti import FRAMMENTI_FINTI, embedding_finto, frammento
+from retrieval.ingest.index import id_punto, indicizza, main, metadati_collezione
+from retrieval.ingest.parse import Decreto
+from retrieval.tests.finti import FRAMMENTI_FINTI, METADATI_FINTI, embedding_finto, frammento
+
+
+# Decreto finto per i test di main che non leggono il file vero (i frammenti arrivano da FRAMMENTI_FINTI).
+DECRETO_VUOTO = Decreto(articoli=[], allegati=[], avvisi=[], versione=METADATI_FINTI["versione"])
 
 
 @pytest.fixture
@@ -41,7 +46,7 @@ def test_id_punto_stabile_e_uuid():
 
 
 def test_indicizza_crea_collezione(client):
-    assert indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, lotto=2) == 5
+    assert indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, lotto=2, metadati=METADATI_FINTI) == 5
     assert client.count("prova", exact=True).count == 5
     parametri = client.get_collection("prova").config.params.vectors
     assert parametri.size == 5  # 4 parole + lo 0.1: ricavata dal primo embedding, non scritta nel codice
@@ -49,36 +54,70 @@ def test_indicizza_crea_collezione(client):
 
 
 def test_payload_uguale_ad_asdict(client):
-    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto)
+    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, metadati=METADATI_FINTI)
     (punto,) = client.retrieve("prova", [id_punto("art73_c4")], with_payload=True)
     assert punto.payload == asdict(FRAMMENTI_FINTI[1])
 
 
 def test_lotti(client, contatore):
     # 5 frammenti a lotti di 2 → 2 + 2 + 1: tre chiamate all'embedding.
-    indicizza(FRAMMENTI_FINTI, client, "prova", contatore["funzione"], lotto=2)
+    indicizza(FRAMMENTI_FINTI, client, "prova", contatore["funzione"], lotto=2, metadati=METADATI_FINTI)
     assert contatore["chiamate"] == 3
 
 
 def test_salta_se_completa(client, contatore):
-    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto)
+    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, metadati=METADATI_FINTI)
     # Seconda volta: collezione già completa → 0 punti scritti, nessun embedding calcolato.
-    assert indicizza(FRAMMENTI_FINTI, client, "prova", contatore["funzione"]) == 0
+    assert indicizza(FRAMMENTI_FINTI, client, "prova", contatore["funzione"], metadati=METADATI_FINTI) == 0
     assert contatore["chiamate"] == 0
 
 
 def test_ricrea_se_incompleta(client):
-    indicizza(FRAMMENTI_FINTI[:3], client, "prova", embedding_finto)  # come un'ingestion interrotta a 3 punti
-    assert indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto) == 5
+    # Come un'ingestion interrotta a 3 punti (i metadati ci sono già dal primo lotto, il numero no).
+    indicizza(FRAMMENTI_FINTI[:3], client, "prova", embedding_finto, metadati=METADATI_FINTI)
+    assert indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, metadati=METADATI_FINTI) == 5
     assert client.count("prova", exact=True).count == 5
 
 
 def test_ricrea_forzata(client, contatore):
-    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto)
-    # Completa, ma con ricrea=True si rifà tutto (es. dopo un cambio di modello).
-    assert indicizza(FRAMMENTI_FINTI, client, "prova", contatore["funzione"], ricrea=True) == 5
+    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, metadati=METADATI_FINTI)
+    # Completa, ma con ricrea=True si rifà tutto (es. dopo un cambio di chunking che non cambia il numero).
+    scritti = indicizza(FRAMMENTI_FINTI, client, "prova", contatore["funzione"], ricrea=True, metadati=METADATI_FINTI)
+    assert scritti == 5
     assert contatore["chiamate"] == 1
     assert client.count("prova", exact=True).count == 5
+
+
+# --- Metadati della collezione (modello di embedding e versione del testo) ----------------------
+
+
+def test_metadati_nella_collezione(client):
+    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, metadati=METADATI_FINTI)
+    assert client.get_collection("prova").config.metadata == METADATI_FINTI
+
+
+def test_metadati_collezione():
+    assert metadati_collezione("bge", "2026-04-07") == {"modello_embedding": "bge", "versione": "2026-04-07"}
+
+
+@pytest.mark.parametrize("chiave", ["modello_embedding", "versione"])
+def test_ricrea_se_metadati_diversi(client, contatore, chiave):
+    # Stesso numero di punti ma un altro modello (o un'altra versione del testo): i vettori o i testi
+    # non sono più quelli giusti, la collezione si rifà da sola (prima serviva ricordarsi --ricrea).
+    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, metadati=METADATI_FINTI)
+    altri = {**METADATI_FINTI, chiave: "diverso"}
+    assert indicizza(FRAMMENTI_FINTI, client, "prova", contatore["funzione"], metadati=altri) == 5
+    assert client.get_collection("prova").config.metadata == altri
+
+
+def test_ricrea_se_collezione_senza_metadati(client):
+    # Come la collezione di prima di questa modifica: stessi 5 punti, nessun metadato.
+    client.create_collection("prova", vectors_config=VectorParams(size=5, distance=Distance.COSINE))
+    vettori = embedding_finto([f.testo for f in FRAMMENTI_FINTI])
+    client.upsert("prova", points=[
+        PointStruct(id=id_punto(f.id), vector=v, payload=asdict(f)) for f, v in zip(FRAMMENTI_FINTI, vettori)
+    ])
+    assert indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, metadati=METADATI_FINTI) == 5
 
 
 def test_conteggio_finale_sbagliato(client):
@@ -86,7 +125,7 @@ def test_conteggio_finale_sbagliato(client):
     # sovrascrive il primo → 1 punto invece di 2. index.py deve accorgersene.
     doppi = [frammento("art1_c1", "formazione"), frammento("art1_c1", "rumore")]
     with pytest.raises(RuntimeError, match=r"1.*2"):
-        indicizza(doppi, client, "prova", embedding_finto)
+        indicizza(doppi, client, "prova", embedding_finto, metadati=METADATI_FINTI)
 
 
 def _imposta_variabili(monkeypatch) -> None:
@@ -115,7 +154,7 @@ def test_main_qdrant_non_disponibile(guasto, monkeypatch):
     # veri un "qdrant:6333" che non esiste.
     monkeypatch.setattr(index, "attendi_qdrant", lambda url: True)
     # Niente decreto vero (2.322 frammenti): bastano i 5 finti.
-    monkeypatch.setattr(index, "leggi_decreto", lambda percorso: None)
+    monkeypatch.setattr(index, "leggi_decreto", lambda percorso: DECRETO_VUOTO)  # main ne legge la versione
     monkeypatch.setattr(index, "crea_frammenti", lambda decreto: FRAMMENTI_FINTI)
 
     class QdrantGuasto:

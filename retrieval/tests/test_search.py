@@ -7,7 +7,7 @@ from retrieval import search
 from retrieval.embedding import ErroreEmbedding
 from retrieval.ingest.index import indicizza
 from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI, cerca_normativa
-from retrieval.tests.finti import FRAMMENTI_FINTI, embedding_finto
+from retrieval.tests.finti import FRAMMENTI_FINTI, METADATI_FINTI, embedding_finto
 
 # Il vero _crea_client, preso all'import: la fixture qui sotto lo sostituisce in ogni test.
 _CREA_CLIENT_VERO = search._crea_client
@@ -25,8 +25,9 @@ def servizi_finti(monkeypatch):
     li sostituiamo entrambi. Un test può poi cambiarli di nuovo (es. un embedding che solleva).
     """
     monkeypatch.setenv("QDRANT_COLLECTION", "prova")
+    monkeypatch.setenv("EMBEDDING_MODEL", METADATI_FINTI["modello_embedding"])  # lo stesso della collezione
     client = QdrantClient(":memory:")
-    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto)
+    indicizza(FRAMMENTI_FINTI, client, "prova", embedding_finto, metadati=METADATI_FINTI)
     monkeypatch.setattr(search, "_crea_client", lambda: client)
     monkeypatch.setattr(search, "calcola_embedding", lambda testi, timeout: embedding_finto(testi))
 

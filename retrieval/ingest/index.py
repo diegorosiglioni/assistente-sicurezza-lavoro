@@ -7,11 +7,15 @@ Flusso: leggi_decreto (parse.py) → crea_frammenti (chunk.py) → embedding a l
 - payload: tutti i campi del frammento (= campi del contratto tranne `punteggio`), che
   cerca_normativa restituisce così come sono.
 
-Idempotenza ("salta solo se completa"): se la collezione esiste e ha tanti punti quanti
-frammenti, non si fa niente (un `docker compose up` ripetuto non ricalcola 2.322 embedding).
-Altrimenti, per esempio dopo un'ingestion interrotta a metà, la collezione si cancella e si
-rifà da zero. "Completa" vuol dire solo "stesso numero di punti": dopo un cambio di modello
-o di chunking che non cambia il numero serve `--ricrea`, che rifà tutto comunque.
+La collezione ha anche dei metadati (vedi metadati_collezione): il modello di embedding con cui
+sono stati calcolati i vettori e la versione del testo da cui vengono i frammenti.
+
+Idempotenza ("salta solo se completa"): se la collezione esiste, ha tanti punti quanti frammenti
+E gli stessi metadati (stesso modello, stessa versione), non si fa niente (un `docker compose up`
+ripetuto non ricalcola 2.322 embedding). Altrimenti, per esempio dopo un'ingestion interrotta a
+metà, un cambio di EMBEDDING_MODEL o un nuovo download del decreto, la collezione si cancella e si
+rifà da zero. `--ricrea` serve solo per ciò che i controlli non vedono: un cambio di chunking che
+non cambia il numero dei frammenti.
 
 Prima di cominciare, main aspetta che Qdrant sia pronto (circa 30 s al massimo, vedi
 attendi_qdrant): con `docker compose up` i due container partono quasi insieme.
@@ -33,7 +37,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 from qdrant_client.models import Distance, PayloadSchemaType, PointStruct, VectorParams
 
 from retrieval.configurazione import ErroreConfigurazione, variabile_obbligatoria
-from retrieval.embedding import ErroreEmbedding, calcola_embedding
+from retrieval.embedding import METADATO_MODELLO, ErroreEmbedding, calcola_embedding
 from retrieval.ingest.chunk import Frammento, crea_frammenti
 from retrieval.ingest.parse import PERCORSO_PREDEFINITO, leggi_decreto
 
@@ -61,6 +65,10 @@ _CAMPI_FILTRO = ("titolo", "allegato")
 ATTESA_MASSIMA_QDRANT: float = 30
 INTERVALLO_QDRANT: float = 2
 TIMEOUT_CONTROLLO_QDRANT: float = 2
+
+# Chiave dei metadati della collezione con la versione del testo (data del consolidato, parse.py).
+# La chiave del modello, METADATO_MODELLO, sta in embedding.py perché la usa anche search.py.
+METADATO_VERSIONE: str = "versione"
 
 
 def id_punto(id_frammento: str) -> str:
@@ -108,14 +116,31 @@ def attendi_qdrant(
         dormi(INTERVALLO_QDRANT)
 
 
-def collezione_completa(client: QdrantClient, nome: str, attesi: int) -> bool:
-    """True se la collezione `nome` esiste e contiene esattamente `attesi` punti."""
-    return client.collection_exists(nome) and client.count(nome, exact=True).count == attesi
+def metadati_collezione(modello: str, versione: str) -> dict[str, str]:
+    """I metadati che la collezione registra: con che modello e da quale versione del testo è fatta.
+
+    Stanno nella collezione Qdrant (e non in un file a parte) perché nascono e spariscono con i vettori:
+    ricreando il volume di Qdrant non resta un file che dice il falso.
+    """
+    return {METADATO_MODELLO: modello, METADATO_VERSIONE: versione}
 
 
-def _crea_collezione(client: QdrantClient, nome: str, dimensione: int) -> None:
-    """Crea la collezione (distanza coseno) e gli indici sui campi dei filtri."""
-    client.create_collection(nome, vectors_config=VectorParams(size=dimensione, distance=Distance.COSINE))
+def collezione_completa(client: QdrantClient, nome: str, attesi: int, metadati: dict[str, str]) -> bool:
+    """True se la collezione `nome` esiste, ha esattamente `attesi` punti e proprio questi `metadati`.
+
+    Una collezione creata prima che esistessero i metadati non ne ha (`metadata` è None): risulta
+    incompleta e si rifà, così non resta in giro una collezione di cui non si sa il modello.
+    """
+    if not client.collection_exists(nome) or client.count(nome, exact=True).count != attesi:
+        return False
+    return (client.get_collection(nome).config.metadata or {}) == metadati
+
+
+def _crea_collezione(client: QdrantClient, nome: str, dimensione: int, metadati: dict[str, str]) -> None:
+    """Crea la collezione (distanza coseno, con i metadati) e gli indici sui campi dei filtri."""
+    client.create_collection(
+        nome, vectors_config=VectorParams(size=dimensione, distance=Distance.COSINE), metadata=metadati
+    )
     for campo in _CAMPI_FILTRO:
         client.create_payload_index(nome, field_name=campo, field_schema=PayloadSchemaType.KEYWORD)
 
@@ -127,13 +152,17 @@ def indicizza(
     embedding: Callable[[list[str]], list[list[float]]] = calcola_embedding,
     ricrea: bool = False,
     lotto: int = DIMENSIONE_LOTTO,
+    *,
+    metadati: dict[str, str],
 ) -> int:
     """Scrive i frammenti nella collezione `nome`; restituisce i punti scritti (0 se era già completa).
 
     `client` ed `embedding` sono parametri perché i test passano un Qdrant in memoria e un
     embedding finto; nell'uso vero sono il Qdrant del container e LM Studio.
+    `metadati` (vedi metadati_collezione) è obbligatorio e si passa solo per nome (il `*` prima):
+    non si può dimenticare, né scambiare con un altro parametro.
     """
-    if not ricrea and collezione_completa(client, nome, len(frammenti)):
+    if not ricrea and collezione_completa(client, nome, len(frammenti), metadati):
         return 0
     if client.collection_exists(nome):
         client.delete_collection(nome)  # incompleta o --ricrea: si riparte da zero
@@ -144,7 +173,7 @@ def indicizza(
         if numero == 1:
             # La dimensione dei vettori (1.024 per bge-m3) si legge dal primo embedding:
             # cambiando modello non c'è un numero da aggiornare nel codice.
-            _crea_collezione(client, nome, len(vettori[0]))
+            _crea_collezione(client, nome, len(vettori[0]), metadati)
         punti = [
             PointStruct(id=id_punto(f.id), vector=vettore, payload=asdict(f))
             for f, vettore in zip(gruppo, vettori, strict=True)
@@ -174,17 +203,19 @@ def main(argv: list[str] | None = None) -> None:
         url_qdrant = variabile_obbligatoria("QDRANT_URL")
         nome = variabile_obbligatoria("QDRANT_COLLECTION")
         variabile_obbligatoria("EMBEDDING_BASE_URL")
-        variabile_obbligatoria("EMBEDDING_MODEL")
+        modello = variabile_obbligatoria("EMBEDDING_MODEL")
         if not attendi_qdrant(url_qdrant):
             raise SystemExit(
                 f"Errore: Qdrant non pronto dopo circa {ATTESA_MASSIMA_QDRANT:.0f} s ({url_qdrant})."
             )
 
         inizio = time.perf_counter()
-        frammenti = crea_frammenti(leggi_decreto(argomenti.percorso))  # ValueError se id ripetuti
+        decreto = leggi_decreto(argomenti.percorso)  # ValueError se manca la versione del testo
+        frammenti = crea_frammenti(decreto)  # ValueError se id ripetuti
         print(f"Frammenti: {len(frammenti)}", flush=True)
+        metadati = metadati_collezione(modello, decreto.versione)
         client = QdrantClient(url=url_qdrant)
-        scritti = indicizza(frammenti, client, nome, ricrea=argomenti.ricrea)
+        scritti = indicizza(frammenti, client, nome, ricrea=argomenti.ricrea, metadati=metadati)
     except (ErroreConfigurazione, ErroreEmbedding) as e:
         raise SystemExit(f"Errore: {e}") from e
     except (ResponseHandlingException, UnexpectedResponse) as e:
@@ -197,6 +228,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Collezione {nome} già completa ({len(frammenti)} punti): niente da fare.")
     else:
         print(f"Collezione {nome}: {scritti} punti scritti.")
+    print(f"Modello: {modello}. Versione del testo: {decreto.versione}.")
     print(f"Dimensione dei vettori: {dimensione}. Tempo: {time.perf_counter() - inizio:.1f} s.")
 
 

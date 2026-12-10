@@ -12,7 +12,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from retrieval.ingest.chunk import crea_frammenti
-from retrieval.ingest.index import collezione_completa
+from retrieval.ingest.index import collezione_completa, metadati_collezione
 from retrieval.ingest.parse import PERCORSO_PREDEFINITO, leggi_decreto
 
 # Le quattro variabili dei servizi veri (LM Studio e Qdrant).
@@ -62,9 +62,10 @@ def ambiente_pulito(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @functools.cache  # calcolato una volta sola per tutta la suite (legge e divide il decreto: ~1 s)
-def _frammenti_attesi() -> int:
-    """Quanti punti deve avere la collezione completa: tanti quanti i frammenti del decreto."""
-    return len(crea_frammenti(leggi_decreto(PERCORSO_PREDEFINITO)))
+def _decreto_vero() -> tuple[int, str]:
+    """Numero di frammenti del decreto (= punti della collezione completa) e versione del testo."""
+    decreto = leggi_decreto(PERCORSO_PREDEFINITO)
+    return len(crea_frammenti(decreto)), decreto.versione
 
 
 @pytest.fixture
@@ -77,7 +78,8 @@ def ambiente_vero(monkeypatch: pytest.MonkeyPatch) -> None:
     1. manca una delle quattro variabili (chi lancia i test non ha configurato il sistema vero);
     2. LM Studio non risponde a GET {EMBEDDING_BASE_URL}/models;
     3. Qdrant non risponde;
-    4. la collezione non è completa (ingestion non fatta o interrotta a metà).
+    4. la collezione non è completa (ingestion non fatta o interrotta a metà) o ha metadati diversi
+       (calcolata con un altro modello o da un'altra versione del testo).
     Così chi non ha Docker né LM Studio vede la suite verde, con questi test "skipped".
     """
     mancanti = [nome for nome, valore in _AMBIENTE_ORIGINALE.items() if not valore]
@@ -99,13 +101,16 @@ def ambiente_vero(monkeypatch: pytest.MonkeyPatch) -> None:
     client = QdrantClient(url=url_qdrant, timeout=_TIMEOUT_CONTROLLO, check_compatibility=False)
     try:
         client.get_collections()  # una richiesta leggera: Qdrant risponde?
-        completa = collezione_completa(client, nome, _frammenti_attesi())
+        attesi, versione = _decreto_vero()
+        metadati = metadati_collezione(_AMBIENTE_ORIGINALE["EMBEDDING_MODEL"], versione)
+        completa = collezione_completa(client, nome, attesi, metadati)
     except (ResponseHandlingException, UnexpectedResponse) as e:  # spento / risposta d'errore
         pytest.skip(f"Qdrant non risponde ({url_qdrant}): {type(e).__name__}")
     finally:
         client.close()
     if not completa:
         pytest.skip(
-            f"collezione {nome} assente o incompleta (attesi {_frammenti_attesi()} punti): "
+            f"collezione {nome} assente, incompleta o con metadati diversi "
+            f"(attesi {attesi} punti e {metadati}): "
             "eseguire l'ingestion (python -m retrieval.ingest.index)"
         )
