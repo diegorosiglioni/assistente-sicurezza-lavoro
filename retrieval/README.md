@@ -23,6 +23,10 @@ retrieval/
 │   ├── chunk.py           frammenti con metadati
 │   └── index.py           embedding + scrittura in Qdrant (idempotente)
 ├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (embedding + Qdrant)
+├── valutazione/
+│   ├── casi.py            i 31 casi fissi della valutazione della ricerca (domande e frammenti attesi)
+│   ├── valuta.py          misura la ricerca sui casi e scrive una tabella Markdown (--etichetta base)
+│   └── risultati/         un file per misura (AAAA-MM-GG-<etichetta>.md), mai sovrascritto
 └── tests/                 test pytest (conftest.py azzera le variabili del retrieval prima di ogni test)
 ```
 
@@ -88,7 +92,10 @@ La soglia 0,35 viene da una prova su 9 frammenti (design §7). Ricontrollata su 
 soglia separa le domande pertinenti da quelle fuori tema ("quanti giorni di ferie spettano?" arriva a 0,50,
 "patentino del muletto", pertinente, solo a 0,42). Quindi 0,35 scarta solo il palesemente estraneo ("chi ha vinto
 il campionato di calcio", 0,32) e **decidere se i risultati c'entrano tocca all'agente**: `NESSUN_RISULTATO`
-arriva di rado. Si fissa con le query di prova (compito 8).
+arriva di rado. La prima misura del compito 8 (31 casi, 2026-12-10) lo conferma: nella forma utente nessuna soglia
+separa coperti ed estranei (coperto più basso 0,44, estraneo più alto 0,58). Decisione di Diego: **0,35 resta**,
+provvisoria fino alla prova del reranker (fase 4), che avrà una scala di punteggi diversa. Numeri e motivi in
+[`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §5.
 
 ### Un esempio per ogni codice di errore
 
@@ -368,15 +375,34 @@ Limiti noti:
 
 ## Query per la valutazione
 
-Domande **pertinenti ma non coperte** dal D.Lgs. 81/2008: il sistema deve rispondere che il decreto non
-contiene la risposta, senza inventare articoli. Con la ricerca vera di solito **non** arriva `NESSUN_RISULTATO`
-(per "ferie" il punteggio massimo è 0,50, sopra la soglia): arrivano passaggi poco pertinenti e deve accorgersene
-l'agente. Serviranno al compito 8 (rapporto di valutazione), insieme alle domande coperte.
+Le domande di prova sono **31 casi fissi** in [`valutazione/casi.py`](valutazione/casi.py) (design:
+[`docs/2026-12-09-valutazione-ricerca-design.md`](docs/2026-12-09-valutazione-ricerca-design.md)): 12 argomenti
+**coperti** dal decreto, ognuno in forma **utente** e in forma **agente**, 3 **non coperti** e 4 **fuori tema**. Le
+domande non si ritoccano dopo aver visto i risultati (regole fisse, design §3).
 
-- Quanti giorni di ferie spettano? (materia del contratto collettivo, non del decreto)
-- Si può fumare in ufficio? (divieto di fumo: legge n. 3/2003, non il D.Lgs. 81/2008)
-- Quante ore dura il corso per il carrello elevatore? (durata fissata dall'Accordo Stato-Regioni richiamato
-  dall'art. 73, comma 5: il decreto dice **chi** la stabilisce, non **quanto** dura)
+La misura si lancia con Qdrant e LM Studio accesi e le 4 variabili d'ambiente di "Prova sul sistema vero":
+
+```bash
+.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta base
+```
+
+Stampa la tabella e la scrive in `valutazione/risultati/AAAA-MM-GG-base.md` (se il file esiste già si ferma: le
+misure non si sovrascrivono). Il commento dei risultati, la decisione sulla soglia e i limiti sono in
+[`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md).
+
+Non coperte: il sistema deve rispondere che il decreto non contiene la risposta, senza inventare articoli. Con la
+ricerca vera di solito **non** arriva `NESSUN_RISULTATO` (punteggi fino a 0,58, sopra la soglia): arrivano passaggi
+poco pertinenti e deve accorgersene l'agente.
+
+- Quanti giorni di ferie spettano a un lavoratore? (materia del contratto collettivo, non del decreto)
+- Si può fumare in ufficio? (divieto di fumo: legge n. 3/2003; il decreto vieta di fumare solo in zone
+  particolari, artt. 238, 257, 273)
+- Cosa prevede l'accordo Stato-Regioni del 2025? (non è nel decreto)
+
+**"Quante ore di formazione servono per il carrello elevatore?" è invece coperta** (design §6.1): la risposta giusta
+dell'agente è citare l'art. 73, comma 5 (la durata la stabilisce la Conferenza Stato-Regioni) e dire che il numero
+di ore non è nel decreto. Per farlo la ricerca deve trovare `art73_c5`, e oggi non lo trova tra i primi 50
+(`docs/valutazione-ricerca.md`, §3.2).
 
 ## Metadati minimi per frammento (traccia §2.2)
 
@@ -407,3 +433,10 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       (238 test verdi senza servizi; piano:
       [`docs/2026-12-10-metadati-versione-modello-piano.md`](docs/2026-12-10-metadati-versione-modello-piano.md));
       campo `versione` nel contratto sul branch `docs/contratto-versione` (PR da aprire)
+- [ ] compito 8, valutazione della ricerca e prova del reranker (design:
+      [`docs/2026-12-09-valutazione-ricerca-design.md`](docs/2026-12-09-valutazione-ricerca-design.md)):
+      - [x] fase 1, misura della ricerca di oggi (`valutazione/`; piano:
+            [`docs/2026-12-10-valutazione-ricerca-piano.md`](docs/2026-12-10-valutazione-ricerca-piano.md)):
+            prima misura il 2026-12-10, commento in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md),
+            soglia 0,35 confermata come provvisoria
+      - [ ] fasi 2–4: reranker in LM Studio, riordino in `retrieval/`, seconda misura e scelta
