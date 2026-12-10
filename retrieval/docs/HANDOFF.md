@@ -357,6 +357,7 @@ giorni**: pesare la semplicità).
 | Variabili dell'embedding in `.env.example` | **PR #5** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/5> (`docs/variabili-embedding`, `f665ff9`), revisori Federica e Gabriele. In attesa |
 | `.env` di Diego | **aggiornato** il 2026-12-09 (diciassettesima sessione) con le variabili della PR #5 |
 | Compito 7 (servizio `ingest` in Docker) | design `1871f91`, piano `0d9c4a5`, **eseguito**: Task 1 `b45a071`, correzione `4519b91`, Task 2 `56cb835`; **revisione finale fatta** (diciottesima sessione), correzioni `4abd50f`; 217 test verdi + 4 sul sistema vero. **Chiuso**: il codice arriva in `main` con la PR della ricerca vera |
+| Compito 8 (valutazione della ricerca) + reranker | percorso in 4 fasi (valutazione di oggi → reranker in LM Studio → rerank in `retrieval/` → rivalutazione e scelta). Design **approvato** (`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`), piano della fase 1 (`retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`, 4 Task) **da eseguire**: nessun Task fatto |
 | Compose (`extra_hosts`, Qdrant v1.20.3, `.dockerignore`) | **PR #6** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/6> (`app/compose-ingest`, `55a4e5a`), revisore Gabriele. In attesa |
 
 ### Branch
@@ -375,8 +376,10 @@ giorni**: pesare la semplicità).
   finale (`0a23ee0`)**, handoff quindicesima sessione (`76141bc`), **design del compito 7 (`1871f91`)**, **piano
   del compito 7 (`0d9c4a5`)**, handoff sedicesima sessione (`c5bf14c`), **Task 1 del compito 7 (`b45a071`)**,
   **correzione dell'attesa (`4519b91`)**, **Task 2 (`56cb835`)**, handoff diciassettesima sessione (`827dcf6`),
-  **correzioni della revisione finale del compito 7 (`4abd50f`)**, più il commit di fine diciottesima sessione con
-  questo HANDOFF. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
+  **correzioni della revisione finale del compito 7 (`4abd50f`)**, handoff diciottesima sessione (`4ffbfaa`,
+  `77dc32c`), **compito 8**: design in bozza + handoff (`97eae2a`), design rivisto (`5861cb7`), **design approvato
+  (`b2d9c94`)**, **piano della fase 1 (`d954acd`)**, handoff ventesima sessione (`bdc441c`), più il commit che
+  aggiorna questo elenco. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
   apre dopo il merge della PR #3 e la PR di `chunk.py` (oggi mostrerebbe anche parser e chunking). Revisioni
   finali fatte: compiti 5–6 su `e1df286..e505996`, compito 7 su `c5bf14c..56cb835`.
 - **`app/compose-ingest`** = `origin` (`55a4e5a`, da `main` `930b065`, solo `docker-compose.yml` e
