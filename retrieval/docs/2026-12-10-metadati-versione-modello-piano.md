@@ -30,8 +30,11 @@ non ce l'ha; il Qdrant in memoria dei test lo conserva in `get_collection(nome).
 - Il contratto si modifica **da `origin/main`** (la copia locale di `docs/contratti.md` è vecchia), su
   `docs/contratto-versione`. Push e PR solo con un sì esplicito di Diego.
 - Nomi, commenti e messaggi in italiano, type hint; ogni test nuovo visto fallire prima.
-- Test: `.venv/Scripts/python -m pytest retrieval/tests -q` (oggi **217 passed, 4 skipped**, da riverificare
-  all'inizio: va riportato il numero vero).
+- Test: `.venv/Scripts/python -m pytest retrieval/tests -q` (il 2026-12-10, dopo `d510573`: **224 passed,
+  4 skipped**; da riverificare all'inizio).
+- Ordine rispetto al compito 8: questo piano si esegue **prima** dei Task 2–4 del piano della fase 1
+  (`2026-12-10-valutazione-ricerca-piano.md`), così la misura vera si fa sulla collezione definitiva. Il vincolo
+  "non si cambia `search.py`" di quel piano vale per quel piano, non per questo.
 
 ## Punti da sorvegliare (non coperti da un test dedicato oltre a quelli indicati)
 

@@ -1,8 +1,41 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-10**, ventesima sessione (compito 8: design **approvato**, piano della fase 1
-scritto; `retrieval/indicizzazione` resta **locale**). Consegna del progetto: 16 dicembre 2026 (**mancano 6
-giorni**: pesare la semplicità).
+Ultimo aggiornamento: **2026-12-10**, ventunesima sessione (confronto con le slide L7–L8; design e piano di
+**versione e modello di embedding nei metadati**, da eseguire **prima** dei Task 2–4 della fase 1 del compito 8;
+`retrieval/indicizzazione` resta **locale**). Consegna del progetto: 16 dicembre 2026 (**mancano 6 giorni**:
+pesare la semplicità).
+
+## Ventunesima sessione (2026-12-10): confronto con le slide e metadati (versione, modello)
+
+- **Task 1 del piano della fase 1** (compito 8) risulta **fatto**: `cb2ae58` (31 casi in `retrieval/valutazione/casi.py`,
+  attesi verificati sul testo, `test_valutazione_casi.py`). Suite: **224 passed, 4 skipped**. Prossimo: Task 2.
+- **Confronto con le slide** del corso (`docs/Lezioni_7-8_RAG_teoria.md`, non versionato; c'è anche
+  `docs/Lezioni_7-8_RAG.md`, non versionato). Lezione 7 quasi tutta coperta; della lezione 8 c'è il contratto del
+  tool, mancano la parte di Federica (agente, MCP, controllo delle citazioni nell'host) e il RAG avanzato (non
+  richiesto dalla traccia). Spunti emersi, **non decisi** (da riprendere solo se resta tempo): `k` massimo 10
+  invece di 20 (budget di contesto: 20 × 1.500 caratteri ≈ 30.000 per chiamata); descrizione del tool che dica
+  cosa significa `NESSUN_RISULTATO`; nel README tra i limiti noti "niente overlap" e "una sola strategia di
+  chunking provata"; da segnalare a Federica: controllo delle citazioni nell'host, resource MCP con
+  `TITOLI_VALIDI`/`ALLEGATI_VALIDI`; a Gabriele: `extra_hosts` anche su `ingest` e `mcp_server` (già tra i minori).
+- **Decisione di Diego**: aggiungere **versione del testo** nei frammenti e **modello di embedding** nei metadati
+  della collezione. I contratti **si possono ancora cambiare**: Federica non ha cominciato a usarli (Diego,
+  2026-12-10); la modifica va comunque sul branch `docs/contratto-versione` da `origin/main`, PR a parte.
+- Versione = **opzione A** (Diego): data del testo consolidato letta dall'XML (`act/meta/identification/
+  FRBRExpression/FRBRdate`, oggi `2026-04-07`). Scartata B (vigenza 2026-11-30: non è nell'XML, andrebbe scritta a
+  mano). Approvate anche: collezione "completa" solo se coincidono numero di punti **e** metadati (la collezione
+  di oggi, senza metadati, si rifà da sola); `cerca_normativa` rifiuta un modello diverso da `EMBEDDING_MODEL`
+  (`SERVIZIO_NON_DISPONIBILE`, controllato prima dell'embedding).
+- **Verificato**: `metadata` in `create_collection` esiste da `qdrant-client` **1.16.0** (1.15.1 no); il Qdrant in
+  memoria lo conserva (`get_collection(nome).config.metadata`). Nell'XML ci sono **56** `FRBRExpression` (una per
+  allegato): serve il percorso esplicito.
+- **Design approvato** `retrieval/docs/2026-12-10-metadati-versione-modello-design.md` (`5f6d8f6`); **piano**
+  `retrieval/docs/2026-12-10-metadati-versione-modello-piano.md` (`d510573` + ritocco), 6 Task: (1) `parse.py`
+  `Decreto.versione`; (2) `Frammento.versione`; (3) metadati della collezione e completezza in `index.py`,
+  `conftest`, `requirements.txt>=1.16`; (4) controllo del modello in `search.py`; (5) contratto su
+  `docs/contratto-versione` (niente push); (6) README, HANDOFF e prova sul sistema vero (con Diego: Docker + LM
+  Studio). Nessun Task eseguito.
+- **Ordine deciso**: prima tutto il piano dei metadati, poi i Task 2–4 della fase 1 del compito 8 (la misura vera
+  si fa sulla collezione definitiva).
 
 ## Ventesima sessione (2026-12-10): design approvato e piano della fase 1
 
@@ -357,7 +390,8 @@ giorni**: pesare la semplicità).
 | Variabili dell'embedding in `.env.example` | **PR #5** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/5> (`docs/variabili-embedding`, `f665ff9`), revisori Federica e Gabriele. In attesa |
 | `.env` di Diego | **aggiornato** il 2026-12-09 (diciassettesima sessione) con le variabili della PR #5 |
 | Compito 7 (servizio `ingest` in Docker) | design `1871f91`, piano `0d9c4a5`, **eseguito**: Task 1 `b45a071`, correzione `4519b91`, Task 2 `56cb835`; **revisione finale fatta** (diciottesima sessione), correzioni `4abd50f`; 217 test verdi + 4 sul sistema vero. **Chiuso**: il codice arriva in `main` con la PR della ricerca vera |
-| Compito 8 (valutazione della ricerca) + reranker | percorso in 4 fasi (valutazione di oggi → reranker in LM Studio → rerank in `retrieval/` → rivalutazione e scelta). Design **approvato** (`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`), piano della fase 1 (`retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`, 4 Task) **da eseguire**: nessun Task fatto |
+| Compito 8 (valutazione della ricerca) + reranker | percorso in 4 fasi (valutazione di oggi → reranker in LM Studio → rerank in `retrieval/` → rivalutazione e scelta). Design **approvato** (`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`), piano della fase 1 (`retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`, 4 Task): **Task 1 fatto** (`cb2ae58`), Task 2–4 da eseguire **dopo** il piano dei metadati |
+| Versione e modello di embedding nei metadati | design **approvato** (`retrieval/docs/2026-12-10-metadati-versione-modello-design.md`, `5f6d8f6`), piano (`retrieval/docs/2026-12-10-metadati-versione-modello-piano.md`, 6 Task) **da eseguire**: nessun Task fatto. Comprende la modifica del contratto su `docs/contratto-versione` |
 | Compose (`extra_hosts`, Qdrant v1.20.3, `.dockerignore`) | **PR #6** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/6> (`app/compose-ingest`, `55a4e5a`), revisore Gabriele. In attesa |
 
 ### Branch
@@ -378,8 +412,9 @@ giorni**: pesare la semplicità).
   **correzione dell'attesa (`4519b91`)**, **Task 2 (`56cb835`)**, handoff diciassettesima sessione (`827dcf6`),
   **correzioni della revisione finale del compito 7 (`4abd50f`)**, handoff diciottesima sessione (`4ffbfaa`,
   `77dc32c`), **compito 8**: design in bozza + handoff (`97eae2a`), design rivisto (`5861cb7`), **design approvato
-  (`b2d9c94`)**, **piano della fase 1 (`d954acd`)**, handoff ventesima sessione (`bdc441c`), più il commit che
-  aggiorna questo elenco. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
+  (`b2d9c94`)**, **piano della fase 1 (`d954acd`)**, handoff ventesima sessione (`bdc441c`, `bea57a9`), **Task 1
+  della fase 1 (`cb2ae58`)**, **design dei metadati (`5f6d8f6`)**, **piano dei metadati (`d510573`)**, più il commit
+  dell'handoff della ventunesima sessione. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
   apre dopo il merge della PR #3 e la PR di `chunk.py` (oggi mostrerebbe anche parser e chunking). Revisioni
   finali fatte: compiti 5–6 su `e1df286..e505996`, compito 7 su `c5bf14c..56cb835`.
 - **`app/compose-ingest`** = `origin` (`55a4e5a`, da `main` `930b065`, solo `docker-compose.yml` e
@@ -544,9 +579,15 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
    e. ~~Revisione finale del compito 7~~: **fatta** (diciottesima sessione, `4abd50f`; opzione 3; cartella del
       piano cancellata).
    f. Seguire la PR #6 (Gabriele): se chiede modifiche, si cambiano su `app/compose-ingest`.
-   g. **Compito 8 + reranker** (in corso): leggere **`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`**
+   g0. **Versione e modello nei metadati** (PRIMA di 4g): eseguire tutto il piano
+      `retrieval/docs/2026-12-10-metadati-versione-modello-piano.md` (design
+      `2026-12-10-metadati-versione-modello-design.md`) con `superpowers:executing-plans`, dal Task 1. Il Task 5
+      crea `docs/contratto-versione` da `origin/main` (niente push senza ok); il Task 6 richiede Docker e LM Studio
+      accesi (prova sul sistema vero, con Diego).
+   g. **Compito 8 + reranker** (in corso, **dopo** 4g0): leggere **`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`**
       (percorso in 4 fasi e regole fisse del confronto, **approvato**) e il piano della fase 1
-      `retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`: eseguirlo con `superpowers:executing-plans`.
+      `retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`: eseguirlo con `superpowers:executing-plans` dal
+      **Task 2** (il Task 1 è fatto, `cb2ae58`).
    h. Quando arriva la PR della ricerca vera: decidere con Diego se correggere prima i minori rimandati del
       compito 7 (soprattutto 1 e 5, poco costosi).
 5. Branch piccolo per i rinvii a parentesi singole.
@@ -706,15 +747,18 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Ventesima sessione", "Branch" e "Cose da fare", punti 1-3, 4f-4h e 6), il design
-retrieval/docs/2026-12-09-valutazione-ricerca-design.md (percorso in 4 fasi: valutazione, reranker) e il
-piano retrieval/docs/2026-12-10-valutazione-ricerca-piano.md.
+(soprattutto "Ventunesima sessione", "Branch" e "Cose da fare", punti 1-3, 4f, 4g0, 4g, 4h e 6).
 Siamo sul branch retrieval/indicizzazione (locale, resta così).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4, #5 e #6
 (se la #3 è unita: punto 8 e PR di chunk.py, vedi punto 2).
 
-Poi eseguiamo il piano della fase 1 con superpowers:executing-plans, in sessione, dal primo Task non
-fatto, con la pausa e il riepilogo alla fine di ogni Task.
+Poi eseguiamo due piani, in quest'ordine, con superpowers:executing-plans, in sessione, con la pausa e il
+riepilogo alla fine di ogni Task:
+1. retrieval/docs/2026-12-10-metadati-versione-modello-piano.md (design
+   retrieval/docs/2026-12-10-metadati-versione-modello-design.md), tutti i Task dal primo non fatto.
+   Il Task 6 (prova sul sistema vero) lo facciamo insieme: dimmi quando accendere Docker e LM Studio.
+2. retrieval/docs/2026-12-10-valutazione-ricerca-piano.md (design
+   retrieval/docs/2026-12-09-valutazione-ricerca-design.md), dal Task 2 (il Task 1 è fatto, cb2ae58).
 Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
