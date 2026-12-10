@@ -7,6 +7,8 @@ test_parse_decreto.py.
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
+
 from retrieval.ingest.parse import (
     Comma,
     Lettera,
@@ -329,10 +331,19 @@ def _capitolo(num: str, heading: str, *articoli: str) -> str:
     return f"<chapter><num>{num}</num><heading>{heading}</heading>{interno}</chapter>"
 
 
-def _decreto(cartella: Path, capitoli: str, allegati: str = "") -> Path:
-    """Scrive un piccolo XML Akoma Ntoso nella cartella temporanea del test e ne restituisce il percorso."""
+def _decreto(cartella: Path, capitoli: str, allegati: str = "", versione: str | None = "2026-04-07") -> Path:
+    """Scrive un piccolo XML Akoma Ntoso nella cartella temporanea del test e ne restituisce il percorso.
+
+    `versione`: data scritta in <meta> come nel file vero (FRBRExpression/FRBRdate); None = niente <meta>.
+    """
+    meta = (
+        f'<meta><identification><FRBRExpression><FRBRdate date="{versione}" name=""/>'
+        "</FRBRExpression></identification></meta>"
+        if versione is not None
+        else ""
+    )
     xml = (
-        f'<akomaNtoso xmlns="{NS}"><act><body>{capitoli}</body>'
+        f'<akomaNtoso xmlns="{NS}"><act>{meta}<body>{capitoli}</body>'
         f"<attachments>{allegati}</attachments></act></akomaNtoso>"
     )
     percorso = cartella / "decreto.xml"
@@ -371,6 +382,27 @@ def test_legge_gli_allegati_in_ordine(tmp_path: Path) -> None:
     allegato = '<attachment><doc name="Allegato I"><mainBody><p>ALLEGATO I\nNome</p></mainBody></doc></attachment>'
     decreto = leggi_decreto(_decreto(tmp_path, _capitolo("Titolo I", "PRINCIPI COMUNI", "1"), allegato))
     assert [a.numero for a in decreto.allegati] == ["I"]
+
+
+# --- versione del testo (data del consolidato in <meta>) ------------------------------
+
+
+def test_versione_letta_dal_meta(tmp_path: Path) -> None:
+    percorso = _decreto(tmp_path, _capitolo("Titolo I", "PRINCIPI COMUNI", "1"))
+    assert leggi_decreto(percorso).versione == "2026-04-07"
+
+
+def test_versione_mancante_errore(tmp_path: Path) -> None:
+    # Meglio fermare l'ingestion che scrivere frammenti senza versione.
+    percorso = _decreto(tmp_path, _capitolo("Titolo I", "PRINCIPI COMUNI", "1"), versione=None)
+    with pytest.raises(ValueError, match="FRBRdate"):
+        leggi_decreto(percorso)
+
+
+def test_versione_non_valida_errore(tmp_path: Path) -> None:
+    percorso = _decreto(tmp_path, _capitolo("Titolo I", "PRINCIPI COMUNI", "1"), versione="2026-13-45")
+    with pytest.raises(ValueError, match="2026-13-45"):
+        leggi_decreto(percorso)
 
 
 # --- separa_commi_incollati --------------------------------------------------------

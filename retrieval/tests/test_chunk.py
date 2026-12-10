@@ -332,6 +332,7 @@ def test_crea_frammenti_ordine() -> None:
         ],
         allegati=[_allegato("IV", "R", "Riga.")],
         avvisi=[],
+        versione="2026-04-07",
     )
     assert [f.id for f in crea_frammenti(decreto)] == ["art73_c1", "allIV_p1"]
 
@@ -341,6 +342,6 @@ def test_id_ripetuti_errore() -> None:
     # il primo, perdendo testo in silenzio. Meglio fermare l'ingestion con gli id ripetuti nel messaggio.
     # Oggi non succede (il parser lo segnala solo con un avviso; revisione finale, importante 1).
     commi = [Comma(None, "Primo.", []), Comma(None, "Secondo.", [])]
-    decreto = Decreto(articoli=[_articolo("5", "R", commi)], allegati=[], avvisi=[])
+    decreto = Decreto(articoli=[_articolo("5", "R", commi)], allegati=[], avvisi=[], versione="2026-04-07")
     with pytest.raises(ValueError, match="art5"):
         crea_frammenti(decreto)

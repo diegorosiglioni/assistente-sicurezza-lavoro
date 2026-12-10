@@ -9,6 +9,7 @@ Design: retrieval/docs/2026-12-01-parse-design.md.
 """
 
 import argparse
+import datetime
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -67,6 +68,7 @@ class Decreto:
     articoli: list[Articolo]
     allegati: list[Allegato]
     avvisi: list[str]  # casi non interpretabili con certezza
+    versione: str  # data (ISO AAAA-MM-GG) del testo consolidato, es. "2026-04-07"
 
 
 @dataclass(frozen=True)
@@ -438,6 +440,26 @@ def _apri_livello(
     return replace(posizione, sezione=numero, sezione_nome=nome)
 
 
+def _leggi_versione(radice: ET.Element, percorso: Path) -> str:
+    """Data del testo consolidato (ultima modifica incorporata), in formato ISO "AAAA-MM-GG".
+
+    Si legge da act/meta/identification/FRBRExpression/FRBRdate con il percorso esplicito: nel file ci sono
+    altri FRBRdate (quello di FRBRWork è la data del decreto originale, 2008-04-09) e un FRBRExpression per
+    ogni allegato. Se manca o non è una data valida si solleva ValueError: meglio fermare l'ingestion che
+    scrivere frammenti senza versione.
+    """
+    percorso_tag = "/".join(_tag(t) for t in ("act", "meta", "identification", "FRBRExpression", "FRBRdate"))
+    elemento = radice.find(percorso_tag)
+    data = elemento.get("date") if elemento is not None else None
+    if data is None:
+        raise ValueError(f"{percorso}: manca la data del testo (FRBRExpression/FRBRdate)")
+    try:
+        # fromisoformat controlla anche che la data esista (niente mese 13); isoformat la riscrive uguale.
+        return datetime.date.fromisoformat(data).isoformat()
+    except ValueError:
+        raise ValueError(f"{percorso}: data del testo non valida in FRBRExpression/FRBRdate: {data!r}") from None
+
+
 def leggi_decreto(percorso: Path) -> Decreto:
     """Legge tutto il decreto: articoli con la loro posizione, allegati e avvisi.
 
@@ -445,6 +467,7 @@ def leggi_decreto(percorso: Path) -> Decreto:
     dove si trova un articolo si scorrono i <chapter> in ordine ricordando cosa si è aperto prima.
     """
     radice = ET.parse(percorso).getroot()
+    versione = _leggi_versione(radice, percorso)
     avvisi: list[str] = []
     articoli: list[Articolo] = []
     posizione: Posizione | None = None
@@ -465,7 +488,7 @@ def leggi_decreto(percorso: Path) -> Decreto:
             articoli.append(leggi_articolo(elemento, posizione, avvisi))
 
     allegati = [leggi_allegato(doc, avvisi) for doc in radice.iterfind(f".//{_tag('attachments')}//{_tag('doc')}")]
-    return Decreto(articoli=articoli, allegati=allegati, avvisi=avvisi)
+    return Decreto(articoli=articoli, allegati=allegati, avvisi=avvisi, versione=versione)
 
 
 # --- Comando di controllo ------------------------------------------------------------
@@ -486,6 +509,7 @@ def main(argv: list[str] | None = None) -> None:
     articoli, allegati = decreto.articoli, decreto.allegati
     commi = [c for a in articoli for c in a.commi]
 
+    print(f"Versione del testo: {decreto.versione}")
     print(f"Titoli: {len({a.titolo for a in articoli})}")
     print(f"Articoli: {len(articoli)} (abrogati: {sum(a.abrogato for a in articoli)})")
     print(f"Commi: {len(commi)}, lettere: {sum(len(c.lettere) for c in commi)}")
