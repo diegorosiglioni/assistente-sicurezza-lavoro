@@ -8,12 +8,25 @@ sarà quella con il reranker, senza cambiare niente qui. Le funzioni di questo m
 servizi, niente file): i test le provano con ricerche e orologi finti.
 """
 
+import argparse
+import subprocess
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
 from statistics import mean
 
-from retrieval.valutazione.casi import Caso
+from qdrant_client import QdrantClient
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
+
+from retrieval import search
+from retrieval.configurazione import ErroreConfigurazione, variabile_obbligatoria
+from retrieval.ingest.chunk import crea_frammenti
+from retrieval.ingest.index import collezione_completa, metadati_collezione
+from retrieval.ingest.parse import PERCORSO_PREDEFINITO, leggi_decreto
+from retrieval.valutazione.casi import CASI, Caso
 
 # (query, titolo, allegato, n) -> [(id, punteggio), ...] dal punteggio più alto.
 Ricerca = Callable[[str, str | None, str | None, int], list[tuple[str, float]]]
@@ -176,3 +189,122 @@ def tabella_markdown(intestazione: dict[str, str], misure: list[Misura], soglia:
         "",
     ]
     return "\n".join(righe)
+
+
+# --- Il comando: python -m retrieval.valutazione.valuta --etichetta base --------------------------
+
+# I file dei risultati (versionati): uno per misura, AAAA-MM-GG-<etichetta>.md, mai sovrascritti.
+CARTELLA_RISULTATI: Path = Path(__file__).parent / "risultati"
+
+
+def ricerca_base(query: str, titolo: str | None, allegato: str | None, n: int) -> list[tuple[str, float]]:
+    """La ricerca di oggi (embedding + Qdrant), senza soglia e con `n` candidati.
+
+    Si chiama search._cerca e non cerca_normativa (design §7): il contratto limita k a 20 e applica la
+    soglia, mentre qui servono 50 candidati e tutti i punteggi. Gli errori non diventano un campo
+    `errore`: si propagano, e main si ferma dicendo in quale caso.
+    """
+    return [(r["id"], r["punteggio"]) for r in search._cerca(query, titolo, allegato, n)]
+
+
+# Etichetta → ricerca da misurare. La fase 3 aggiungerà "reranker"; "base" deve restare, così la misura
+# di oggi si può rifare uguale anche dopo (regola 1 del confronto).
+RICERCHE: dict[str, Ricerca] = {"base": ricerca_base}
+
+
+def controlla_servizi() -> dict[str, str]:
+    """Controlla variabili e collezione prima di misurare; restituisce le righe per l'intestazione.
+
+    La collezione deve essere COMPLETA (stessi frammenti e stessi metadati dell'ingestion: modello e versione
+    del testo): su una collezione parziale le posizioni non varrebbero nulla. LM Studio non si controlla qui:
+    se è spento, si ferma la ricerca di riscaldamento, con il suo messaggio.
+    In caso di problema SystemExit("Errore: ..."), come index.py.
+    """
+    try:
+        url = variabile_obbligatoria("QDRANT_URL")
+        nome = variabile_obbligatoria("QDRANT_COLLECTION")
+        variabile_obbligatoria("EMBEDDING_BASE_URL")  # la usa la ricerca: meglio fermarsi subito se manca
+        modello = variabile_obbligatoria("EMBEDDING_MODEL")
+    except ErroreConfigurazione as e:
+        raise SystemExit(f"Errore: {e}") from e
+
+    decreto = leggi_decreto(PERCORSO_PREDEFINITO)
+    attesi = len(crea_frammenti(decreto))
+    # check_compatibility=False: niente richiesta di versione in più (come search.py).
+    client = QdrantClient(url=url, check_compatibility=False)
+    try:
+        completa = collezione_completa(client, nome, attesi, metadati_collezione(modello, decreto.versione))
+    except (ResponseHandlingException, UnexpectedResponse) as e:
+        raise SystemExit(f"Errore: Qdrant non raggiungibile ({url}): {e}") from e
+    if not completa:
+        raise SystemExit(
+            f"Errore: la collezione {nome} non è completa (servono {attesi} punti con modello {modello} e "
+            f"versione {decreto.versione}): rilanciare l'ingestion (python -m retrieval.ingest.index)."
+        )
+    return {"modello": modello, "versione": decreto.versione, "collezione": nome, "punti": str(attesi)}
+
+
+def _commit() -> str:
+    """Commit corrente (git rev-parse --short HEAD), per sapere quale codice ha prodotto la misura."""
+    try:
+        uscita = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True,
+            cwd=Path(__file__).parent,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return "sconosciuto"  # git assente o non è una repo: la misura vale lo stesso
+    return uscita.stdout.strip()
+
+
+def _cerca_o_fermati(caso: Caso, ricerca: Ricerca) -> Misura:
+    """misura_caso, ma un errore della ricerca ferma tutto dicendo in quale caso (niente misure a metà)."""
+    try:
+        return misura_caso(caso, ricerca)
+    except Exception as e:  # noqa: BLE001 - qualunque errore: la misura non sarebbe completa
+        raise SystemExit(f"Errore durante la ricerca (caso {caso.codice}): {e or type(e).__name__}") from e
+
+
+def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, oggi: date | None = None) -> Path:
+    """Misura la ricerca scelta da --etichetta su tutti i CASI e scrive il file dei risultati.
+
+    `argv`, `cartella` e `oggi` servono ai test (None = riga di comando, cartella vera, data di oggi).
+    Restituisce il percorso del file scritto.
+    """
+    parser = argparse.ArgumentParser(description="Valutazione della ricerca sui casi fissi (design §6-§7).")
+    parser.add_argument("--etichetta", required=True, choices=RICERCHE, help="quale ricerca misurare")
+    etichetta = parser.parse_args(argv).etichetta
+    ricerca = RICERCHE[etichetta]
+    oggi = oggi or date.today()
+
+    servizi = controlla_servizi()
+    percorso = cartella / f"{oggi.isoformat()}-{etichetta}.md"
+    if percorso.exists():  # PRIMA di qualunque ricerca: regola 4, mai sovrascrivere una misura
+        raise SystemExit(f"Errore: {percorso} esiste già: le misure non si sovrascrivono (regola 4 del design).")
+
+    # Riscaldamento: il primo embedding di LM Studio può essere lento (modello che "si sveglia");
+    # questa ricerca non entra nei tempi né nei risultati.
+    _cerca_o_fermati(CASI[0], ricerca)
+    misure = [_cerca_o_fermati(caso, ricerca) for caso in CASI]
+
+    intestazione = {
+        "data": oggi.isoformat(),
+        "commit": _commit(),
+        "etichetta": etichetta,
+        **servizi,
+        "soglia": f"{search._soglia():.2f}",
+        "candidati": str(CANDIDATI),
+    }
+    testo = tabella_markdown(intestazione, misure, search._soglia())
+    cartella.mkdir(parents=True, exist_ok=True)
+    # "x": crea il file e fallisce se esiste già (seconda protezione, se due misure partono insieme).
+    # newline="\n": su Windows niente CRLF nel file versionato.
+    with open(percorso, "x", encoding="utf-8", newline="\n") as f:
+        f.write(testo)
+    sys.stdout.reconfigure(encoding="utf-8")  # console di Windows: "—", "°", "sì"
+    print(testo)
+    print(f"Scritto {percorso}")
+    return percorso
+
+
+if __name__ == "__main__":
+    main()

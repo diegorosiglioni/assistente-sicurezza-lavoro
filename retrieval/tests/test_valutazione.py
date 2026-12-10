@@ -4,15 +4,23 @@ Ricerche e orologi sono finti, con valori scritti a mano: così si controllano p
 senza Qdrant né LM Studio (la misura vera è un comando lanciato a mano, design §8).
 """
 
-import pytest
+from datetime import date
 
-from retrieval.valutazione.casi import Caso
+import httpx
+import pytest
+from qdrant_client.http.exceptions import ResponseHandlingException
+
+from retrieval import search
+from retrieval.valutazione import valuta
+from retrieval.valutazione.casi import CASI, Caso
 from retrieval.valutazione.valuta import (
     CANDIDATI,
     Misura,
     e_atteso,
+    main,
     misura_caso,
     posizione,
+    ricerca_base,
     riepilogo_forma,
     tabella_markdown,
 )
@@ -153,3 +161,128 @@ def test_tabella_markdown_mrr():
     testo = tabella_markdown({}, _misure_esempio((0.50, 0.38)), soglia=0.35)
     assert "MRR: 0.354" in testo  # (1 + 1/3 + 1/12) / 4 = 0.3541...
     assert "al 1° posto: 1, nei primi 5: 2, nei primi 20: 3, nei primi 50: 3 (su 4)" in testo
+
+
+# --- main: il comando (con servizi finti) ------------------------------------------------------
+
+OGGI = date(2026, 12, 10)
+INTESTAZIONE_FINTA = {"modello": "modello-finto", "collezione": "prova", "punti": "2322"}
+
+
+@pytest.fixture
+def ricerca_finta(monkeypatch):
+    """Sostituisce la ricerca "base" e il controllo dei servizi; registra le domande ricevute."""
+    chiamate: list[str] = []
+
+    def ricerca(query, titolo, allegato, n):
+        chiamate.append(query)
+        return [("art17", 0.71), ("art18_c1_a", 0.65)]
+
+    monkeypatch.setitem(valuta.RICERCHE, "base", ricerca)
+    monkeypatch.setattr(valuta, "controlla_servizi", lambda: dict(INTESTAZIONE_FINTA))
+    return chiamate
+
+
+def test_main_scrive_il_file(ricerca_finta, tmp_path):
+    scritto = main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
+    assert scritto == tmp_path / "2026-12-10-base.md"
+    testo = scritto.read_text(encoding="utf-8")
+    assert "- **etichetta**: base" in testo
+    assert "- **candidati**: 50" in testo
+    assert "- **modello**: modello-finto" in testo
+    for caso in CASI:
+        assert f"| {caso.codice} |" in testo
+
+
+def test_main_riscalda_prima_di_misurare(ricerca_finta, tmp_path):
+    # Il primo embedding di LM Studio può essere lento ("si sveglia"): una ricerca in più, esclusa
+    # dai tempi, prima delle misure.
+    main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
+    assert len(ricerca_finta) == len(CASI) + 1 == 32
+    assert ricerca_finta[0] == CASI[0].domanda
+
+
+def test_main_non_sovrascrive(ricerca_finta, tmp_path):
+    # Regola 4 del confronto: ogni misura ha il suo file, mai sovrascritto.
+    vecchio = tmp_path / "2026-12-10-base.md"
+    vecchio.write_text("misura di stamattina", encoding="utf-8")
+    with pytest.raises(SystemExit, match="esiste già"):
+        main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
+    assert ricerca_finta == []  # fermo PRIMA di qualunque ricerca
+    assert vecchio.read_text(encoding="utf-8") == "misura di stamattina"
+
+
+def test_main_etichetta_sconosciuta(ricerca_finta, tmp_path):
+    with pytest.raises(SystemExit):
+        main(["--etichetta", "pippo"], cartella=tmp_path, oggi=OGGI)
+    assert ricerca_finta == []
+
+
+def test_main_errore_della_ricerca(monkeypatch, tmp_path):
+    # LM Studio spento a metà (o altro): un messaggio che dice il caso, non un traceback.
+    def ricerca_guasta(query, titolo, allegato, n):
+        raise search.ErroreEmbedding("Servizio di embedding non raggiungibile")
+
+    monkeypatch.setitem(valuta.RICERCHE, "base", ricerca_guasta)
+    monkeypatch.setattr(valuta, "controlla_servizi", lambda: dict(INTESTAZIONE_FINTA))
+    with pytest.raises(SystemExit, match=rf"^Errore durante la ricerca \(caso {CASI[0].codice}\): Servizio"):
+        main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
+    assert list(tmp_path.iterdir()) == []  # nessun file a metà
+
+
+# --- controlla_servizi (vero, con variabili e Qdrant finti) ---------------------------------------
+
+
+def _imposta_variabili(monkeypatch) -> None:
+    for nome, valore in (("QDRANT_URL", "http://qdrant:6333"), ("QDRANT_COLLECTION", "prova"),
+                         ("EMBEDDING_BASE_URL", "http://lm:1234/v1"), ("EMBEDDING_MODEL", "modello-finto")):
+        monkeypatch.setenv(nome, valore)
+
+
+def test_main_variabile_mancante(tmp_path):
+    # La fixture autouse ambiente_pulito ha tolto le variabili: ci si ferma con il nome della prima.
+    with pytest.raises(SystemExit, match=r"^Errore: .*QDRANT_URL"):
+        main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
+
+
+def test_main_collezione_incompleta(monkeypatch, tmp_path):
+    # Ingestion interrotta (o fatta con un altro modello): misurare non avrebbe senso.
+    _imposta_variabili(monkeypatch)
+    ricevuti = {}
+
+    def completa_finta(client, nome, attesi, metadati):
+        ricevuti.update(nome=nome, attesi=attesi, metadati=metadati)
+        return False
+
+    monkeypatch.setattr(valuta, "collezione_completa", completa_finta)
+    with pytest.raises(SystemExit, match=r"^Errore: .*non è completa.*ingestion"):
+        main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
+    # Confronto con i frammenti veri e con i metadati (modello e versione) dell'ingestion.
+    assert ricevuti == {"nome": "prova", "attesi": 2322,
+                        "metadati": {"modello_embedding": "modello-finto", "versione": "2026-04-07"}}
+
+
+def test_main_qdrant_spento(monkeypatch, tmp_path):
+    _imposta_variabili(monkeypatch)
+
+    def spento(client, nome, attesi, metadati):
+        raise ResponseHandlingException(httpx.ConnectError("connessione rifiutata"))
+
+    monkeypatch.setattr(valuta, "collezione_completa", spento)
+    with pytest.raises(SystemExit, match=r"^Errore: Qdrant non raggiungibile \(http://qdrant:6333\)"):
+        main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
+
+
+# --- ricerca_base -----------------------------------------------------------------------------------
+
+
+def test_ricerca_base_converte(monkeypatch):
+    ricevuti = []
+
+    def cerca_finta(query, titolo, allegato, k):
+        ricevuti.append((query, titolo, allegato, k))
+        return [{"id": "art17", "punteggio": 0.71, "testo": "..."}, {"id": "art18_c1_a", "punteggio": 0.65}]
+
+    monkeypatch.setattr(search, "_cerca", cerca_finta)
+    assert ricerca_base("nomina del medico", "I", None, 50) == [("art17", 0.71), ("art18_c1_a", 0.65)]
+    assert ricevuti == [("nomina del medico", "I", None, 50)]
