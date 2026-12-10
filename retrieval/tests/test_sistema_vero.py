@@ -5,8 +5,8 @@ servizi sono spenti, le variabili mancano o l'ingestion non è completa: vedi la
 `ambiente_vero` in conftest.py. Senza Docker e LM Studio la suite resta verde ("4 skipped").
 
 Per farli girare davvero (PowerShell, dalla radice della repo, servizi accesi e ingestion fatta):
-    $env:EMBEDDING_BASE_URL="http://localhost:1234/v1"; $env:EMBEDDING_MODEL="text-embedding-bge-m3"
-    $env:QDRANT_URL="http://localhost:6333"; $env:QDRANT_COLLECTION="dlgs81_2008"
+    $env:EMBEDDING_BASE_URL="http://127.0.0.1:1234/v1"; $env:EMBEDDING_MODEL="text-embedding-bge-m3"
+    $env:QDRANT_URL="http://127.0.0.1:6333"; $env:QDRANT_COLLECTION="dlgs81_2008"
     .venv/Scripts/python -m pytest retrieval/tests/test_sistema_vero.py -v -rs
 
 La soglia è forzata a 0 in ogni test: qui si controlla l'ORDINE dei risultati (la ricerca per

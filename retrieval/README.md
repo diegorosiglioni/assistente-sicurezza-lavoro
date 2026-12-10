@@ -250,7 +250,7 @@ lotti di 32 e li scrive in una collezione **Qdrant**:
   registrati alla creazione (servono `qdrant-client` ≥ 1.16 e un Qdrant che li conservi). Stanno nella collezione
   e non in un file a parte, così nascono e spariscono con i vettori. Li usano l'idempotenza (qui sotto) e il
   controllo del modello di `cerca_normativa`. Per vederli:
-  `curl -s http://localhost:6333/collections/dlgs81_2008` (campo `result.config.metadata`).
+  `curl -s http://127.0.0.1:6333/collections/dlgs81_2008` (campo `result.config.metadata`).
 
 ```bash
 python -m retrieval.ingest.index            # salta se la collezione è già completa
@@ -281,15 +281,20 @@ Limiti noti:
 ### Prova sul sistema vero (da Windows, fuori dai container)
 
 Servono **Docker Desktop** acceso (per Qdrant) e **LM Studio** acceso sull'host con `text-embedding-bge-m3`
-caricato (contesto ≥ 2.048 token). Fuori dai container gli indirizzi sono `localhost` (dentro sarebbero `qdrant`
+caricato (contesto ≥ 2.048 token). Fuori dai container gli indirizzi sono `127.0.0.1` (dentro sarebbero `qdrant`
 e `host.docker.internal`). Tutto dalla radice della repo.
+
+**`127.0.0.1`, non `localhost`**: su Windows `localhost` prova prima l'indirizzo IPv6 `::1`, ma LM Studio ascolta
+solo su IPv4 (`127.0.0.1`); la connessione è rifiutata e Windows rinuncia dopo circa 2 s, poi passa a IPv4. Ogni
+ricerca costava così ~2,7 s invece di ~0,65 s (misurato il 2026-12-10, `docs/valutazione-ricerca.md` §6). Nei
+container non succede: `host.docker.internal` è IPv4.
 
 ```bash
 # Git Bash
 docker compose up -d qdrant        # solo Qdrant (porta 6333, dati nel volume qdrant_data)
-curl -s http://localhost:6333/collections
-export QDRANT_URL=http://localhost:6333 QDRANT_COLLECTION=dlgs81_2008 \
-       EMBEDDING_BASE_URL=http://localhost:1234/v1 EMBEDDING_MODEL=text-embedding-bge-m3
+curl -s http://127.0.0.1:6333/collections
+export QDRANT_URL=http://127.0.0.1:6333 QDRANT_COLLECTION=dlgs81_2008 \
+       EMBEDDING_BASE_URL=http://127.0.0.1:1234/v1 EMBEDDING_MODEL=text-embedding-bge-m3
 export PYTHONIOENCODING=utf-8      # facoltativo: senza, Git Bash stampa "gi�" invece di "già"
 .venv/Scripts/python -m retrieval.ingest.index                                  # ingestion
 .venv/Scripts/python -m pytest retrieval/tests/test_sistema_vero.py -v -rs      # test sul sistema vero
@@ -298,8 +303,8 @@ export PYTHONIOENCODING=utf-8      # facoltativo: senza, Git Bash stampa "gi�"
 ```powershell
 # PowerShell
 docker compose up -d qdrant
-$env:QDRANT_URL="http://localhost:6333"; $env:QDRANT_COLLECTION="dlgs81_2008"
-$env:EMBEDDING_BASE_URL="http://localhost:1234/v1"; $env:EMBEDDING_MODEL="text-embedding-bge-m3"
+$env:QDRANT_URL="http://127.0.0.1:6333"; $env:QDRANT_COLLECTION="dlgs81_2008"
+$env:EMBEDDING_BASE_URL="http://127.0.0.1:1234/v1"; $env:EMBEDDING_MODEL="text-embedding-bge-m3"
 .venv/Scripts/python -m retrieval.ingest.index
 .venv/Scripts/python -m pytest retrieval/tests/test_sistema_vero.py -v -rs
 ```
@@ -311,10 +316,10 @@ metadati: la collezione del giorno prima (senza metadati) è stata rifatta **da 
 [`tests/test_sistema_vero.py`](tests/test_sistema_vero.py) **leggono soltanto** e si **saltano da soli**
 (`skipped`, con il motivo se si usa `-rs`) se manca una variabile, LM Studio o Qdrant non rispondono o la
 collezione non è completa: senza servizi la suite resta verde. Con una variabile impostata e un servizio spento
-il salto impiega 10–20 s (su Windows `localhost` prova prima IPv6 e poi IPv4).
+il salto impiega 10–20 s (misurato con `localhost`, che su Windows prova prima IPv6 e poi IPv4).
 
 Anche da qui l'ingestion **aspetta Qdrant**: se è spento non si ferma subito, ma stampa
-`In attesa di Qdrant (http://localhost:6333)...` e dà l'errore dopo circa 30 s (vedi "Attesa di Qdrant" nella
+`In attesa di Qdrant (http://127.0.0.1:6333)...` e dà l'errore dopo circa 30 s (vedi "Attesa di Qdrant" nella
 sezione seguente).
 
 ### Con Docker (servizio `ingest`)
