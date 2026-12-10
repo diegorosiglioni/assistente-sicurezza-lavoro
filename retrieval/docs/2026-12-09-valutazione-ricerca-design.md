@@ -242,6 +242,26 @@ Riepilogo, separato per forma (utente / agente):
   `bge-reranker-v2-m3` (serve PyTorch), un servizio a parte nel Compose (file di Gabriele). **Vincolo**:
   `search.py` gira nel container `mcp_server` di Federica, quindi ogni libreria in `retrieval/requirements.txt`
   finisce nella sua immagine (da concordare con lei).
+- **Fase 2: esito (2026-12-10, provato sul portatile di Diego)**.
+  - **LM Studio non fa reranking**. Il modello `gpustack/bge-reranker-v2-m3-GGUF` (Q8_0) si scarica e LM Studio lo
+    carica come **embedding** (`text-embedding-bge-reranker-v2-m3`); `/v1/rerank`, `/api/v0/rerank`, `/rerank`,
+    `/v1/reranking` rispondono "Unexpected endpoint or method"; `/v1/embeddings` dà un vettore di 1.024 numeri anche
+    con domanda e frammento uniti (`</s></s>`): manca l'ultimo strato che dà il voto. Le richieste per aggiungerlo
+    sono aperte (lmstudio-ai/lms#167, #521; lmstudio-bug-tracker#470; docs#162; ultimo commento 2026-11-28).
+  - **`llama-server` di llama.cpp sì** (il motore dentro LM Studio; release ufficiale `b12977` = `v1.1.1`, zip con
+    impronta SHA-256 controllata), con lo **stesso file GGUF**: `llama-server -m <gguf> --reranking --host 127.0.0.1
+    --port 8081 -c 8192 -np 1 -b 4096 -ub 4096 [-ngl 99]` (`-ub` ≥ token della coppia più lunga: il frammento più
+    lungo è ~1.800 token). Chiamata: `POST /v1/rerank` con `{"query": ..., "documents": [...]}` → `results` con
+    `index` e `relevance_score` **grezzo** (anche negativo: 6,05 / −0,17 / −11,04 su una prova a tre frasi). Per lo
+    0..1 del contratto: sigmoide 1/(1+e^−x), nel codice (regola 4).
+  - **Tempi** (50 frammenti veri a caso, ~155 token l'uno, domanda sulla formazione): processore (i7-1355U, 10
+    thread) 20 → ~7,3–7,9 s, 50 → ~19–21 s; **Vulkan** (Intel Iris Xe integrata, build `win-vulkan-x64`) 20 →
+    ~3,1–3,5 s, 50 → ~7,2 s, con voti uguali al processore entro ~0,05 (stessi valori a 2 decimali dopo la
+    sigmoide). La ricerca di oggi costa ~0,65 s.
+  - **Decisione di Diego**: il reranker è un **esperimento misurato** sul suo computer (fasi 3–4); nel codice si
+    attiva solo con una variabile d'ambiente, altrimenti la ricerca resta quella di oggi. Niente modifiche al Compose
+    né all'immagine di Federica. Quanti candidati riordinare si decide **per principio** nel design della fase 3,
+    non guardando le posizioni della misura `base` (regola 1).
 - **Fase 3**: design a parte (dove si riordina, quanti candidati, che punteggio restituire: il contratto vuole
   0..1, cosa succede se il reranker non risponde: `SERVIZIO_NON_DISPONIBILE` o ricerca senza riordino).
 - **Fase 4**: misura con etichetta `reranker`, stesso comando; confronto nel documento di commento; scelta di
