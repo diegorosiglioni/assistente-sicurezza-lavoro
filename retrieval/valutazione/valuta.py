@@ -59,10 +59,13 @@ def posizione(risultati: list[tuple[str, float]], attesi: tuple[str, ...]) -> in
 
 @dataclass(frozen=True)
 class Misura:
-    """Il risultato di un caso: dove sta l'atteso, il punteggio più alto, il primo id, il tempo."""
+    """Il risultato di un caso: dove sta l'atteso e quale, il punteggio più alto, il primo id, il tempo."""
 
     caso: Caso
     posizione: int | None
+    # L'id vero dell'atteso trovato (es. art73_c4_b per l'atteso "art73"), None se assente. Con più attesi
+    # dice quale è salito: serve al confronto con il reranker (fase 4).
+    trovato: str | None
     punteggio_max: float  # 0.0 se la ricerca non ha restituito niente
     primo: str | None
     millisecondi: float
@@ -76,9 +79,11 @@ def misura_caso(caso: Caso, ricerca: Ricerca, orologio: Callable[[], float] = ti
     inizio = orologio()
     risultati = ricerca(caso.domanda, caso.titolo, caso.allegato, CANDIDATI)
     millisecondi = (orologio() - inizio) * 1000
+    pos = posizione(risultati, caso.attesi)
     return Misura(
         caso=caso,
-        posizione=posizione(risultati, caso.attesi),
+        posizione=pos,
+        trovato=risultati[pos - 1][0] if pos is not None else None,  # pos parte da 1, l'indice da 0
         punteggio_max=risultati[0][1] if risultati else 0.0,  # i risultati arrivano già ordinati
         primo=risultati[0][0] if risultati else None,
         millisecondi=millisecondi,
@@ -135,7 +140,8 @@ def _riga_caso(m: Misura) -> str:
     pos = str(m.posizione) if m.posizione is not None else "—"
     nei_5 = ("sì" if m.posizione is not None and m.posizione <= 5 else "no") if coperto else "—"
     return (
-        f"| {m.caso.codice} | {m.caso.tipo} | {m.caso.forma} | {pos} | {nei_5} | {m.punteggio_max:.2f} "
+        f"| {m.caso.codice} | {m.caso.tipo} | {m.caso.forma} | {pos} | {m.trovato or '—'} | {nei_5} "
+        f"| {m.punteggio_max:.2f} "
         f"| {m.primo or '—'} | {m.millisecondi:.0f} |"
     )
 
@@ -165,8 +171,8 @@ def tabella_markdown(intestazione: dict[str, str], misure: list[Misura], soglia:
         "",
         "## Casi",
         "",
-        "| Codice | Tipo | Forma | Posizione | Nei primi 5 | Punteggio max | Primo risultato | ms |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Codice | Tipo | Forma | Posizione | Atteso trovato | Nei primi 5 | Punteggio max | Primo risultato | ms |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     righe += [_riga_caso(m) for m in misure]
     righe += ["", "## Riepilogo"]
@@ -250,24 +256,49 @@ def controlla_servizi() -> dict[str, str]:
     }
 
 
-def _commit() -> str:
-    """Commit corrente (git rev-parse --short HEAD), per sapere quale codice ha prodotto la misura."""
+# Cosa conta come "codice della ricerca" per il segno -modificato. ":(top)" fa partire i percorsi dalla
+# radice della repo (git gira in retrieval/valutazione: "retrieval" da solo vorrebbe dire
+# retrieval/valutazione/retrieval). Esclusi i risultati (nella fase 4 la misura "reranker" parte con il file
+# "base" del giorno non ancora committato) e i documenti (l'HANDOFF cambia durante la sessione).
+_CODICE_DELLA_RICERCA: tuple[str, ...] = (
+    ":(top)retrieval",
+    ":(top,exclude)retrieval/valutazione/risultati",
+    ":(top,exclude)retrieval/docs",
+)
+
+
+def _commit(cartella: Path = Path(__file__).parent) -> str:
+    """Commit corrente (git rev-parse --short HEAD), per sapere quale codice ha prodotto la misura.
+
+    Con "-modificato" in fondo se il codice della ricerca ha modifiche non committate o file nuovi non
+    ancora aggiunti: la misura allora non viene esattamente da quel commit. `cartella` serve ai test.
+    """
+    def git(*argomenti: str) -> str:
+        return subprocess.run(
+            ["git", *argomenti], capture_output=True, text=True, check=True, cwd=cartella,
+        ).stdout.strip()
+
     try:
-        uscita = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True,
-            cwd=Path(__file__).parent,
-        )
+        commit = git("rev-parse", "--short", "HEAD")
+        # --porcelain: una riga per file cambiato, compresi i nuovi non tracciati ("??"); vuoto = pulito.
+        modifiche = git("status", "--porcelain", "--", *_CODICE_DELLA_RICERCA)
     except (OSError, subprocess.CalledProcessError):
         return "sconosciuto"  # git assente o non è una repo: la misura vale lo stesso
-    return uscita.stdout.strip()
+    return f"{commit}-modificato" if modifiche else commit
 
 
-def _cerca_o_fermati(caso: Caso, ricerca: Ricerca) -> Misura:
-    """misura_caso, ma un errore della ricerca ferma tutto dicendo in quale caso (niente misure a metà)."""
+def _cerca_o_fermati(caso: Caso, ricerca: Ricerca, riscaldamento: bool = False) -> Misura:
+    """misura_caso, ma un errore della ricerca ferma tutto dicendo dove (niente misure a metà).
+
+    Con `riscaldamento=True` il messaggio dice "(riscaldamento)": quella ricerca usa la domanda del primo
+    caso ma non è il caso, e dire "caso D01-u" farebbe cercare il problema nel posto sbagliato.
+    """
     try:
         return misura_caso(caso, ricerca)
     except Exception as e:  # noqa: BLE001 - qualunque errore: la misura non sarebbe completa
-        raise SystemExit(f"Errore durante la ricerca (caso {caso.codice}): {e or type(e).__name__}") from e
+        dove = "riscaldamento" if riscaldamento else f"caso {caso.codice}"
+        # str(e) e non e: un'eccezione è sempre "vera", anche senza messaggio; la stringa vuota no.
+        raise SystemExit(f"Errore durante la ricerca ({dove}): {str(e) or type(e).__name__}") from e
 
 
 def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, oggi: date | None = None) -> Path:
@@ -289,7 +320,7 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
 
     # Riscaldamento: il primo embedding di LM Studio può essere lento (modello che "si sveglia");
     # questa ricerca non entra nei tempi né nei risultati.
-    _cerca_o_fermati(CASI[0], ricerca)
+    _cerca_o_fermati(CASI[0], ricerca, riscaldamento=True)
     misure = [_cerca_o_fermati(caso, ricerca) for caso in CASI]
 
     intestazione = {

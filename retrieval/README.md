@@ -392,8 +392,9 @@ La misura si lancia con Qdrant e LM Studio accesi e le 4 variabili d'ambiente di
 ```
 
 Stampa la tabella e la scrive in `valutazione/risultati/AAAA-MM-GG-base.md` (se il file esiste già si ferma: le
-misure non si sovrascrivono). Il commento dei risultati, la decisione sulla soglia e i limiti sono in
-[`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md).
+misure non si sovrascrivono). In testa al file c'è il commit del codice misurato: se finisce con `-modificato`, il
+codice in `retrieval/` aveva modifiche non ancora committate (risultati e documenti esclusi). Il commento dei
+risultati, la decisione sulla soglia e i limiti sono in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md).
 
 Non coperte: il sistema deve rispondere che il decreto non contiene la risposta, senza inventare articoli. Con la
 ricerca vera di solito **non** arriva `NESSUN_RISULTATO` (punteggi fino a 0,58, sopra la soglia): arrivano passaggi

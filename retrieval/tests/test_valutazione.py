@@ -4,6 +4,7 @@ Ricerche e orologi sono finti, con valori scritti a mano: così si controllano p
 senza Qdrant né LM Studio (la misura vera è un comando lanciato a mano, design §8).
 """
 
+import subprocess
 from datetime import date
 
 import httpx
@@ -35,7 +36,10 @@ def _estraneo(codice: str, tipo: str = "fuori_tema") -> Caso:
 
 
 def _misura(caso: Caso, pos: int | None, massimo: float, millisecondi: float = 100.0) -> Misura:
-    return Misura(caso=caso, posizione=pos, punteggio_max=massimo, primo="art1", millisecondi=millisecondi)
+    # Gli attesi dei casi finti sono ("art17",): l'atteso trovato è un suo comma, se c'è.
+    trovato = "art17_c1" if pos is not None else None
+    return Misura(caso=caso, posizione=pos, trovato=trovato, punteggio_max=massimo, primo="art1",
+                  millisecondi=millisecondi)
 
 
 # --- e_atteso e posizione --------------------------------------------------------------------
@@ -66,13 +70,15 @@ def test_misura_caso():
 
     def ricerca(query, titolo, allegato, n):
         ricevuti.append((query, titolo, allegato, n))
-        return [("art17", 0.71), ("art18_c1_a", 0.65)]
+        return [("art18_c1_a", 0.71), ("art17_c1", 0.65)]
 
     tempi = iter([10.0, 10.25])  # orologio finto: inizio e fine, in secondi
     caso = Caso("D01-a", "coperta", "agente", "obblighi non delegabili", attesi=("art17",), titolo="I")
     misura = misura_caso(caso, ricerca, orologio=lambda: next(tempi))
 
-    assert misura == Misura(caso=caso, posizione=1, punteggio_max=0.71, primo="art17", millisecondi=250.0)
+    # trovato: l'id vero dell'atteso (art17_c1), non il prefisso (art17) né il primo risultato.
+    assert misura == Misura(caso=caso, posizione=2, trovato="art17_c1", punteggio_max=0.71,
+                            primo="art18_c1_a", millisecondi=250.0)
     assert ricevuti == [("obblighi non delegabili", "I", None, 50)]
     assert CANDIDATI == 50
 
@@ -81,6 +87,7 @@ def test_misura_caso_senza_risultati():
     tempi = iter([0.0, 0.1])
     misura = misura_caso(_coperto("D01-u"), lambda q, t, a, n: [], orologio=lambda: next(tempi))
     assert misura.posizione is None
+    assert misura.trovato is None
     assert misura.punteggio_max == 0.0
     assert misura.primo is None
 
@@ -141,12 +148,14 @@ def test_tabella_markdown():
 
     assert "- **Data**: 2026-12-10" in testo
     assert "- **Commit**: abc1234" in testo
-    # Una riga per caso: codice, tipo, forma, posizione, nei primi 5, punteggio massimo, primo, millisecondi.
-    assert "| D01-u | coperta | utente | 1 | sì | 0.74 | art1 | 100 |" in testo
-    assert "| D03-u | coperta | utente | 12 | no | 0.45 | art1 | 100 |" in testo
-    assert "| D04-u | coperta | utente | — | no | 0.42 | art1 | 100 |" in testo
-    assert "| F01 | fuori_tema | utente | — | — | 0.38 | art1 | 100 |" in testo  # niente "nei primi 5"
-    assert "| D02-a | coperta | agente | 7 | no | 0.55 | art1 | 400 |" in testo
+    # Una riga per caso: codice, tipo, forma, posizione, atteso trovato, nei primi 5, punteggio massimo,
+    # primo, millisecondi.
+    assert "| Posizione | Atteso trovato | Nei primi 5 |" in testo  # intestazione allineata alle righe
+    assert "| D01-u | coperta | utente | 1 | art17_c1 | sì | 0.74 | art1 | 100 |" in testo
+    assert "| D03-u | coperta | utente | 12 | art17_c1 | no | 0.45 | art1 | 100 |" in testo
+    assert "| D04-u | coperta | utente | — | — | no | 0.42 | art1 | 100 |" in testo
+    assert "| F01 | fuori_tema | utente | — | — | — | 0.38 | art1 | 100 |" in testo  # niente "nei primi 5"
+    assert "| D02-a | coperta | agente | 7 | art17_c1 | no | 0.55 | art1 | 400 |" in testo
     # Riepilogo per forma: utente non separa (0.42 < 0.50), agente sì (0.55 > 0.50).
     assert "### Forma utente" in testo and "### Forma agente" in testo
     assert "nessuna soglia li separa" in testo
@@ -218,16 +227,44 @@ def test_main_etichetta_sconosciuta(ricerca_finta, tmp_path):
     assert ricerca_finta == []
 
 
-def test_main_errore_della_ricerca(monkeypatch, tmp_path):
-    # LM Studio spento a metà (o altro): un messaggio che dice il caso, non un traceback.
+def test_main_errore_nel_riscaldamento(monkeypatch, tmp_path):
+    # LM Studio spento fin dall'inizio: si rompe la ricerca di riscaldamento, che non è un caso.
     def ricerca_guasta(query, titolo, allegato, n):
         raise search.ErroreEmbedding("Servizio di embedding non raggiungibile")
 
     monkeypatch.setitem(valuta.RICERCHE, "base", ricerca_guasta)
     monkeypatch.setattr(valuta, "controlla_servizi", lambda: dict(INTESTAZIONE_FINTA))
-    with pytest.raises(SystemExit, match=rf"^Errore durante la ricerca \(caso {CASI[0].codice}\): Servizio"):
+    with pytest.raises(SystemExit, match=r"^Errore durante la ricerca \(riscaldamento\): Servizio"):
         main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
     assert list(tmp_path.iterdir()) == []  # nessun file a metà
+
+
+def test_main_errore_in_un_caso(monkeypatch, tmp_path):
+    # LM Studio spento a metà: un messaggio che dice il caso, non un traceback.
+    chiamate = []
+
+    def ricerca_che_si_rompe(query, titolo, allegato, n):
+        chiamate.append(query)
+        if len(chiamate) == 3:  # 1 = riscaldamento, 2 = D01-u, 3 = il secondo caso
+            raise search.ErroreEmbedding("Servizio di embedding non raggiungibile")
+        return [("art17", 0.71)]
+
+    monkeypatch.setitem(valuta.RICERCHE, "base", ricerca_che_si_rompe)
+    monkeypatch.setattr(valuta, "controlla_servizi", lambda: dict(INTESTAZIONE_FINTA))
+    with pytest.raises(SystemExit, match=r"^Errore durante la ricerca \(caso D01-a\): Servizio"):
+        main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
+    assert list(tmp_path.iterdir()) == []  # nessun file a metà
+
+
+def test_main_errore_senza_messaggio(monkeypatch, tmp_path):
+    # Un'eccezione senza messaggio: al posto del messaggio vuoto, il nome della classe.
+    def ricerca_guasta(query, titolo, allegato, n):
+        raise RuntimeError()
+
+    monkeypatch.setitem(valuta.RICERCHE, "base", ricerca_guasta)
+    monkeypatch.setattr(valuta, "controlla_servizi", lambda: dict(INTESTAZIONE_FINTA))
+    with pytest.raises(SystemExit, match=r"\): RuntimeError$"):
+        main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
 
 
 # --- controlla_servizi (vero, con variabili e Qdrant finti) ---------------------------------------
@@ -282,6 +319,64 @@ def test_main_qdrant_spento(monkeypatch, tmp_path):
     monkeypatch.setattr(valuta, "collezione_completa", spento)
     with pytest.raises(SystemExit, match=r"^Errore: Qdrant non raggiungibile \(http://qdrant:6333\)"):
         main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
+
+
+# --- _commit (con una repo git vera, in una cartella temporanea) ------------------------------------
+
+
+def _git(cartella, *argomenti: str) -> str:
+    # Autore finto e niente firma: il test non dipende dalla configurazione git di chi lo lancia.
+    comando = ["git", "-c", "user.name=prova", "-c", "user.email=prova@example.invalid",
+               "-c", "commit.gpgsign=false", *argomenti]
+    return subprocess.run(comando, cwd=cartella, capture_output=True, text=True, check=True).stdout.strip()
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """Una repo con la struttura della nostra: codice in retrieval/, più risultati, docs e un'altra cartella.
+
+    Restituisce (radice, hash corto del commit). _commit si chiama da retrieval/valutazione, come quello vero.
+    """
+    for percorso in ("retrieval/search.py", "retrieval/valutazione/valuta.py",
+                     "retrieval/valutazione/risultati/2026-12-10-base.md", "retrieval/docs/HANDOFF.md",
+                     "agent/agente.py"):
+        (tmp_path / percorso).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / percorso).write_text("prima\n", encoding="utf-8")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-q", "-m", "primo")
+    return tmp_path, _git(tmp_path, "rev-parse", "--short", "HEAD")
+
+
+def test_commit_repo_pulita(repo):
+    radice, hash_corto = repo
+    assert valuta._commit(radice / "retrieval" / "valutazione") == hash_corto
+
+
+@pytest.mark.parametrize("percorso", [
+    "retrieval/search.py",  # codice modificato
+    "retrieval/rerank.py",  # codice nuovo, non ancora aggiunto a git
+])
+def test_commit_codice_modificato(repo, percorso):
+    # La misura non viene dal commit scritto: lo si dice, altrimenti non si saprebbe su quale codice è fatta.
+    radice, hash_corto = repo
+    (radice / percorso).write_text("dopo\n", encoding="utf-8")
+    assert valuta._commit(radice / "retrieval" / "valutazione") == f"{hash_corto}-modificato"
+
+
+def test_commit_ignora_risultati_docs_e_altre_cartelle(repo):
+    # Il file di un'altra misura non ancora committato (fase 4: base e reranker lo stesso giorno), l'HANDOFF
+    # e le cartelle degli altri non cambiano il codice della ricerca.
+    radice, hash_corto = repo
+    for percorso in ("retrieval/valutazione/risultati/2026-12-10-base.md",
+                     "retrieval/valutazione/risultati/2026-12-11-base.md",
+                     "retrieval/docs/HANDOFF.md", "agent/agente.py"):
+        (radice / percorso).write_text("dopo\n", encoding="utf-8")
+    assert valuta._commit(radice / "retrieval" / "valutazione") == hash_corto
+
+
+def test_commit_fuori_da_una_repo(tmp_path):
+    assert valuta._commit(tmp_path) == "sconosciuto"  # la misura vale lo stesso
 
 
 # --- ricerca_base -----------------------------------------------------------------------------------

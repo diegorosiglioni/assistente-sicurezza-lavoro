@@ -167,6 +167,9 @@ La ricerca si chiede con **50 candidati e soglia 0** (si vede tutta la classific
 Per ogni caso:
 
 - **posizione**: posto (1–50) del primo risultato atteso; `—` se non è tra i 50 (solo casi coperti);
+- **atteso trovato**: l'`id` di quel risultato (per esempio `art73_c4_b` per l'atteso `art73`), per vedere quale
+  atteso sale nel confronto con il reranker; `—` se assente *(aggiunto il 2026-12-10, dopo la prima misura: minore
+  7 della revisione finale della fase 1; cambia il formato, non i numeri)*;
 - **nei primi 5**: sì se posizione ≤ 5 (è quello che vede l'agente con il `k=5` predefinito del contratto);
 - **punteggio massimo** e **primo risultato** (`id`);
 - **tempo** della ricerca in millisecondi.
@@ -204,7 +207,8 @@ Riepilogo, separato per forma (utente / agente):
   in silenzio.
 - **Uscita**: stampa la tabella e la scrive in
   **`retrieval/valutazione/risultati/AAAA-MM-GG-<etichetta>.md`** (versionato). In testa: data, commit
-  (`git rev-parse --short HEAD`), modello di embedding, collezione e numero di punti, soglia di `search.py`,
+  (`git rev-parse --short HEAD`, con `-modificato` se il codice in `retrieval/` ha modifiche non committate, esclusi
+  risultati e documenti: aggiunto il 2026-12-10, minore 8 della revisione finale della fase 1), modello di embedding, collezione e numero di punti, soglia di `search.py`,
   candidati (50). Poi la tabella dei casi e il riepilogo. Se il file esiste già, lo script si ferma (regola 4).
 - **Commento**: **`retrieval/docs/valutazione-ricerca.md`**, scritto a mano dopo la misura: cosa dicono i numeri,
   casi notevoli, decisione sulla soglia, cosa dire a Federica. Nella fase 4 si aggiunge il confronto. Da qui si
