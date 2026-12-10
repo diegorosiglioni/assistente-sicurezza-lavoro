@@ -3,13 +3,20 @@
 Contratto: ``docs/contratti.md``, sezione 1. Il server MCP (Federica) importa questa funzione con
 ``from retrieval.search import cerca_normativa`` e la espone all'agente senza cambiarne il formato.
 
-Come funziona: la domanda diventa un vettore con lo stesso modello usato per i frammenti (bge-m3 via
-LM Studio, ``retrieval/embedding.py``); Qdrant restituisce i frammenti con i vettori più vicini
-(somiglianza coseno), filtrati per titolo o allegato; si tengono quelli sopra la soglia.
+Come funziona:
+1. si controlla che la collezione esista e che sia stata calcolata con il modello EMBEDDING_MODEL
+   (index.py lo registra nei metadati della collezione: vettori di modelli diversi non sono
+   confrontabili);
+2. la domanda diventa un vettore con lo stesso modello usato per i frammenti (bge-m3 via LM Studio,
+   ``retrieval/embedding.py``);
+3. Qdrant restituisce i frammenti con i vettori più vicini (somiglianza coseno), filtrati per titolo
+   o allegato;
+4. si tengono quelli sopra la soglia.
 I frammenti in Qdrant li scrive ``retrieval/ingest/index.py`` (ingestion).
 
 Variabili d'ambiente (lette a ogni chiamata): QDRANT_URL, QDRANT_COLLECTION, EMBEDDING_BASE_URL,
-EMBEDDING_MODEL, RETRIEVAL_SOGLIA_PUNTEGGIO (facoltativa).
+EMBEDDING_MODEL (per l'embedding della domanda e per il controllo del modello),
+RETRIEVAL_SOGLIA_PUNTEGGIO (facoltativa).
 
 Regola 5 di CLAUDE.md: questa funzione non solleva MAI eccezioni verso l'agente; ogni problema
 diventa un campo ``errore`` del risultato.
@@ -23,7 +30,7 @@ import os
 from qdrant_client import QdrantClient, models
 
 from retrieval.configurazione import ErroreConfigurazione, variabile_obbligatoria
-from retrieval.embedding import TIMEOUT_RICERCA, ErroreEmbedding, calcola_embedding
+from retrieval.embedding import METADATO_MODELLO, TIMEOUT_RICERCA, ErroreEmbedding, calcola_embedding
 
 # --- Valori validi dei filtri ----------------------------------------------------------------
 # Ricavati dal testo vigente scaricato da Normattiva (data/raw/dlgs81_2008_akn.xml, vigenza
@@ -169,6 +176,30 @@ def _crea_client() -> QdrantClient:
     )
 
 
+def _controlla_modello(client: QdrantClient, nome: str) -> None:
+    """Solleva ErroreServizio se la collezione è stata calcolata con un modello diverso da EMBEDDING_MODEL.
+
+    Vettori di modelli diversi non sono confrontabili, anche con la stessa dimensione: Qdrant
+    risponderebbe lo stesso, con risultati senza senso. Il modello lo registra index.py nei metadati
+    della collezione. Il controllo si fa PRIMA dell'embedding: con il modello sbagliato è inutile
+    chiamare LM Studio.
+    """
+    # metadata è None per una collezione creata senza metadati (prima di questo controllo).
+    registrato = (client.get_collection(nome).config.metadata or {}).get(METADATO_MODELLO)
+    configurato = variabile_obbligatoria("EMBEDDING_MODEL")
+    if registrato is None:
+        raise ErroreServizio(
+            f"La collezione {nome} non indica il modello di embedding con cui è stata calcolata: "
+            "eseguire di nuovo l'ingestion (python -m retrieval.ingest.index)."
+        )
+    if registrato != configurato:
+        raise ErroreServizio(
+            f"La collezione {nome} è stata calcolata con il modello '{registrato}', ma EMBEDDING_MODEL è "
+            f"'{configurato}': eseguire di nuovo l'ingestion (python -m retrieval.ingest.index) oppure "
+            "correggere EMBEDDING_MODEL."
+        )
+
+
 def _cerca(query: str, titolo: str | None, allegato: str | None, k: int) -> list[dict]:
     """I `k` frammenti più vicini alla domanda (filtrati), con il punteggio, dal più alto al più basso.
 
@@ -181,6 +212,7 @@ def _cerca(query: str, titolo: str | None, allegato: str | None, k: int) -> list
         raise ErroreServizio(
             f"Collezione {nome} inesistente in Qdrant: eseguire l'ingestion (python -m retrieval.ingest.index)."
         )
+    _controlla_modello(client, nome)
 
     # Stesso modello dei frammenti (vedi embedding.py), ma con il timeout corto della ricerca.
     (vettore,) = calcola_embedding([query], timeout=TIMEOUT_RICERCA)

@@ -2,6 +2,7 @@
 
 import pytest
 from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, VectorParams
 
 from retrieval import search
 from retrieval.embedding import ErroreEmbedding
@@ -198,6 +199,33 @@ def test_collezione_inesistente(monkeypatch):
     assert "ingestion" in _servizio_non_disponibile(cerca_normativa("formazione"))
 
 
+def test_modello_diverso(monkeypatch):
+    # La collezione della fixture è stata calcolata con "modello-finto": i vettori di un altro
+    # modello non sono confrontabili, anche se avessero la stessa dimensione.
+    monkeypatch.setenv("EMBEDDING_MODEL", "altro-modello")
+    messaggio = _servizio_non_disponibile(cerca_normativa("formazione"))
+    assert "modello-finto" in messaggio and "altro-modello" in messaggio and "ingestion" in messaggio
+
+
+def test_collezione_senza_modello(monkeypatch):
+    # Collezione creata prima di questo controllo (senza metadati): non si sa con quale modello.
+    client = QdrantClient(":memory:")
+    client.create_collection("prova", vectors_config=VectorParams(size=5, distance=Distance.COSINE))
+    monkeypatch.setattr(search, "_crea_client", lambda: client)
+    assert "ingestion" in _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
+def test_modello_controllato_prima_dell_embedding(monkeypatch):
+    # Con il modello sbagliato LM Studio non va nemmeno chiamato.
+    monkeypatch.setenv("EMBEDDING_MODEL", "altro-modello")
+
+    def embedding_vietato(testi, timeout):
+        raise AssertionError("embedding chiamato")
+
+    monkeypatch.setattr(search, "calcola_embedding", embedding_vietato)
+    assert "altro-modello" in _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
 def test_variabile_mancante(monkeypatch):
     monkeypatch.delenv("QDRANT_COLLECTION")
     assert "QDRANT_COLLECTION" in _servizio_non_disponibile(cerca_normativa("formazione"))
@@ -238,7 +266,8 @@ def test_qdrant_non_raggiungibile(monkeypatch):
 
 
 def test_collezione_incompatibile(monkeypatch):
-    # Es. dopo un cambio di modello senza --ricrea: la domanda ha 3 numeri, la collezione 5.
+    # Es. LM Studio ha caricato un altro modello ma EMBEDDING_MODEL ha il nome giusto (LM Studio usa
+    # il modello caricato): il controllo del modello passa, la domanda ha 3 numeri, la collezione 5.
     monkeypatch.setattr(search, "calcola_embedding", lambda testi, timeout: [[1.0, 0.0, 0.0]])
     _servizio_non_disponibile(cerca_normativa("formazione"))
 
