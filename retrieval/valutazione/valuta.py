@@ -34,6 +34,8 @@ Ricerca = Callable[[str, str | None, str | None, int], list[tuple[str, float]]]
 
 # Candidati chiesti a ogni ricerca (design §6.2): più dei 20 del contratto, per vedere anche gli attesi
 # finiti in basso; la soglia non si applica (si valuta dopo, sui punteggi massimi).
+# Deve restare uguale a search.CANDIDATI_RERANK (lo controlla un test): la misura "reranker" vale per
+# cerca_normativa solo se il reranker vede gli stessi candidati.
 CANDIDATI: int = 50
 
 # Le due forme dei casi coperti (casi.py): il riepilogo le tiene separate.

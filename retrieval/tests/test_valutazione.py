@@ -459,6 +459,13 @@ def test_ricerca_base_converte(monkeypatch):
 # --- ricerca_reranker -------------------------------------------------------------------------------
 
 
+def test_stessi_candidati_della_ricerca_con_reranker():
+    # Dalla revisione finale (minore 4): la misura "reranker" rappresenta cerca_normativa solo se il reranker
+    # vede lo stesso numero di candidati. Le due costanti nascono separate (fase 1 e fase 3): se una cambia,
+    # va cambiata anche l'altra, oppure va riscritto il limite nel README e nel commento della fase 4.
+    assert CANDIDATI == search.CANDIDATI_RERANK
+
+
 def test_ricerca_reranker_riordina_tutti_i_candidati(monkeypatch):
     ricevuti_cerca = []
     ricevuti_reranker = []
