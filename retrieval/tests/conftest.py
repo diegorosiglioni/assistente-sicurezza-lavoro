@@ -34,6 +34,9 @@ _VARIABILI_RETRIEVAL = (
     "EMBEDDING_MODEL",
     "QDRANT_URL",
     "QDRANT_COLLECTION",
+    # Il reranker è un esperimento acceso a mano (design della fase 3, §3): spento è il predefinito anche nei
+    # test, altrimenti chi lancia la suite con la variabile impostata accenderebbe il reranker nei test di oggi.
+    "RERANK_BASE_URL",
 )
 
 
