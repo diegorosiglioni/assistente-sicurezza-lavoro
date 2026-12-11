@@ -11,12 +11,16 @@ Come funziona:
    ``retrieval/embedding.py``);
 3. Qdrant restituisce i frammenti con i vettori più vicini (somiglianza coseno), filtrati per titolo
    o allegato;
-4. si tengono quelli sopra la soglia.
+4. si tengono quelli sopra la soglia;
+5. se RERANK_BASE_URL è impostata (esperimento, spento nei container): al punto 3 si chiedono 50
+   candidati invece di k, e dopo la soglia un reranker (``retrieval/rerank.py``) dà un voto a ogni
+   candidato rimasto; si tengono i primi k dal voto più alto.
 I frammenti in Qdrant li scrive ``retrieval/ingest/index.py`` (ingestion).
 
 Variabili d'ambiente (lette a ogni chiamata): QDRANT_URL, QDRANT_COLLECTION, EMBEDDING_BASE_URL,
 EMBEDDING_MODEL (per l'embedding della domanda e per il controllo del modello),
-RETRIEVAL_SOGLIA_PUNTEGGIO (facoltativa).
+RETRIEVAL_SOGLIA_PUNTEGGIO (facoltativa), RERANK_BASE_URL (facoltativa: se manca o è vuota, niente
+riordino).
 
 Regola 5 di CLAUDE.md: questa funzione non solleva MAI eccezioni verso l'agente; ogni problema
 diventa un campo ``errore`` del risultato.
@@ -29,6 +33,9 @@ import os
 # subito. È un errore di installazione, non un errore dello strumento durante una chiamata.
 from qdrant_client import QdrantClient, models
 
+# "from retrieval import rerank" e non "from retrieval.rerank import riordina": il nome non si
+# confonde con _riordina qui sotto, e i test sostituiscono rerank.riordina con un finto.
+from retrieval import rerank
 from retrieval.configurazione import ErroreConfigurazione, variabile_obbligatoria
 from retrieval.embedding import METADATO_MODELLO, TIMEOUT_RICERCA, ErroreEmbedding, calcola_embedding
 
@@ -75,6 +82,13 @@ def _soglia() -> float:
 # Limiti del parametro k (numero di risultati), come da contratto.
 K_MINIMO: int = 1
 K_MASSIMO: int = 20
+
+# Candidati chiesti a Qdrant quando il reranker è acceso (design della fase 3, §4 D-E). Il reranker
+# può solo riordinare quello che riceve: più candidati, più occasioni di portare in alto un frammento
+# che il coseno aveva messo lontano. 50 invece di 20 (~7 s invece di ~3 s con Vulkan): decisione di
+# Diego, il tempo di risposta conta meno. FISSO, non proporzionale a k: con il k=5 predefinito un
+# 2×k darebbe al reranker solo 10 candidati.
+CANDIDATI_RERANK: int = 50
 
 
 # --- Costruzione della risposta -----------------------------------------------------------
@@ -230,6 +244,22 @@ def _cerca(query: str, titolo: str | None, allegato: str | None, k: int) -> list
     return [{**punto.payload, "punteggio": round(max(punto.score, 0.0), 2)} for punto in punti]
 
 
+def _riordina(query: str, risultati: list[dict]) -> list[dict]:
+    """I risultati riordinati dal voto del reranker più alto, con ``punteggio`` = voto (0..1, 2 decimali).
+
+    Restituisce una NUOVA lista (quella ricevuta non cambia) con tutti i risultati: il taglio a k lo
+    fa chi chiama. La usano cerca_normativa e la valutazione (etichetta "reranker"), così si misura
+    proprio quello che riceverebbe l'agente.
+    Solleva ErroreRerank / ErroreConfigurazione se il reranker non risponde o manca la variabile.
+    """
+    # Il reranker legge lo stesso testo da cui è stato calcolato l'embedding (intestazione compresa).
+    voti = rerank.riordina(query, [r["testo"] for r in risultati])
+    # Si ordina sul voto NON arrotondato (0,704 batte 0,701 anche se entrambi diventano 0,70).
+    # sorted è stabile anche con reverse=True: a parità di voto resta l'ordine del coseno.
+    coppie = sorted(zip(voti, risultati), key=lambda coppia: coppia[0], reverse=True)
+    return [{**risultato, "punteggio": round(voto, 2)} for voto, risultato in coppie]
+
+
 # --- Funzione pubblica ----------------------------------------------------------------------
 
 
@@ -255,7 +285,11 @@ def cerca_normativa(
 
 
 def _cerca_normativa(query: object, titolo: object, allegato: object, k: object) -> dict:
-    """Il corpo di cerca_normativa. Ordine dei controlli: parametri → filtri → servizio e ricerca → soglia."""
+    """Il corpo di cerca_normativa.
+
+    Ordine dei controlli: parametri → filtri → servizio e ricerca → soglia → riordino (solo se il
+    reranker è acceso).
+    """
     # 0. Normalizzazione dei filtri, prima di tutto: così in "filtri" va sempre la forma canonica
     #    (o il valore ricevuto, se non è valido) e "" conta come nessun filtro in ogni controllo.
     titolo, titolo_valido = _normalizza_filtro(titolo, TITOLI_VALIDI)
@@ -284,8 +318,11 @@ def _cerca_normativa(query: object, titolo: object, allegato: object, k: object)
     #      manca, LM Studio non raggiungibile, ingestion non eseguita); per gli altri (Qdrant spento,
     #      collezione incompatibile...) basta il tipo: il messaggio è letto dal modello, niente
     #      dettagli tecnici lunghi.
+    #      Il reranker si guarda UNA volta, qui: decide quanti candidati chiedere e se riordinare,
+    #      così le due scelte non possono essere diverse nella stessa ricerca.
+    attivo = rerank.reranker_attivo()
     try:
-        trovati = _cerca(query, titolo, allegato, k)
+        trovati = _cerca(query, titolo, allegato, CANDIDATI_RERANK if attivo else k)
     except (ErroreConfigurazione, ErroreEmbedding, ErroreServizio) as e:
         return _risposta(query, titolo, allegato, [], _errore("SERVIZIO_NON_DISPONIBILE", str(e)))
     except Exception as e:  # noqa: BLE001
@@ -305,4 +342,15 @@ def _cerca_normativa(query: object, titolo: object, allegato: object, k: object)
         )
         return _risposta(query, titolo, allegato, [], _errore("NESSUN_RISULTATO", messaggio))
 
-    return _risposta(query, titolo, allegato, sopra_soglia, None)
+    if not attivo:
+        return _risposta(query, titolo, allegato, sopra_soglia, None)
+
+    # 6. Riordino (reranker acceso): solo i candidati sopra la soglia del coseno, poi i primi k.
+    #    Se il reranker non risponde, errore e NESSUN ripiego sull'ordine del coseno (design §4 C):
+    #    è un esperimento da misurare, un guasto nascosto falserebbe il confronto. Gli errori
+    #    imprevisti li prende la rete di sicurezza di cerca_normativa.
+    try:
+        riordinati = _riordina(query, sopra_soglia)[:k]
+    except (ErroreConfigurazione, rerank.ErroreRerank) as e:
+        return _risposta(query, titolo, allegato, [], _errore("SERVIZIO_NON_DISPONIBILE", str(e)))
+    return _risposta(query, titolo, allegato, riordinati, None)

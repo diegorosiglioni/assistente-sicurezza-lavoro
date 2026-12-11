@@ -4,7 +4,7 @@ import pytest
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams
 
-from retrieval import search
+from retrieval import rerank, search
 from retrieval.embedding import ErroreEmbedding
 from retrieval.ingest.index import indicizza
 from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI, cerca_normativa
@@ -12,6 +12,8 @@ from retrieval.tests.finti import FRAMMENTI_FINTI, METADATI_FINTI, embedding_fin
 
 # Il vero _crea_client, preso all'import: la fixture qui sotto lo sostituisce in ogni test.
 _CREA_CLIENT_VERO = search._crea_client
+# La vera _cerca, presa all'import: la spia dei test del reranker la chiama dopo aver registrato k.
+_CERCA_VERA = search._cerca
 
 # Campi di ogni risultato, come da contratto.
 CAMPI = {"id", "testo", "titolo", "titolo_nome", "capo", "capo_nome", "sezione", "sezione_nome",
@@ -290,3 +292,114 @@ def test_parametri_controllati_prima_del_servizio(monkeypatch):
     # Servizio non configurato, ma la query vuota si segnala per prima (ordine dei controlli).
     monkeypatch.delenv("QDRANT_COLLECTION")
     assert cerca_normativa("")["errore"]["codice"] == "PARAMETRI_NON_VALIDI"
+
+
+# --- Riordino con il reranker (RERANK_BASE_URL, design della fase 3 §5) ----------------------
+# Il reranker vero non serve: rerank.riordina è sostituita da una funzione che dà voti scelti
+# dal test. Con "formazione" passano la soglia solo art37_c1 (coseno 1,0) e art73_c4 (0,71).
+
+
+def _reranker_finto(monkeypatch, voti: dict[str, float]) -> list[tuple[str, list[str]]]:
+    """Accende il reranker con voti scelti per testo; restituisce le chiamate ricevute (domanda, testi)."""
+    monkeypatch.setenv("RERANK_BASE_URL", "http://rr-finto:8081/v1")
+    chiamate = []
+
+    def riordina_finta(domanda, testi):
+        chiamate.append((domanda, list(testi)))
+        return [voti[t] for t in testi]
+
+    monkeypatch.setattr(rerank, "riordina", riordina_finta)
+    return chiamate
+
+
+def _spia_su_cerca(monkeypatch) -> list[int]:
+    """Sostituisce search._cerca con una spia che registra k e chiama la vera; restituisce i k ricevuti."""
+    ricevuti = []
+
+    def spia(query, titolo, allegato, k):
+        ricevuti.append(k)
+        return _CERCA_VERA(query, titolo, allegato, k)
+
+    monkeypatch.setattr(search, "_cerca", spia)
+    return ricevuti
+
+
+VOTI = {"formazione dei lavoratori": 0.2, "formazione sulle attrezzature": 0.876}
+
+
+def test_reranker_spento_non_chiamato(monkeypatch):
+    # Senza RERANK_BASE_URL la ricerca è quella di oggi: k a Qdrant e nessuna chiamata al reranker.
+    def non_chiamare(domanda, testi):
+        raise AssertionError("il reranker spento non va chiamato")
+
+    monkeypatch.setattr(rerank, "riordina", non_chiamare)
+    k_ricevuti = _spia_su_cerca(monkeypatch)
+    r = cerca_normativa("formazione")
+    assert r["errore"] is None
+    assert [x["id"] for x in r["risultati"]] == ["art37_c1", "art73_c4"]
+    assert [x["punteggio"] for x in r["risultati"]] == [1.0, 0.71]
+    assert k_ricevuti == [5]
+
+
+def test_reranker_riordina_e_taglia_a_k(monkeypatch):
+    # Il voto porta art73_c4 davanti; k=1 tiene solo il primo; punteggio = voto a 2 decimali.
+    _reranker_finto(monkeypatch, VOTI)
+    k_ricevuti = _spia_su_cerca(monkeypatch)
+    r = cerca_normativa("formazione", k=1)
+    assert [x["id"] for x in r["risultati"]] == ["art73_c4"]
+    assert [x["punteggio"] for x in r["risultati"]] == [0.88]
+    assert k_ricevuti == [search.CANDIDATI_RERANK] == [50]
+
+
+def test_reranker_riceve_solo_i_candidati_sopra_soglia(monkeypatch):
+    # I tre frammenti con coseno 0,01 sono tolti dalla soglia PRIMA del riordino.
+    chiamate = _reranker_finto(monkeypatch, VOTI)
+    cerca_normativa("formazione")
+    assert chiamate == [("formazione", ["formazione dei lavoratori", "formazione sulle attrezzature"])]
+
+
+def test_reranker_ordina_con_il_voto_non_arrotondato(monkeypatch):
+    # 0,701 e 0,704 arrotondati sono entrambi 0,70: l'ordine lo decide il voto vero.
+    _reranker_finto(monkeypatch, {"formazione dei lavoratori": 0.701, "formazione sulle attrezzature": 0.704})
+    r = cerca_normativa("formazione")
+    assert [x["id"] for x in r["risultati"]] == ["art73_c4", "art37_c1"]
+    assert [x["punteggio"] for x in r["risultati"]] == [0.70, 0.70]
+
+
+def test_reranker_parita_resta_l_ordine_del_coseno(monkeypatch):
+    _reranker_finto(monkeypatch, {"formazione dei lavoratori": 0.5, "formazione sulle attrezzature": 0.5})
+    r = cerca_normativa("formazione")
+    assert [x["id"] for x in r["risultati"]] == ["art37_c1", "art73_c4"]
+    assert [x["punteggio"] for x in r["risultati"]] == [0.5, 0.5]
+
+
+def test_reranker_k_maggiore_dei_candidati(monkeypatch):
+    # Solo 2 candidati sopra soglia e k=20: si restituiscono i 2, senza errori.
+    _reranker_finto(monkeypatch, VOTI)
+    r = cerca_normativa("formazione", k=20)
+    assert r["errore"] is None and len(r["risultati"]) == 2
+
+
+def test_reranker_nessun_candidato_sopra_soglia(monkeypatch):
+    # Come oggi: NESSUN_RISULTATO con il punteggio massimo del coseno, e il reranker non si chiama.
+    chiamate = _reranker_finto(monkeypatch, VOTI)
+    e = cerca_normativa("carbonara")["errore"]
+    assert e["codice"] == "NESSUN_RISULTATO" and "0.10 < soglia 0.35" in e["messaggio"]
+    assert chiamate == []
+
+
+def test_reranker_non_disponibile(monkeypatch):
+    # Reranker acceso che non risponde: errore all'agente, nessun ripiego sull'ordine del coseno.
+    monkeypatch.setenv("RERANK_BASE_URL", "http://rr-finto:8081/v1")
+
+    def giu(domanda, testi):
+        raise rerank.ErroreRerank("reranker giù (http://rr-finto:8081/v1/rerank)")
+
+    monkeypatch.setattr(rerank, "riordina", giu)
+    assert "reranker giù" in _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
+def test_reranker_risultato_con_i_campi_del_contratto(monkeypatch):
+    _reranker_finto(monkeypatch, VOTI)
+    r = cerca_normativa("formazione")
+    assert set(r["risultati"][0]) == CAMPI
