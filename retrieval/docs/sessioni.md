@@ -1,0 +1,897 @@
+# Archivio delle sessioni: retrieval (Diego)
+
+Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per ripartire**: lo stato attuale e le
+cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
+A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
+
+## Ventisettesima sessione (2026-12-11): design della fase 3 approvato, piano, Task 1
+
+- **Repo**: Federica ferma; PR #3–#6 aperte, 0 revisioni, nessun commento nuovo; `main` a `930b065`. **Gabriele** il
+  2026-12-10 ha fatto due commit su `origin/app/mock-interfaccia` (`a7e2008` allinea il ramo a `main`, `671d555`
+  integra il nostro `55a4e5a` della PR #6): usa già le nostre modifiche al Compose, motivo in più per chiedergli di
+  approvare la #6.
+- **Design della fase 3 approvato** da Diego e versionato: `a94ed81` (stato "approvato").
+- **Piano** `retrieval/docs/2026-12-11-reranker-piano.md` (`8a2a758`), approvato da Diego. 4 Task: 1 `rerank.py` +
+  reranker spento nei test; 2 riordino in `cerca_normativa`; 3 etichetta `reranker` in `valuta.py`; 4 test sul
+  sistema vero (serve `llama-server` acceso), prova a mano e README. Scelta di Claude dichiarata nel piano:
+  `_RERANK_ORIGINALE` separato da `_AMBIENTE_ORIGINALE` (altrimenti i 4 test veri di oggi salterebbero a reranker
+  spento e userebbero il reranker a reranker acceso). Verificato: `httpx` 0.29 rifiuta `float("inf")` in `json=`
+  (il test del voto infinito usa un corpo grezzo con `Infinity`).
+- **Task 1 fatto** (`f9342dd`, ledger `.superpowers/sdd/2026-12-11-reranker-piano/progress.md`): `retrieval/rerank.py`
+  (`reranker_attivo`, `riordina`, `ErroreRerank`, `TIMEOUT_RERANK` 60 s, sigmoide in due forme, controlli su indici
+  e voti), 25 test in `test_rerank.py`, `RERANK_BASE_URL` in `_VARIABILI_RETRIEVAL` di `conftest.py`. Rotture apposta:
+  sigmoide in una forma sola → `OverflowError` colto; senza controllo sul tipo degli indici → `indice_booleano` colto;
+  con `RERANK_BASE_URL` impostata e senza `conftest.py` → `test_reranker_spento_in_ogni_test` rosso. In
+  `reranker_attivo` `except ErroreConfigurazione` (non `Exception`). Nessun `Ruling:` nel ledger.
+- Suite: **291 passed, 4 skipped**.
+- **Restano**: Task 2, 3, 4 (pausa a fine di ognuno), poi revisione finale (revisore separato in sola lettura) e
+  fase 4.
+
+## Ventiseiesima sessione (2026-12-11): design della fase 3 (reranker) scritto e rivisto
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica e Gabriele fermi; PR #3–#6 aperte, 0 revisioni, nessun
+  commento nuovo). Nessun commit di codice in questa sessione.
+- **Chiarimenti con Diego** (ha chiesto di capire bene il flusso): `k` lo sceglie l'agente (contratto, 1..20,
+  predefinito 5) ed è quanti passaggi riceve il modello; i **candidati** sono fissi nel codice e li vede solo il
+  reranker (lezione 8: "candidati per query" li decide la configurazione del server). Riordinare solo i `k` del
+  top-k cambierebbe solo l'ordine, non l'insieme.
+- **Decisioni di Diego**: "se ci mette un po' a dare la risposta a me non interessa" → **50 candidati** (non 20),
+  tutti riordinati, al modello i primi `k`; **punto 6 come proposto** (`SERVIZIO_NON_DISPONIBILE`, niente ripiego
+  silenzioso, anche se la slide 14 della lezione 8 ripiega sull'ordine vettoriale); scartati candidati
+  proporzionali a `k` e commi vicini (espansione del contesto: idea per dopo la consegna).
+- **Design scritto**: `retrieval/docs/2026-12-11-reranker-design.md` (datato 11 e non 10 come diceva il prompt).
+  Riassunto: `retrieval/rerank.py` (`reranker_attivo`, `riordina` → voti 0..1 nell'ordine dei testi, sigmoide
+  senza overflow, `top_n` esplicito, indici controllati, `TIMEOUT_RERANK` 60 s, `ErroreRerank`); in `search.py`
+  `CANDIDATI_RERANK = 50`, `_cerca` invariata, nuova `_riordina` (usata anche da `valuta.py`), soglia 0,35 sul
+  coseno **prima** del riordino, `punteggio` = voto a 2 decimali; `valuta.py` etichetta `reranker` (50 candidati
+  senza soglia, tutti riordinati), riga `punteggio` nell'intestazione, sezione della soglia sostituita;
+  `RERANK_BASE_URL` solo nel README (non `.env.example`, non Compose).
+- **Revisore separato (sola lettura)**: nessuna contraddizione con il codice. Accolti nel design come scelte di
+  Claude: `RERANK_BASE_URL` in `conftest.py` (`_VARIABILI_RETRIEVAL` e `_AMBIENTE_ORIGINALE`, altrimenti i test
+  accendono il reranker quando Diego ha la variabile impostata); avviso che con il reranker un `punteggio` può
+  stare sotto la soglia (soglia sul coseno, numero mostrato = voto); voti a 2 decimali anche nella misura (una
+  separazione solo al terzo decimale non è una soglia usabile); niente modello del reranker nell'intestazione.
+- Suite: **266 passed, 4 skipped** (invariata).
+- **Restano**: Diego legge e approva (o corregge) il design → commit del design → superpowers:writing-plans →
+  executing-plans con pausa a fine Task, TDD → fase 4.
+
+## Venticinquesima sessione (2026-12-10): minori della fase 1, fase 2 (reranker) chiusa, proposta della fase 3
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica e Gabriele fermi; PR #3–#6 aperte, 0 revisioni, nessun
+  commento nuovo).
+- **Minori 3, 4, 7, 8 della fase 1** (`47dd001`, TDD, ogni test visto fallire): 3 `str(e) or type(e).__name__`; 4
+  errore nel riscaldamento → "(riscaldamento)" (il vecchio test fotografava il difetto: sostituito da due test,
+  riscaldamento e caso D01-a); 7 colonna **"Atteso trovato"** (`Misura.trovato`, id vero, obbligatorio); 8 commit con
+  **`-modificato`** se `git status --porcelain` trova modifiche in `:(top)retrieval` esclusi
+  `retrieval/valutazione/risultati` e `retrieval/docs` (test su una **repo git vera** in `tmp_path`; rotture apposta:
+  senza `:(top)` e senza esclusioni, entrambe prese). Design §6.2/§7 e README aggiornati. Minore 9 resta rimandato.
+- **Decisioni di Diego**: correggere 3, 4, 7, 8; **messaggio per Federica rimandato** ("più avanti", per esempio dopo
+  la fase 4: l'avviso sull'Allegato XXI potrebbe cambiare); reranker = **esperimento misurato** (solo sul suo
+  computer, acceso da una variabile d'ambiente; niente Compose né immagine di Federica); prova Vulkan sì.
+- **Fase 2 chiusa** (`82c74ae`, esito nel design §10): Diego ha scaricato da LM Studio
+  `gpustack/bge-reranker-v2-m3-GGUF` (Q8_0); LM Studio lo cataloga come **embedding**
+  (`text-embedding-bge-reranker-v2-m3`), rifiuta `/v1/rerank`, `/api/v0/rerank`, `/rerank`, `/v1/reranking` e da
+  `/v1/embeddings` dà 1.024 numeri anche con la coppia (manca lo strato del voto). Richieste aperte su GitHub (lms#167,
+  #521, bug-tracker#470, docs#162). **`llama-server`** (llama.cpp `b12977` = release stabile `v1.1.1`, zip con SHA-256
+  controllata) con `--reranking` e lo stesso GGUF risponde a `POST /v1/rerank` (`results`: `index`,
+  `relevance_score` grezzo, anche negativo → sigmoide per lo 0..1). Tempi: processore 20 candidati ~7,5 s, 50 ~20 s;
+  **Vulkan** (Iris Xe) 20 ~3,3 s, 50 ~7,2 s, voti uguali al processore entro ~0,05.
+- **Build Vulkan** copiata in **`C:\Users\diegorosiglioni\llama.cpp\b12977-vulkan\`** (fuori dalla repo). Avvio:
+  `llama-server.exe -m C:\Users\diegorosiglioni\.lmstudio\models\gpustack\bge-reranker-v2-m3-GGUF\bge-reranker-v2-m3-Q8_0.gguf
+  --reranking --host 127.0.0.1 --port 8081 -c 8192 -np 1 -b 4096 -ub 4096 -ngl 99` (pronto in ~2 s). Server spento a
+  fine sessione. In LM Studio il reranker è ancora caricato (inutile: Diego può toglierlo dalla memoria).
+- **Fase 3: design proposto in chat, NON ancora approvato** (Diego ha chiuso la sessione prima di rispondere):
+  1. modulo nuovo `retrieval/rerank.py` (gemello di `embedding.py`): `riordina(domanda, testi)` → voti 0..1
+     (sigmoide nel codice, regola 4), HTTP con `httpx` a `{RERANK_BASE_URL}/rerank`, `ErroreRerank`; nessuna
+     libreria nuova;
+  2. variabile **`RERANK_BASE_URL`** (Diego: `http://127.0.0.1:8081/v1`); vuota/assente = nessun riordino;
+  3. **20 candidati sempre** (= `K_MASSIMO` del contratto, ~3,3 s con Vulkan; scartati 50, troppo lento, e "4×k"):
+     20 da Qdrant → riordino → primi `k`;
+  4. **soglia di oggi** (0,35 sul coseno) applicata **prima** del riordino (`NESSUN_RISULTATO` come oggi); una
+     soglia sui voti del reranker si decide nella fase 4 con i numeri;
+  5. `punteggio` restituito = voto del reranker (ordine "dal più alto" del contratto); se un giorno restasse
+     acceso, descrizione del campo da concordare con Federica;
+  6. reranker che non risponde → **`SERVIZIO_NON_DISPONIBILE`** (scartato il ripiego silenzioso: nasconderebbe il
+     guasto e falserebbe la fase 4);
+  7. valutazione: etichetta **`reranker`** = 50 candidati, primi 20 riordinati, altri 30 in coda (posizioni
+     confrontabili fino al 50°); `base` resta chiamabile; nella tabella non mescolare coseno e voti (la riga della
+     soglia attuale va gestita).
+  Alternativa scartata: riordino solo in `valuta.py` (misurerebbe qualcosa che l'agente non può usare).
+- Suite: **266 passed, 4 skipped**.
+- **Restano**: approvazione del design della fase 3 → scriverlo in `retrieval/docs/2026-12-10-reranker-design.md`,
+  revisore separato, piano, esecuzione; fase 4 (misura `reranker` + `base` rilanciata lo stesso giorno, stesso
+  indirizzo `127.0.0.1`; scelta di Diego); messaggio per Federica dopo la fase 4.
+
+## Ventiquattresima sessione (2026-12-10): fase 1 del compito 8 chiusa, causa dei 2,7 s
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica e Gabriele fermi; PR #3–#6 aperte, 0 revisioni, nessun
+  commento nuovo).
+- **Task 4** (`4cce648`): commento `retrieval/docs/valutazione-ricerca.md` (numeri, casi notevoli, attesi cambiati,
+  spazio per un reranker, tempi, limiti), file della misura `risultati/2026-12-10-base.md` **versionato**, README
+  (struttura con `valutazione/`, "Query per la valutazione" con il comando e D06 tra le coperte, stato).
+  - **Decisioni di Diego**: soglia **0,35 resta**, provvisoria fino alla fase 4 (scartate 0,42: 2 centesimi di
+    margine su D05-u; 0,40: scarta 2 fuori tema su 4); attesi di D07 e D09 **invariati** (aggiungerli ora sarebbe
+    un ritocco guardando i risultati, regola 1); `127.0.0.1` nel README **dopo** il Task 4, commit a parte.
+  - **Scoperte**: D07-u ha al 1° `art2_c1_h` (la definizione: "è nominato dallo stesso [datore di lavoro]"), che
+    risponde ma non è atteso; D09-u ha al 1° `allIV_p37` (aspirazione dei fumi, risposta parziale); N02 resta non
+    coperta (il decreto vieta di fumare solo in zone particolari, artt. 238, 257, 273); D06: `art73_c5` oltre il
+    50° in entrambe le forme, al 1° l'**Allegato XXI** (28 ore, ma è il corso per i **lavori in quota**): rischio
+    che l'agente lo citi per il carrello.
+- **I 2,7 s per ricerca: causa trovata** (systematic-debugging, misura passo per passo): LM Studio ascolta solo su
+  `127.0.0.1`; su Windows `localhost` prova prima `::1`, la connessione è rifiutata e Windows rinuncia dopo
+  **2,04 s** (`curl http://[::1]:1234`). Embedding ~2.400 ms con `localhost`, ~360 ms con `127.0.0.1`; creazione
+  del client Qdrant ~210 ms; Qdrant ~50 ms. Ricerca vera **~0,65 s**. Nei container non succede
+  (`host.docker.internal` è IPv4). Nessun bug nel codice.
+- **Revisione finale della fase 1** (revisore separato, sola lettura, pacchetto limitato ai file del piano): 0
+  Critici, 2 Importanti, 7 minori; numeri del commento tutti verificati. Correzioni `6122c89`: §4 del commento con
+  gli attesi cambiati **dal design al piano** (D03 `art74`→`art75`, D08 + `art192`, fatti in `d954acd` prima della
+  misura; motivo ricostruito, non annotato allora: il 1° di D03-a è proprio `art74_c1`); intestazione dei risultati
+  con `embedding_base_url` e `qdrant_url` (`test_controlla_servizi_registra_gli_indirizzi`, visto fallire); minori
+  5, 6, 7 **rivalutati a Importanti** (frasi false o non verificabili nel commento) e corretti. Minori rimandati:
+  vedi "Minori rimandati dalla revisione finale della valutazione (fase 1)". Cartella del piano **cancellata**.
+- **`127.0.0.1`** (`68a5bc5`): comandi del README ("Prova sul sistema vero", con la spiegazione) e commento di
+  `test_sistema_vero.py`; i 4 test sul sistema vero passano con i nuovi indirizzi (~0,6 s per ricerca).
+- Suite: **259 passed, 4 skipped**.
+- **Restano**: decidere i minori rimandati; messaggio per Federica (forme agente che funzionano, avviso
+  sull'Allegato XXI: §3.1–3.2 del commento; solo con l'ok di Diego); **fase 2** (reranker in LM Studio, design §10).
+  Consigli del revisore per la fase 4: rilanciare `--etichetta base` lo stesso giorno della misura `reranker` (tempi
+  confrontabili); punteggi del reranker arrotondati a 2 decimali come `_cerca`.
+
+## Ventitreesima sessione (2026-12-10): metadati chiusi, valutazione Task 2–3 e misura vera
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica e Gabriele fermi; PR #3–#6 aperte, 0 revisioni, nessun
+  commento nuovo).
+- **Piano dei metadati: chiuso** (cartella del piano cancellata).
+  - **Task 4** `f78b3ce`: `search._controlla_modello` (dopo `collection_exists`, **prima** dell'embedding):
+    collezione senza modello → "non indica il modello... eseguire di nuovo l'ingestion"; modello diverso → messaggio
+    con i due nomi. Ruling: funzione separata; commento di `test_collezione_incompatibile` riscritto (ora il caso
+    che resta è "LM Studio ha caricato un altro modello ma il nome è giusto").
+  - **Task 5** `d5ea125` sul branch **`docs/contratto-versione`** (da `origin/main`, **locale, non pushato**):
+    campo `versione` nell'esempio e nella tabella della sezione 1. **Conflitto di una riga con la PR #4** (la #4
+    cambia la riga di `url`, `versione` va subito sotto): si risolve tenendo entrambe. Da decidere con Diego: PR da
+    `main` (proposta) o a pila sulla #4.
+  - **Task 6** `f8aff38`: README (`retrieval/`, `data/raw/`) + **prova sul sistema vero** (Qdrant 1.20.3, LM Studio
+    bge-m3): collezione vecchia senza metadati → ricerca con "non indica il modello"; ingestion la rifà **da sola**
+    (2.322 punti, 8 min 20 s); rilancio `già completa` in 0,4 s; `curl` mostra i metadati; `EMBEDDING_MODEL=altro` →
+    `SERVIZIO_NON_DISPONIBILE` con i due nomi; suite con variabili vere **242 passed**.
+  - **Revisione finale** (revisore separato, sola lettura): nessun Critico/Importante, 5 minori. Rivalutato il
+    **minore 1** a Importante per effetto (un Qdrant vecchio ignora i metadati: ogni avvio rifà 9 min di embedding e
+    ogni ricerca dice "rifare l'ingestion"). Correzioni `6c2c958`: `index.ErroreMetadati`, controllo in
+    `_crea_collezione` al **primo lotto**, `Errore: Qdrant non ha conservato i metadati...` in `main`; minore 4
+    (richiesto da Diego): `test_collezione_senza_modello` controlla "non indica il modello". Entrambi verificati
+    rompendo apposta. **240 passed, 4 skipped**. Minori rimandati 2, 3, 5: vedi "Minori rimandati dalla revisione
+    finale dei metadati".
+- **Fase 1 del compito 8** (ledger `.superpowers/sdd/2026-12-10-valutazione-ricerca-piano/progress.md`):
+  - **Task 2** `90778ce`: `valutazione/valuta.py`, funzioni pure (`e_atteso`, `posizione`, `Misura`, `misura_caso`,
+    `RiepilogoForma`, `riepilogo_forma`, `tabella_markdown`), ricerca e orologio come parametri. Ruling: formato
+    della tabella (colonne, "—" per i non coperti, MRR a 3 decimali), un test diviso in due, uno in più.
+  - **Task 3** `8a5ec82`: `ricerca_base` (`search._cerca` con 50 candidati), `RICERCHE`, `controlla_servizi`,
+    `main` (`--etichetta`, file mai sovrascritto, anche con `open(..., "x")`, riscaldamento, errore della ricerca →
+    "Errore durante la ricerca (caso ...)"). Ruling: `collezione_completa` riceve anche i **metadati** (il piano era
+    precedente); `versione` nell'intestazione; 2 test in più (errore della ricerca, Qdrant spento).
+  - **Task 4, Passo 1 fatto**: misura vera in **`retrieval/valutazione/risultati/2026-12-10-base.md`** (**non
+    versionato**: va nel commit del Passo 6; **non rilanciare**, il file esiste). Numeri:
+
+    | Forma | al 1° | primi 5 | primi 20 | primi 50 | MRR | soglia che separa |
+    |---|---|---|---|---|---|---|
+    | utente (12) | 4 | 8 | 9 | 10 | 0,448 | nessuna (coperti min 0,44, estranei max 0,58) |
+    | agente (12) | 7 | 10 | 11 | 11 | 0,688 | tra 0,58 e 0,60 |
+
+    0,35 scarta solo 1 fuori tema. D04-u (carrello, utente): atteso al **15°** (plausibile, come §7.1); D04-a al 2°.
+    **Anomalia**: 2,7 s per ricerca (medio 2.699 ms, max 2.768): ipotesi da verificare, `localhost` su Windows che
+    prova prima IPv6 (vedi README, 10–20 s di salto con un servizio spento); provare con `127.0.0.1`.
+- **Incidenti**: (1) uno script con `newline="\\n"` scritto dentro un heredoc letterale ha **svuotato**
+  `test_valutazione.py` (`open("w")` tronca prima di validare `newline`): ricostruito da `90778ce` + test nuovi,
+  nessuna perdita. Per modificare file: **Edit**, non script. (2) Git Bash mostra "�" per le lettere accentate
+  nei messaggi: il file è UTF-8 giusto, è la console.
+- **Restano** (Task 4): Passo 2 commento `retrieval/docs/valutazione-ricerca.md`; Passo 3 **proposta della soglia
+  a Diego** (decide lui); Passo 4 README; Passi 5–6 suite e commit; poi revisione finale del piano della fase 1.
+
+## Ventiduesima sessione (2026-12-10): piano dei metadati, Task 1–3
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica e Gabriele fermi; PR #3–#6 aperte, 0 revisioni, nessun
+  commento nuovo). La #3 non è unita: punto 8 e PR di `chunk.py` ancora in attesa.
+- Piano `retrieval/docs/2026-12-10-metadati-versione-modello-piano.md` eseguito con `superpowers:executing-plans`,
+  pausa a fine Task. **Ledger**: `.superpowers/sdd/2026-12-10-metadati-versione-modello-piano/progress.md`
+  (Task 1–3 `complete`, con i Ruling): **ripartire dal Task 4**.
+  - **Task 1** `4388c21`: `Decreto.versione` letta da `act/meta/identification/FRBRExpression/FRBRdate`
+    (`_leggi_versione`; `ValueError` se manca o non valida); `parse` stampa `Versione del testo: 2026-04-07`.
+    Scoperte: c'è anche un `FRBRdate` sotto `FRBRWork` (`2008-04-09`, decreto originale); **tutti** i 56
+    `FRBRExpression` hanno `2026-04-07` (il test sul file vero non distingue l'allegato sbagliato: protegge il
+    percorso esplicito). 228 passed.
+  - **Task 2** `0495c7e`: `Frammento.versione: str | None = None` (ultimo campo), messa da `crea_frammenti` con
+    `replace`; `finti.frammento` con `versione`; `CAMPI` e `test_campi_come_il_contratto` con `"versione"`.
+    230 passed.
+  - **Task 3** `b2c641b`: `embedding.METADATO_MODELLO`, `index.METADATO_VERSIONE`, `metadati_collezione`,
+    `collezione_completa(..., metadati)` (punti **e** metadati), `indicizza(..., *, metadati)`, `main` stampa
+    `Modello: ... Versione del testo: ...`; `conftest._decreto_vero()`; `requirements.txt` `qdrant-client>=1.16`;
+    `finti.METADATI_FINTI`; `servizi_finti` imposta `EMBEDDING_MODEL=modello-finto`. Test nuovi verificati anche
+    **rompendo apposta** il codice (4 failed). **235 passed, 4 skipped**.
+- **Ruling** (tutti a costo nullo, nel ledger): nome del test che fallisce per `CAMPI` sbagliato nel piano;
+  `test_campi_come_il_contratto` aggiornato; `test_main_qdrant_non_disponibile` usa `DECRETO_VUOTO` (main legge
+  `decreto.versione`); commento di `test_ricrea_forzata` ("cambio di chunking", non "di modello").
+- Incidente evitato: uno script Python con `write_text` su Windows aveva messo CRLF in `parse.py`; rimesso LF
+  prima del commit. **Scrivere i file con `open(..., newline="\n")`**.
+- Restano: **Task 4** (controllo del modello in `search.py`), **Task 5** (contratto su `docs/contratto-versione`,
+  niente push), **Task 6** (README + prova sul sistema vero con Diego: Docker + LM Studio), poi revisione finale
+  del piano (revisore separato in sola lettura) e cancellazione della cartella del piano.
+- **Skill personali per cambiare chat** (richiesta di Diego): `/chiudi-sessione` (aggiorna HANDOFF e
+  `CLAUDE.local.md`, commit dell'handoff senza push, mostra il prompt) e `/riprendi` (esegue il "Prompt per
+  ripartire" qui sotto). In `.claude/skills/`, **escluse da Git** con `.git/info/exclude` (solo sul PC di Diego).
+
+## Ventunesima sessione (2026-12-10): confronto con le slide e metadati (versione, modello)
+
+- **Task 1 del piano della fase 1** (compito 8) risulta **fatto**: `cb2ae58` (31 casi in `retrieval/valutazione/casi.py`,
+  attesi verificati sul testo, `test_valutazione_casi.py`). Suite: **224 passed, 4 skipped**. Prossimo: Task 2.
+- **Confronto con le slide** del corso (`docs/Lezioni_7-8_RAG_teoria.md`, non versionato). Lezione 7 quasi tutta coperta; della lezione 8 c'è il contratto del
+  tool, mancano la parte di Federica (agente, MCP, controllo delle citazioni nell'host) e il RAG avanzato (non
+  richiesto dalla traccia). Spunti emersi, **non decisi** (da riprendere solo se resta tempo): `k` massimo 10
+  invece di 20 (budget di contesto: 20 × 1.500 caratteri ≈ 30.000 per chiamata); descrizione del tool che dica
+  cosa significa `NESSUN_RISULTATO`; nel README tra i limiti noti "niente overlap" e "una sola strategia di
+  chunking provata"; da segnalare a Federica: controllo delle citazioni nell'host, resource MCP con
+  `TITOLI_VALIDI`/`ALLEGATI_VALIDI`; a Gabriele: `extra_hosts` anche su `ingest` e `mcp_server` (già tra i minori).
+- **Decisione di Diego**: aggiungere **versione del testo** nei frammenti e **modello di embedding** nei metadati
+  della collezione. I contratti **si possono ancora cambiare**: Federica non ha cominciato a usarli (Diego,
+  2026-12-10); la modifica va comunque sul branch `docs/contratto-versione` da `origin/main`, PR a parte.
+- Versione = **opzione A** (Diego): data del testo consolidato letta dall'XML (`act/meta/identification/
+  FRBRExpression/FRBRdate`, oggi `2026-04-07`). Scartata B (vigenza 2026-11-30: non è nell'XML, andrebbe scritta a
+  mano). Approvate anche: collezione "completa" solo se coincidono numero di punti **e** metadati (la collezione
+  di oggi, senza metadati, si rifà da sola); `cerca_normativa` rifiuta un modello diverso da `EMBEDDING_MODEL`
+  (`SERVIZIO_NON_DISPONIBILE`, controllato prima dell'embedding).
+- **Verificato**: `metadata` in `create_collection` esiste da `qdrant-client` **1.16.0** (1.15.1 no); il Qdrant in
+  memoria lo conserva (`get_collection(nome).config.metadata`). Nell'XML ci sono **56** `FRBRExpression` (una per
+  allegato): serve il percorso esplicito.
+- **Design approvato** `retrieval/docs/2026-12-10-metadati-versione-modello-design.md` (`5f6d8f6`); **piano**
+  `retrieval/docs/2026-12-10-metadati-versione-modello-piano.md` (`d510573` + ritocco), 6 Task: (1) `parse.py`
+  `Decreto.versione`; (2) `Frammento.versione`; (3) metadati della collezione e completezza in `index.py`,
+  `conftest`, `requirements.txt>=1.16`; (4) controllo del modello in `search.py`; (5) contratto su
+  `docs/contratto-versione` (niente push); (6) README, HANDOFF e prova sul sistema vero (con Diego: Docker + LM
+  Studio). Nessun Task eseguito.
+- **Ordine deciso**: prima tutto il piano dei metadati, poi i Task 2–4 della fase 1 del compito 8 (la misura vera
+  si fa sulla collezione definitiva).
+
+## Ventesima sessione (2026-12-10): design approvato e piano della fase 1
+
+- **Repo**: nessuna novità (`main` a `930b065`; PR #3–#6 aperte, 0 revisioni, nessun commento nuovo).
+- **Builder check** del design fatto (revisore in sola lettura): 4 domande. Decise da Claude (nel design):
+  filtri **solo nella forma agente**; atteso **preciso** per l'Allegato IV (non `allIV`, sempre 1° col filtro);
+  `--etichetta` sceglie anche la ricerca (la misura `base` resta rifacibile dopo il reranker: **vincolo per la
+  fase 3**); "quanto dura il corso" resta **coperta** (atteso `art73_c5`; README da riallineare).
+- **Decisioni di Diego**: forma agente **scritta da noi** (non da Gemma), con le regole anti-copia (frasi scritte
+  prima di leggere i commi, lessico generico, si cambia l'atteso e mai la domanda); **3 argomenti per l'officina
+  metalmeccanica** (fumi di saldatura, vibrazioni, macchine) al posto di definizione DPI, RLS, emergenze; **niente
+  domande doppie** (dividere la domanda è compito dell'agente; ogni chiamata è una ricerca indipendente).
+- **Design approvato**: `retrieval/docs/2026-12-09-valutazione-ricerca-design.md` (`b2d9c94` + nota sulle doppie).
+- **Piano** `retrieval/docs/2026-12-10-valutazione-ricerca-piano.md` (`d954acd`), 4 Task: (1) `casi.py` con i 31
+  casi **già scritti nel piano** + verifica degli attesi sul testo; (2) funzioni pure di `valuta.py`; (3) `main`,
+  ricerca `base`, controllo dei servizi; (4) misura vera, `retrieval/docs/valutazione-ricerca.md`, soglia (decide
+  Diego), README. Esecuzione: `superpowers:executing-plans`, in sessione, pausa a fine Task.
+- Spiegato a Diego: con una domanda doppia (o divisa in 3) l'agente fa più chiamate, ognuna una ricerca completa.
+
+## Diciannovesima sessione (2026-12-09): brainstorming del compito 8 (valutazione + reranker)
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica allo scheletro `6fa0900`, Gabriele a `895b34e`; PR #3–#6
+  `MERGEABLE`, 0 revisioni, nessun commento nuovo).
+- Spiegate a Diego ingestion e ricerca (com'è fatta oggi la sua parte).
+- **Decisioni di Diego**: compito 8 = **valutazione della sola ricerca** dentro `retrieval/` (non il rapporto
+  condiviso, che si compila quando c'è l'agente). Poi **percorso in 4 fasi**: (1) strumento di valutazione della
+  ricerca di oggi; (2) scaricare un modello di **reranker** ("su LM Studio ci sono, basta scaricarli": da
+  verificare, oggi `POST /v1/rerank` risponde "Unexpected endpoint"); (3) aggiungere il rerank in `retrieval/`;
+  (4) rivalutare con **stesse domande e stessi criteri**, confrontare, scegliere. Approccio A (script che si
+  rilancia); casi coperti in **due forme** (utente / agente).
+- **Design scritto, NON ancora approvato**: `retrieval/docs/2026-12-09-valutazione-ricerca-design.md` (percorso,
+  regole fisse del confronto §3, design della fase 1, scelte di Claude §11). Il **builder check** (revisore in sola
+  lettura) era partito ma la sessione si è chiusa per limite d'uso prima di leggerne l'esito: **rifarlo**.
+- Prossimo: rifare il builder check, sistemare il design, farlo approvare a Diego, poi `superpowers:writing-plans`.
+
+## Diciottesima sessione (2026-12-09): revisione finale del compito 7
+
+- **Repo**: nessuna novità (`git fetch`: `main` a `930b065`; Federica allo scheletro `6fa0900`, Gabriele a
+  `895b34e`; PR #3, #4, #5, #6 `MERGEABLE`, 0 revisioni, nessun commento nuovo).
+- **Revisione finale** (passo "Final Review" di `executing-plans`): pacchetto `c5bf14c..56cb835` + `55a4e5a`
+  della PR #6, **un** revisore separato Opus in sola lettura. Esito: 0 critici, **1 importante**, 8 minori, "Sì,
+  dopo le correzioni"; i 5 punti di "Attenzione in revisione" controllati sul codice e tutti OK; `qdrant_pronto`
+  provato con 7 URL malformati (sempre `False`, mai eccezioni).
+- **Importante I1**: la nota su Linux del README diceva che `extra_hosts` mancava ("file di Gabriele:
+  segnalato"), ma la PR #6 lo aggiunge. **Corretto** in `4abd50f` insieme ai minori scelti da Diego (3, 4, 8):
+  frase sull'attesa di Qdrant anche fuori da Docker, commento superato a `index.py:191`, 2 messaggi in più nella
+  tabella degli errori ("Risposta non valida dal servizio di embedding", "Qdrant non raggiungibile o in errore"),
+  riga di "Stato" completata. Solo documentazione e un commento: nessun test possibile, verifica contro
+  `git show 55a4e5a:docker-compose.yml`. Suite **217 passed, 4 skipped**.
+- **Descrizione della PR #6 aggiornata** (con l'ok di Diego, `gh pr edit`): una nota dice che `index.py` con
+  l'attesa arriva in `main` con la PR della ricerca vera (fino ad allora il commento nel Compose anticipa codice
+  che in `main` non c'è; `ingest` in `main` è ancora il segnaposto).
+- **Ruling sui punti lasciati fuori dal revisore** (tutte: il codice resta com'è): `--ricrea` con LM Studio
+  spento cancella prima (minore 3 già rimandato); "completa" = stesso numero di punti; immagine come root con
+  `tests/` e `docs/`; ramo "aspetta e poi riesce" non provato dal vero; proxy HTTP; `mcp_server` non aspetta
+  (Federica); "circa 30 s" con caso peggiore ~38 s.
+- **Minori rimandati** nuovi: vedi "Minori rimandati dalla revisione finale del compito 7" più sotto.
+- `finishing-a-development-branch`: **opzione 3** (Diego), `retrieval/indicizzazione` resta locale. Cartella
+  `.superpowers/sdd/2026-12-09-ingest-docker-piano/` **cancellata** (le `Ruling` sono qui e nel messaggio a Diego).
+
+## Diciassettesima sessione (2026-12-09): esecuzione del compito 7 e PR #6
+
+- **Repo**: nessuna novità (`git fetch`: `main` a `930b065`; Federica allo scheletro `6fa0900`, Gabriele a
+  `895b34e`; PR #3, #4, #5 `MERGEABLE`, 0 revisioni, nessun commento nuovo).
+- Piano `retrieval/docs/2026-12-09-ingest-docker-piano.md` eseguito con `superpowers:executing-plans`, in
+  sessione. **Registro**: `.superpowers/sdd/2026-12-09-ingest-docker-piano/progress.md` (Task 1–3 `complete`, con
+  le `Ruling`; **non cancellare prima della revisione finale**). Nella stessa cartella: `build.log`, `ricrea.log`,
+  `messaggio-gabriele.md` (superato dalla PR #6), `corpo-pr-compose.md`.
+- **Task 1** (`b45a071`): `index.py` con `qdrant_pronto(url)` (GET `{url senza /}/readyz`, `True` solo con 200,
+  `HTTPError`/`InvalidURL` → `False`) e `attendi_qdrant(url, pronto, dormi)`, chiamata da `main` dopo le 4
+  variabili e prima del decreto → `SystemExit("Errore: Qdrant non pronto dopo circa 30 s (url).")`. Helper
+  `_imposta_variabili` nei test; 7 test nuovi visti fallire (9 in rosso: anche i 2 casi di
+  `test_main_qdrant_non_disponibile`, che ora salta l'attesa con `monkeypatch`; `Ruling`). Suite 216 + 4 saltati.
+- **Task 2, scoperta al Passo 7**: con Qdrant fermo e `--no-deps` l'errore arrivava dopo **1 min 49 s**, non 30 s.
+  Causa misurata nel container: il nome `qdrant` non esiste nel DNS di Docker e la risposta "non esiste" impiega
+  ~4 s (`httpx.get` ~8 s); il `timeout=2` di httpx **non copre la risoluzione del nome**; 15 tentativi fissi
+  presupponevano tentativi istantanei. **Strada A approvata da Diego**: commit **`4519b91`**, limite sul **tempo**
+  (`ATTESA_MASSIMA_QDRANT = 30`, parametro `orologio=time.monotonic`, stop quando dopo la pausa si sarebbe oltre
+  i 30 s; caso peggiore ~30 s + un tentativo); `_OrologioFinto` nei test, nuovo
+  `test_attendi_qdrant_tentativi_lenti` (tentativi da 8 s → a 0, 10, 20 s). Nota di modifica nel piano. Rifatto
+  il Passo 7: **34,6 s**. Suite **217 passed, 4 skipped**.
+- **Task 2** (`56cb835`): `retrieval/Dockerfile` reale (come nel piano), README "Con Docker (servizio `ingest`)",
+  "Struttura", "Stato". Misure: build 56 s; immagine **346 MB** (125 MB di dipendenze: `numpy`, `grpcio` da
+  `qdrant-client`; niente PyTorch); `.env` vecchio → `Errore: Variabile d'ambiente EMBEDDING_BASE_URL mancante
+  ...`, codice 1; **`.env` di Diego aggiornato** (con il suo ok: `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL=text-
+  embedding-bge-m3`, soglia 0.35); "già completa" in ~3 s; `docker compose up ingest` con Qdrant fermo → codice 0
+  in 2,5 s (**"In attesa di Qdrant" non comparso**: Qdrant pronto al primo controllo; il ramo "aspetta e poi
+  riesce" è provato solo dai test, `Ruling`); `--ricrea` nel container **2.322 punti in 6 min 40 s** (da Windows
+  erano 9 min 30 s); poi **4 passed** sul sistema vero.
+- **Scoperta**: il contesto di build è di **4 MB**, non 124 MB: BuildKit manda solo i file che il Dockerfile copia
+  (il design diceva il contrario). Nell'immagine finiscono 3 `__pycache__` (1 MB, innocui).
+- **Task 3, decisione di Diego**: invece del messaggio, le modifiche al Compose **le facciamo noi**, con una PR
+  revisionata da Gabriele (`docs/workflow-git.md`, regola 2). Branch **`app/compose-ingest`** (da `origin/main`
+  `930b065`), commit `55a4e5a`: `extra_hosts` per `ingest` e `mcp_server`, `qdrant/qdrant:v1.20.3`, commento
+  "niente healthcheck" e `.dockerignore` (`.venv/`, `.git/`, `.env`, `**/__pycache__/`, `.pytest_cache/`,
+  `.superpowers/`). Verificato: Compose valido, 4 immagini costruite, Qdrant 1.20.3 ripartito con 2.322 punti,
+  `COPY` di tutti i Dockerfile (anche sui branch di Federica e Gabriele) non toccati dal `.dockerignore`, con il
+  Dockerfile vero toglie i 3 `__pycache__`. **PR #6** aperta con l'ok di Diego:
+  <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/6>, revisore Gabriele, `MERGEABLE`.
+- Attenzione: `docker compose build` su un branch con il Dockerfile segnaposto **sovrascrive l'immagine
+  `ingest`**; tornati su `retrieval/indicizzazione` va ricostruita (fatto). In Git Bash `git show ramo:file` e i
+  percorsi `/srv/...` passati a Docker vanno protetti con `MSYS_NO_PATHCONV=1`.
+- Stato a fine sessione: Qdrant **1.20.3** acceso (container ricreato dal branch della PR #6, stesso volume,
+  collezione completa); immagine `ingest` del nostro branch; LM Studio con `bge-m3` caricato.
+
+## Sedicesima sessione (2026-12-09): PR #5 e design + piano del compito 7
+
+- **Repo**: nessuna novità (`git fetch` vuoto; `main` a `930b065`; Federica allo scheletro, Gabriele a `895b34e`;
+  PR #3 e #4 `MERGEABLE`, nessuna revisione né commento nuovo dopo l'8/12). La copia locale di
+  `app/mock-interfaccia` è indietro di un commit (non ci riguarda).
+- **PR #5** aperta con l'ok esplicito di Diego (titolo, descrizione e revisori invariati):
+  <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/5>, `docs/variabili-embedding` → `main`,
+  solo `.env.example`, revisori Federica e Gabriele, `MERGEABLE`. Cartella del piano di indicizzazione e ricerca
+  **cancellata** (ledger, bozza, diff di revisione: le decisioni sono qui e in git).
+- **Compito 7, brainstorming.** Decisione di Diego: **si tocca solo `retrieval/`**; per Compose, `.dockerignore`
+  e `extra_hosts` si manda un messaggio a Gabriele ("le cose che non sono di mia pertinenza le faranno gli
+  altri"). Per Qdrant non ancora pronto (`depends_on` aspetta l'avvio del container, non che risponda; parse +
+  chunk impiegano 0,85 s) Diego ha scelto la **strada A**: attesa dentro `index.py` (scartate B "solo istruzioni
+  + healthcheck di Gabriele" e C "ciclo nel `CMD`").
+- **Scoperte**: l'immagine di Qdrant **non ha `curl`, `wget` né `bash`** (healthcheck nel Compose scomodo);
+  `GET /readyz` risponde "all shards are ready"; nella radice **manca `.dockerignore`** (ogni build manda `.venv`,
+  124 MB, e `.git`); il **`.env` di Diego è vecchio** (`EMBEDDING_MODEL=da-decidere`, niente
+  `EMBEDDING_BASE_URL`, soglia 0.45): `ingest` si fermerebbe; si aggiorna nel Task 2 (con l'ok di Diego).
+  `python:3.12-slim` non è ancora scaricata.
+- **Design** `retrieval/docs/2026-12-09-ingest-docker-design.md` (`1871f91`, approvato) e **piano**
+  `retrieval/docs/2026-12-09-ingest-docker-piano.md` (`0d9c4a5`), 3 Task: (1) `qdrant_pronto` + `attendi_qdrant`
+  in `index.py` (15 tentativi ogni 2 s, ~30 s; 7 test nuovi → 216 passed); (2) Dockerfile (`ENTRYPOINT`, XML
+  nell'immagine), prove sul sistema vero (`.env` vecchio, già completa, Qdrant e `ingest` insieme, `--no-deps`
+  con Qdrant fermo, `--ricrea` completa ~10 min, 4 test sul sistema vero), README "Con Docker"; (3) bozza del
+  messaggio per Gabriele, da mandare solo con l'ok di Diego. Scelte di Claude nel design (Diego le ha approvate
+  col design): `/readyz`, 2 s/30 s nel codice, funzioni passate come parametri nei test, XML nell'immagine, copia
+  di tutta `retrieval/`, `ENTRYPOINT`.
+- Diego ha chiesto di **eseguire il piano in una nuova chat** (prompt in fondo).
+
+## Quindicesima sessione (2026-12-09): correzioni della revisione finale
+
+- **Repo**: nessuna novità (`git fetch` vuoto; `main` a `930b065`; Federica allo scheletro, Gabriele a `895b34e`;
+  PR #3 e #4 aperte, nessuna revisione né commento nuovo).
+- **Decisione**: Diego ha lasciato a Claude la scelta ("scegli te se sono realmente utili"): corretti **M2, M8 e i
+  minori 1, 2, 5**; rimandati **3, 4, 6, 7** (ledger: `Final: minor (deferred)`).
+- **Commit `0a23ee0`** su `retrieval/indicizzazione` (ogni correzione di codice con un test visto fallire prima):
+  - **M2** `embedding.py`: `except httpx.HTTPStatusError` prima di `HTTPError` → "Il servizio di embedding ha
+    risposto con un errore (HTTP 400, url): <primi 200 caratteri del corpo>"; `httpx.InvalidURL` (non è un
+    `HTTPError`!) ora diventa `ErroreEmbedding`. Test `test_errore_http_riporta_codice_e_motivo`,
+    `test_url_malformato` (vero httpx, porta "abc", nessuna rete).
+  - **Minore 1** `search.py`: `_crea_client` con `check_compatibility=False` (verificato in
+    `qdrant_remote.py:259`: altrimenti un thread con GET di versione per ogni client, cioè per ogni ricerca). Test
+    `test_client_senza_controllo_di_versione` (finto `QdrantClient` che registra gli argomenti;
+    `_CREA_CLIENT_VERO` preso all'import perché la fixture autouse lo sostituisce).
+  - **Minore 2** `index.py`: `except (ResponseHandlingException, UnexpectedResponse)` → "Errore: Qdrant non
+    raggiungibile o in errore (url): ...". Il costruttore di `QdrantClient` non si collega (0,2 s): il primo
+    contatto è `collection_exists`. Con Qdrant spento arriva `ResponseHandlingException` dopo 2 s (misurato).
+    Test `test_main_qdrant_non_disponibile[spento, errore_500]`.
+  - **Minore 5**: commenti in `search.py` (soglia ricontrollata, §7.1), `test_sistema_vero.py` ("4 skipped"),
+    `README.md` (limite: 2.048 token di contesto di `bge-m3`, non "512").
+  - Suite: **209 passed, 4 skipped**; sul sistema vero (Qdrant + LM Studio accesi) **4 passed**. Attenzione: con
+    `-W error::UserWarning` fallisce `test_indicizza_crea_collezione` per l'avviso del Qdrant in memoria che
+    `conftest.py` zittisce apposta (non è un problema).
+- **Scoperta**: LM Studio **non rifiuta un id di modello sconosciuto**: usa il modello di embedding caricato
+  (risposta con `"model": "text-embedding-bge-m3"`). Quindi M2 scatta solo senza embedding caricato o con un
+  5xx; non riprodotto sul vero per non scaricare `bge-m3`. Nuovo minore rimandato: un `EMBEDDING_MODEL` sbagliato
+  non viene segnalato (si potrebbe confrontare il campo `model`).
+- **M8**: `config/embedding` rinominato **`docs/variabili-embedding`**; commit **`f665ff9`** `docs: variabili
+  dell'embedding (bge-m3 via LM Studio)` fatto con `git commit-tree` (stesso albero e genitore `930b065` di
+  `99cd83b`, diff vuoto; nessun upstream). Il vecchio `99cd83b` resta solo nel reflog.
+- **Bozza approvata da Diego** con tre aggiunte: `RETRIEVAL_K_PREDEFINITO` non letta da nessun codice; caricare
+  `bge-m3` a mano (caricamento automatico > 15 s → `SERVIZIO_NON_DISPONIBILE`); un solo modello di embedding
+  caricato (l'id sbagliato passa in silenzio). **Descrizione completa della PR pronta** (bozza + sezioni del
+  template `.github/pull_request_template.md`: Come si prova, Checklist, Requisiti coperti, come nella PR #4):
+  `.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/corpo-pr-variabili-embedding.md`.
+- **finishing-a-development-branch**: per `retrieval/indicizzazione` Diego ha scelto l'**opzione 3** (resta
+  locale: PR dopo il compito 7, la #3 e quella di `chunk.py`).
+- **Push e PR di `docs/variabili-embedding` NON fatti**: Diego aveva scritto "sì, fai il push e apri la PR", ma
+  ha **rifiutato il comando** (push `-u` + `gh pr create --reviewer federicacanton25,gabrielefranz25-create`) e
+  interrotto la sessione. Verificato: niente sul remoto. **Chiedere a Diego cosa cambiare prima di riprovare**
+  (titolo, descrizione, revisori, momento).
+- La cartella del piano **non è stata cancellata**: contiene bozza e descrizione non pubblicate.
+
+## Quattordicesima sessione (2026-12-09): Task 6 e revisione finale
+
+- **Repo**: nessuna novità (`git fetch` vuoto; `main` a `930b065`; Federica ferma allo scheletro, Gabriele a
+  `895b34e`; PR #3 e #4 `MERGEABLE`, nessuna revisione né commento; revisori in attesa come prima).
+- **Task 6, Passo 1**: branch **`config/embedding`** (locale, `--no-track`, da `origin/main`), commit **`99cd83b`**:
+  `.env.example`, sezione Retrieval: `EMBEDDING_BASE_URL=http://host.docker.internal:1234/v1` (nuova),
+  `EMBEDDING_MODEL=text-embedding-bge-m3`, `RETRIEVAL_SOGLIA_PUNTEGGIO=0.35`, 3 righe di commento;
+  `RETRIEVAL_K_PREDEFINITO=5` lasciata (nessun codice la legge: `k=5` viene dalla firma del contratto). Verificato
+  che il mock di `main` (legge la soglia) risponde uguale con 0,45 e 0,35 sulle 9 domande provate (solo un po' più
+  permissivo, 2 parole su 5 = 0,40); l'agente finto di Gabriele non chiama il retrieval.
+- **Task 6, Passo 2**: bozza del messaggio per Federica e Gabriele, da usare come **descrizione della PR** di
+  `config/embedding`: `.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/bozza-pr-config-embedding.md`
+  (git-ignored; **non cancellare la cartella del piano prima di averla pubblicata**). Contiene: tabella delle 3
+  variabili, aggiornare il proprio `.env`; ricerca vera sul branch, formato invariato, in `main` col compito 7;
+  Federica: `requirements.txt` nel Dockerfile di `mcp_server`, LM Studio con modello linguistico + `bge-m3`
+  caricati insieme; **l'agente riformula** (carrello: art. 73 122° vs 3° con "attrezzature di lavoro che
+  richiedono conoscenze particolari"; frasi verificate sul testo dell'art. 73 c.4 e c.5; Accordo Stato-Regioni);
+  **`NESSUN_RISULTATO` raro** (ferie 0,50 vs muletto 0,42: la pertinenza la giudica l'agente, regola 6); casi di
+  `SERVIZIO_NON_DISPONIBILE`; Gabriele: `extra_hosts` su Linux per `ingest` e `mcp_server`, `ingest` ~10 min la
+  prima volta. **Diego non l'ha ancora letta/approvata.** Due aggiunte proposte dalla revisione: dire che
+  `RETRIEVAL_K_PREDEFINITO` non è letta da nessun codice; consigliare a Federica di caricare `bge-m3` **a mano** in
+  LM Studio (con il caricamento automatico la prima ricerca può superare i 15 s → `SERVIZIO_NON_DISPONIBILE`).
+- Ledger: `Task 6: complete` (suite 204 + 4 saltati), con le `Ruling`. Il Passo 3 (questo HANDOFF) fatto a fine
+  sessione.
+- **Revisione finale** (un revisore separato, Opus, sola lettura; pacchetto `review-e1df286..e505996.diff` nella
+  cartella del piano, + `99cd83b`): **"con correzioni"**, 0 critici, 0 importanti, 9 minori; `Ruling` tutte
+  ragionevoli; 5 punti di "Attenzione in revisione" tutti coperti; `99cd83b` coerente col codice. Affermazioni
+  ricontrollate da Claude sul codice (vere; numeri di riga del revisore spostati). **Rivalutati per effetto**
+  (nel ledger, righe `Final:`):
+  - **M2 → importante**: `embedding.py:50-51`, un 4xx/5xx di LM Studio (es. `bge-m3` non caricato, id sbagliato)
+    finisce in "Servizio di embedding **non raggiungibile**" e il corpo della risposta (che spiega il motivo) si
+    perde; messaggio lungo con link in inglese per l'agente. Correzione: `except httpx.HTTPStatusError` separato
+    prima di `HTTPError`, con codice e `risposta.text[:200]`; aggiungere anche `httpx.InvalidURL`.
+  - **M8 → da correggere prima del push**: `docs/workflow-git.md` riga 25 vuole il prefisso **`docs/`** per
+    `.env.example` (il piano diceva `config/`): `git branch -m config/embedding docs/variabili-embedding` e
+    messaggio del commit `docs: variabili dell'embedding (bge-m3 via LM Studio)` (`git commit --amend` sul branch
+    non pushato).
+  - Minori: (1) `search.py:162` `_crea_client` senza `check_compatibility=False` (thread + GET di versione a ogni
+    ricerca, avviso in inglese a Qdrant spento; la fixture lo fa già; **non** in `index.py`); (2) `index.py:129`
+    Qdrant irraggiungibile → traceback invece di "Errore: ..." (prendere `ResponseHandlingException` e
+    `UnexpectedResponse`; conta per il compito 7, `depends_on` senza healthcheck); (3) `index.py:84-88` la
+    collezione si cancella prima di sapere se l'embedding funziona (calcolare il primo lotto prima del
+    `delete_collection`); (4) `embedding.py:56` indici ripetuti (`[0, 0]`) non rilevati (controllo
+    `== list(range(len(testi)))`); (5) commenti vecchi: `search.py:48-51` "da ricontrollare (Task 5)",
+    `test_sistema_vero.py:5` "3 skipped" (sono 4), `README.md:168` "512 token"; (6) README: un'ingestion fallita
+    a metà lascia una collezione parziale servita **in silenzio** finché non si rilancia; (7) query non
+    serializzabile (dal server MCP arriva sempre `str`: si può lasciare).
+  - **Proposta di Claude** (Diego non ha ancora risposto): correggere M2, M8 e i minori 1, 2, 5, ciascuno con un
+    test che prima fallisce (i commenti senza test), poi suite intera; 3, 4, 6, 7 rimandati (`Final: minor
+    (deferred)` nel ledger). Poi `finishing-a-development-branch` e cancellare la cartella del piano (dopo aver
+    salvato la bozza).
+  - Messe da parte dal revisore e decise da Claude (`Final: Ruling` nel ledger): arrotondamento prima della
+    soglia, cambio di modello con la stessa dimensione, collezione parziale durante una ricreazione, carrello e
+    soglia (§7.1), JIT di LM Studio (consiglio nella bozza), healthcheck/`extra_hosts` (compito 7, Gabriele), type
+    hint nei test, client Qdrant non chiuso.
+
+## Tredicesima sessione (2026-12-09): Task 4 e 5 (test e prova sul sistema vero)
+
+- **Repo**: nessuna novità (`git fetch` vuoto; `main` a `930b065`; Federica ferma dall'1/12, Gabriele
+  `app/mock-interfaccia` a `895b34e` dell'1/12; PR #3 e #4 `MERGEABLE`, nessuna revisione né commento nuovo).
+- **Task 4** (`47bb497`): `retrieval/tests/test_sistema_vero.py` + fixture `ambiente_vero` in `conftest.py`
+  (`_AMBIENTE_ORIGINALE` letto all'import, prima che `ambiente_pulito` cancelli le variabili; skip se manca una
+  variabile, LM Studio o Qdrant non rispondono, collezione incompleta; `_frammenti_attesi` con
+  `functools.cache`; client con `check_compatibility=False`). Verificati a mano tutti e 4 i motivi di skip. Con
+  variabili impostate e un servizio spento lo skip impiega 10–20 s (`localhost` su Windows: IPv6 poi IPv4).
+- **Task 5** (`58971d6`): `docker compose up -d qdrant` (Qdrant **1.20.3**, volume `qdrant_data`; container
+  **lasciato acceso** a fine sessione, collezione `dlgs81_2008` completa). Ingestion vera: **2.322 punti**, 1.024
+  dimensioni, **9 min 30 s** (stima 7); rilancio "già completa" in 1,8 s. In Git Bash le "à" escono `gi�` (console
+  cp1252): `PYTHONIOENCODING=utf-8` (nel README).
+- **Scoperta importante (design §7.1)**: su tutto il decreto "formazione carrello elevatore" **non** trova l'art.
+  73 (**122°**; vettori controllati: coseno 1,0000 con quelli ricalcolati, non è un bug). Vince l'Allegato V
+  (`allV_p14`, parla davvero di "carrello elevatore", ma per il ribaltamento), poi commi sulla formazione di altri
+  rischi (art. 136, 258). "carrell" compare in 6 frammenti, tutti di allegati. Riformulando: "abilitazione per
+  usare il carrello elevatore" → art. 73 9°; "formazione per attrezzature di lavoro che richiedono conoscenze
+  particolari" → **3°**; "patentino del muletto" → 856°.
+- **Decisione di Diego: strada A** (brainstorming): la ricerca resta com'è; il collegamento carrello → art. 73 →
+  Accordo Stato-Regioni lo fa l'**agente** riformulando (da dire a Federica nel Task 6). Il test diventa due:
+  `test_attrezzature_conoscenze_particolari_trova_art73` e `test_carrello_elevatore_trova_i_carrelli` (primo
+  risultato contiene "carrell"). Rotti apposta (embedding della carbonara al posto della domanda, plugin pytest
+  nello scratchpad): entrambi FAILED. Scartate: B (arricchire a mano il vettore dell'art. 73 = parole chiave
+  nascoste), ibrida/reranker, `k` più grande.
+- **Soglia** (approvata da Diego): **0,35 resta**. Nessuna soglia separa: pertinenti max 0,54–0,74 ma "patentino
+  del muletto" 0,42; fuori tema "ferie" 0,50, "treni" 0,49, carbonara 0,38, calcio 0,32. La pertinenza la giudica
+  l'agente; `NESSUN_RISULTATO` sarà raro (da dire a Federica); si fissa nel compito 8.
+- README: sezione "Prova sul sistema vero" (Git Bash e PowerShell, numeri misurati), ricerca e soglia riscritte,
+  query di valutazione aggiornate. Piano: nota di modifica al Task 5 Passo 4. Ledger: Task 4 e 5 `complete`, con
+  le `Ruling`.
+- **Osservazione per la revisione finale**: `search._crea_client` crea `QdrantClient` senza
+  `check_compatibility=False`, quindi a ogni ricerca fa anche la richiesta di versione (e a Qdrant spento stampa un
+  `UserWarning`). Non cambiato: da valutare nella revisione finale.
+- Script da buttare nello scratchpad della sessione (`soglia.py`, `indaga.py`, `varianti.py`,
+  `rottura_domanda.py`): i numeri sono nel design §7.1.
+
+## Dodicesima sessione (2026-12-08/09): Task 1–3 del piano di indicizzazione e ricerca
+
+- **Repo**: nessuna novità (`git fetch` vuoto; `main` a `930b065`; Federica e Gabriele fermi; PR #3 e #4
+  `MERGEABLE`, nessuna revisione né commento; revisori in attesa: Federica sulla #3, Federica e Gabriele sulla #4).
+- Piano eseguito con `superpowers:executing-plans`, in sessione, pausa a fine Task. **Registro (ledger)**:
+  `.superpowers/sdd/2026-12-08-indicizzazione-ricerca-piano/progress.md` (git-ignored): Task 1–3 `complete`, con
+  le `Ruling`. Il brief di un Task si rigenera con lo script `task-start` della skill (`.../executing-plans/scripts/
+  task-start <piano assoluto> N`, stampa anche il BASE); a fine Task `task-done <piano> N <BASE> -- <comando test>`.
+- **Task 1** (`247c876`): `retrieval/requirements.txt` (`qdrant-client>=1.12`, `httpx>=0.27`; nella `.venv`
+  1.20.0 e 0.29.0), `retrieval/configurazione.py` (`variabile_obbligatoria`, `ErroreConfigurazione`),
+  `retrieval/embedding.py` (`calcola_embedding(testi, timeout)`, `ErroreEmbedding`, `TIMEOUT_INGESTIONE` 120 s,
+  `TIMEOUT_RICERCA` 15 s; ordine dal campo `index`, numero di vettori controllato, `rstrip("/")`), 12 test in
+  `test_embedding.py` (finto `httpx.post`), `conftest.py` pulisce anche le 4 variabili nuove. Suite 196. Rotti
+  apposta 3 modi (rstrip, ordinamento, conteggio): ognuno preso dal suo test.
+- **Task 2** (`b31cecd`): `retrieval/ingest/index.py` (`NAMESPACE_FRAMMENTI`, `DIMENSIONE_LOTTO = 32`,
+  `id_punto` = `uuid5`, `collezione_completa`, `indicizza(frammenti, client, nome, embedding, ricrea, lotto)`,
+  `main [percorso] [--ricrea]`), `retrieval/tests/finti.py` (embedding finto a 5 dimensioni: 4 parole + `0.1`;
+  5 frammenti finti), 9 test in `test_index.py` con `QdrantClient(":memory:")`, sezione "Indicizzazione" del
+  README. Suite 205. Rotti apposta 3 modi (non salta mai, ignora `--ricrea`, senza controllo finale).
+- **Task 3** (`c688b7e`): `search.py` vera. Tolte le parti FINTE (corpus, parole chiave nascoste,
+  `RETRIEVAL_MOCK_GUASTO`); restano identiche le VERE; nuovi `_crea_client`, `_cerca` (collezione esiste? →
+  embedding 15 s → `query_points` con filtro → `punteggio = round(max(score, 0), 2)`), `ErroreServizio`,
+  `SOGLIA_PREDEFINITA = 0.35`; due livelli di protezione: errori previsti → `SERVIZIO_NON_DISPONIBILE` col loro
+  messaggio, altri errori di servizio → col nome del tipo; `try/except` esterno su tutto (`_cerca_normativa`).
+  `test_search.py`: fixture autouse `servizi_finti` (Qdrant in memoria + embedding finto), test di parametri e
+  filtri invariati, tolti quelli del corpus finto, 20 nuovi con punteggi calcolati a mano. README: sezione
+  "Ricerca (`cerca_normativa`)" e "Stato". Suite **204** (tolti più test di quanti aggiunti). Rotti apposta i 2
+  modi del piano (`max`, `try` esterno).
+- **`Ruling` (decisioni di Claude, nel ledger, da far vedere al revisore finale)**: Task 2: parametro
+  `id_frammento` in `finti.frammento` (come M6); `main` controlla tutte e 4 le variabili prima di leggere il
+  decreto (così non cancella una collezione incompleta per poi fermarsi); zittito solo l'avviso "Payload indexes
+  have no effect in the local Qdrant" (`pytest_configure` in `conftest.py`); avanzamento stampato ogni 10 lotti;
+  README "Test" installa anche `requirements.txt`. Task 3: al passo RED tutti i test del file in errore (fixture
+  autouse); `test_parametri_controllati_prima_del_servizio` toglie `QDRANT_COLLECTION` (non `QDRANT_URL`, mai
+  letta nei test); un test in più (`test_risultato_ha_i_campi_del_frammento`); tolto lo slice `[:k]` (lo fa
+  `limit=k`); testo del messaggio del `try` esterno.
+- **Inciampo (risolto, niente nel codice)**: lo script di rottura del Task 1 ha riscritto `embedding.py` con
+  `write_text`, che su Windows mette CRLF; il commit è comunque LF (`autocrlf=true`). Da allora gli script di
+  rottura leggono e scrivono **in binario** (`read_bytes`/`write_bytes`) e controllano `ripristinato: True`.
+- Qdrant in memoria con un vettore di dimensione sbagliata dà `ValueError: shapes (5,5) and (3,) not aligned`
+  (ramo generico); il Qdrant vero darà un errore HTTP 400, stesso ramo.
+- Minore rimandato dal mock ancora aperto: la query viene restituita anche se non è serializzabile in JSON.
+
+## Undicesima sessione (2026-12-08): design e piano di indicizzazione + ricerca vera
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica e Gabriele fermi; PR #3 e #4 `MERGEABLE`, nessuna
+  revisione né commento nuovo). La PR di `chunk.py` resta in attesa.
+- **Branch nuovo `retrieval/indicizzazione`** (locale, da `retrieval/chunking` `e1df286`): design `05413c2`,
+  piano `55b6d78`, più il commit di questo HANDOFF. **Si riparte da qui.**
+- **Design** `retrieval/docs/2026-12-08-indicizzazione-ricerca-design.md` (compiti 5 e 6 insieme, approvato).
+  Decisioni di Diego: **A** = embedding da **LM Studio con `bge-m3`** (scartate: libreria nel container, container
+  di embedding a parte); idempotenza **"salta solo se completa"** (stesso numero di punti), altrimenti ricrea,
+  `--ricrea` per forzare; **il mock resta in `main` finché funziona tutto insieme**: compiti 5, 6 **e 7** su questo
+  branch, PR solo quando `docker compose up` + ingestion funzionano. Le scelte di Claude sono segnate nel design.
+- **Prova con LM Studio** (design §7): id `text-embedding-bge-m3`, 1.024 dimensioni, vettori normalizzati;
+  `usage` sempre 0 (LM Studio non conta i token); contesto caricato **2.048** (max 8.192) e testi più lunghi
+  **troncati in silenzio** → `art2_c1_a` (1.780 caratteri) ≤ ~1.782 token, al sicuro; lotto da 32 in 5,9 s →
+  ingestion ~7 minuti. Punteggi su 9 frammenti: "formazione carrello elevatore" 0,419 (`art73_c5`), carbonara
+  0,266 → soglia **0,35 provvisoria** (0,45 scarterebbe il carrello), da ricontrollare su tutto il decreto (Task 5).
+- **Revisione del design** (revisore separato, sola lettura): 3 domande; variabili mancanti e test sul sistema vero
+  decise da Claude, l'ordine delle PR deciso da Diego (vedi sopra).
+- **Piano** `retrieval/docs/2026-12-08-indicizzazione-ricerca-piano.md`, 6 Task: (1) `requirements.txt`,
+  `configurazione.py`, `embedding.py`; (2) `index.py` + `tests/finti.py`; (3) `search.py` vera; (4) test sul
+  sistema vero (fixture `ambiente_vero`); (5) ingestion vera con `docker compose up -d qdrant`, ricontrollo
+  soglia, README; (6) branch `config/embedding` per `.env.example` e bozza per Federica/Gabriele (push e
+  messaggi solo con l'ok di Diego). Diego l'ha accettato e ha chiesto di eseguirlo **in una nuova chat**.
+- Per il Task 5 servono **Docker Desktop** (oggi era spento) e LM Studio acceso con `bge-m3`.
+- Script della prova (da buttare): `scratchpad/prova_bge.py` della sessione (può sparire; i numeri sono nel
+  design §7).
+
+## Fotografia del 2026-12-11, prima della divisione dell'HANDOFF
+
+Le sezioni di stato e di storia che erano nell'HANDOFF fino alla ventisettesima sessione, copiate così come
+erano (titoli abbassati di un livello). Lo stato aggiornato è nell'HANDOFF; le domande di verifica (vecchio
+punto 6 di "Cose da fare") sono in `retrieval/docs/domande-verifica.md`.
+
+### Dove siamo
+
+| Cosa | Stato |
+|---|---|
+| Download del D.Lgs. 81/2008 vigente + ricognizione della struttura | **fatto** (`data/raw/`) |
+| Contratto `cerca_normativa` | **in `main`**: PR #1 unita da Federica il 2026-12-01 (merge commit `930b065`). **Attenzione**: la copia nei branch `retrieval/parsing-normattiva` e `retrieval/chunking` è **vecchia** (vedi sotto) |
+| Contratto: formati di lettere e parti | **PR #4** aperta il 2026-12-08: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/4> (branch `docs/contratto-frammenti` da `main`, commit `9b8f527`, solo `docs/contratti.md`). Revisori richiesti a mano: Federica e Gabriele (`CODEOWNERS` **non** li ha assegnati da solo). In attesa |
+| Mock di `cerca_normativa` | **in `main`**: PR #2 unita da Federica il 2026-12-01 (merge commit `bb878bc`) |
+| Parser `parse.py` (compito 3) + correzione dei commi incollati | **PR #3**: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/3>, 28 commit, nessun conflitto. Correzione **pushata** il 2026-12-08 (`4430831..97e7046`) con un commento per Federica (issuecomment-7521475187). **140 test verdi**, 3 avvisi. Federica non ha ancora revisionato |
+| Chunking `chunk.py` (compito 4) | design approvato (`retrieval/docs/2026-12-08-chunk-design.md`); piano (`retrieval/docs/2026-12-08-chunk-piano.md`) **eseguito tutto**: Task 1 `a158a0d`, Task 2 `0b6e71a`, Task 3 `a0739e3`, Task 4 `0c0f2e9`; **revisione finale fatta** (decima sessione), correzioni in `7e70e76`; **184 test verdi**. Sul file vero **2.322 frammenti** (876 commi interi, 1.065 lettere, 30 parti di 13 commi lunghi, 351 blocchi di 47 allegati), id tutti diversi, oltre il limite solo `art2_c1_a` (1.780). Branch locale **`retrieval/chunking`** (non pushato): **pronto per la PR**, da aprire quando la PR #3 è unita e la #4 approvata (decisione di Diego: per ora resta com'è) |
+| Variabili dell'embedding in `.env.example` | **PR #5** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/5> (`docs/variabili-embedding`, `f665ff9`), revisori Federica e Gabriele. In attesa |
+| `.env` di Diego | **aggiornato** il 2026-12-09 (diciassettesima sessione) con le variabili della PR #5 |
+| Compito 7 (servizio `ingest` in Docker) | design `1871f91`, piano `0d9c4a5`, **eseguito**: Task 1 `b45a071`, correzione `4519b91`, Task 2 `56cb835`; **revisione finale fatta** (diciottesima sessione), correzioni `4abd50f`; 217 test verdi + 4 sul sistema vero. **Chiuso**: il codice arriva in `main` con la PR della ricerca vera |
+| Compito 8 (valutazione della ricerca) + reranker | percorso in 4 fasi (valutazione di oggi → reranker in LM Studio → rerank in `retrieval/` → rivalutazione e scelta). Design **approvato** (`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`), piano della fase 1 (`retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`, 4 Task): **fase 1 chiusa** (ventiquattresima sessione): Task 1–4 (`cb2ae58`, `90778ce`, `8a5ec82`, `4cce648`), revisione finale e correzioni (`6122c89`); commento `retrieval/docs/valutazione-ricerca.md`; soglia 0,35 provvisoria; minori 3, 4, 7, 8 corretti (`47dd001`). **Fase 2 chiusa** (venticinquesima sessione, `82c74ae`, design §10): LM Studio non fa reranking, `llama-server` (llama.cpp) sì, ~3,3 s per 20 candidati con Vulkan; esperimento misurato. **Fase 3**: design **approvato** (`a94ed81`), piano `retrieval/docs/2026-12-11-reranker-piano.md` (`8a2a758`), **Task 1 di 4 fatto** (`f9342dd`, ventisettesima sessione); 291 passed, 4 skipped |
+| Versione e modello di embedding nei metadati | **chiuso** (ventitreesima sessione): Task 1–6 (`4388c21`, `0495c7e`, `b2c641b`, `f78b3ce`, `f8aff38`), revisione finale e correzioni (`6c2c958`), prova sul sistema vero fatta. Contratto: `d5ea125` su `docs/contratto-versione` (**locale, PR da aprire** con l'ok di Diego; conflitto di una riga con la #4; va unito con o dopo la PR del retrieval) |
+| Compose (`extra_hosts`, Qdrant v1.20.3, `.dockerignore`) | **PR #6** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/6> (`app/compose-ingest`, `55a4e5a`), revisore Gabriele. In attesa |
+
+#### Branch
+
+- `retrieval/parsing-normattiva` = `origin` (`97e7046`), è la PR #3.
+- **`retrieval/chunking`** (locale, da `97e7046`): design (`ba57e21`, `32fc311`), piano (`8e27622`), Task 1
+  (`a158a0d`), handoff ottava sessione (`8f0044c`), Task 2 (`0b6e71a`), Task 3 (`a0739e3`), Task 4 (`0c0f2e9`),
+  handoff nona sessione (`b7df3ae`), correzioni della revisione finale (`7e70e76`), handoff decima sessione
+  (`e1df286`). Pronto per la PR (vedi "Cose da fare", punto 2). Il punto di partenza del branch è **`97e7046`** (non
+  `git merge-base main HEAD`, che è `feb2918` e includerebbe tutto il parser della PR #3): una PR verso `main`
+  aperta oggi mostrerebbe 38 commit (parser compreso) invece dei ~11 del chunking.
+- **`retrieval/indicizzazione`** (locale, non pushato, da `retrieval/chunking` `e1df286`): design (`05413c2`),
+  piano (`55b6d78`), handoff undicesima sessione (`b987274`), Task 1 (`247c876`), Task 2 (`b31cecd`), Task 3
+  (`c688b7e`), handoff dodicesima sessione (`ae72a5e`), Task 4 (`47bb497`), Task 5 (`58971d6`), handoff
+  tredicesima sessione (`e505996`), handoff quattordicesima sessione (`0dca8f1`), **correzioni della revisione
+  finale (`0a23ee0`)**, handoff quindicesima sessione (`76141bc`), **design del compito 7 (`1871f91`)**, **piano
+  del compito 7 (`0d9c4a5`)**, handoff sedicesima sessione (`c5bf14c`), **Task 1 del compito 7 (`b45a071`)**,
+  **correzione dell'attesa (`4519b91`)**, **Task 2 (`56cb835`)**, handoff diciassettesima sessione (`827dcf6`),
+  **correzioni della revisione finale del compito 7 (`4abd50f`)**, handoff diciottesima sessione (`4ffbfaa`,
+  `77dc32c`), **compito 8**: design in bozza + handoff (`97eae2a`), design rivisto (`5861cb7`), **design approvato
+  (`b2d9c94`)**, **piano della fase 1 (`d954acd`)**, handoff ventesima sessione (`bdc441c`, `bea57a9`), **Task 1
+  della fase 1 (`cb2ae58`)**, **design dei metadati (`5f6d8f6`)**, **piano dei metadati (`d510573`)**, più il commit
+  dell'handoff della ventunesima sessione, **Task 1–3 del piano dei metadati (`4388c21`, `0495c7e`, `b2c641b`)**,
+  handoff della ventiduesima sessione (`242182e`, `b6e54f6`), **Task 4–6 dei metadati (`f78b3ce`, `f8aff38`)**,
+  **correzioni della revisione finale dei metadati (`6c2c958`)**, **Task 2–3 della fase 1 (`90778ce`, `8a5ec82`)**,
+  handoff della ventitreesima sessione (`5975187`), **Task 4 della fase 1 (`4cce648`)**, **correzioni della
+  revisione finale della fase 1 (`6122c89`)**, **`127.0.0.1` nei comandi (`68a5bc5`)**, handoff della
+  ventiquattresima sessione (`0ca315c`), **minori 3, 4, 7, 8 della fase 1 (`47dd001`)**, **esito della fase 2
+  (`82c74ae`)**, handoff della venticinquesima sessione (`2ceb2d1`), handoff della ventiseiesima sessione
+  (`316131e`), **design della fase 3 approvato (`a94ed81`)**, **piano della fase 3 (`8a2a758`)**, **Task 1 della fase 3
+  (`f9342dd`)**, più il commit dell'handoff della ventisettesima sessione. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
+  apre dopo il merge della PR #3 e la PR di `chunk.py` (oggi mostrerebbe anche parser e chunking). Revisioni
+  finali fatte: compiti 5–6 su `e1df286..e505996`, compito 7 su `c5bf14c..56cb835`.
+- **`app/compose-ingest`** = `origin` (`55a4e5a`, da `main` `930b065`, solo `docker-compose.yml` e
+  `.dockerignore`): è la **PR #6**, revisore Gabriele.
+- **`docs/variabili-embedding`** = `origin` (`f665ff9`, da `main` `930b065`, solo `.env.example`): è la **PR #5**.
+  Nota: su `retrieval/indicizzazione` `.env.example` è ancora quello **vecchio** (le variabili nuove arrivano con la
+  PR #5).
+- `docs/contratto-frammenti` = `origin` (`9b8f527`, da `main`), è la PR #4.
+- **`docs/contratto-versione`** (**locale, non pushato**, da `origin/main` `930b065`): `d5ea125`, solo
+  `docs/contratti.md` (campo `versione`). PR da aprire con l'ok di Diego; dopo il merge della #4 va in conflitto di
+  una riga (tenere entrambe le righe); va unita **con o dopo** la PR del retrieval (su `main` c'è il mock senza
+  `versione`): scriverlo nella descrizione.
+- Entrambi partono da `feb2918`, **prima** del merge della PR #1: la loro copia di `docs/contratti.md` non ha
+  `sezione`/`sezione_nome` né i formati di `id`/`fonte` di `main`. **Il contratto si legge sempre da `main`**:
+  `git show origin/main:docs/contratti.md`. (Il 2026-12-08 il design era stato scritto sulla copia vecchia; se ne
+  è accorto il revisore, poi corretto.) Dopo il merge della PR #3, fare `git merge origin/main` in
+  `retrieval/chunking`.
+
+#### Controllo della repo del 2026-12-08 (inizio decima sessione)
+
+- Nessuna novità (come a inizio nona sessione): `main` a `930b065`; Federica (`agent/mock-chat`) ancora allo
+  scheletro iniziale (`6fa0900`); Gabriele fermo a `895b34e` (2026-12-01, solo `app/`, non ci riguarda). PR #3 e
+  #4: `MERGEABLE`, nessuna revisione, nessun commento nuovo (sulla #3 solo il commento di Diego del 2026-12-08).
+  Revisori in attesa: Federica sulla #3, Federica e Gabriele sulla #4.
+- Su PR #1 e #2 GitHub non registra revisioni, solo il merge: per la PR #3 chiedere a Federica "Submit review".
+
+### Correzione dei commi "incollati" (fatta, nella PR #3)
+
+In 4 articoli l'XML lascia commi dentro il comma precedente (verificato su Normattiva): art. 18 (3.1–3.3 nel
+c.3), 29 (5, 6, 6-bis, 6-ter, 6-quater, 7 nel c.4), 99 (1.1 nella lettera c del c.1), 211 (2 e 3 nel comma senza
+numero, che diventa "1"). Elenco fisso `COMMI_INCOLLATI` + `separa_commi_incollati` in `parse.py`; falsi
+positivi lasciati: artt. 139 e 300. Commi 1.102 → **1.114**, nessuno con `numero=None`.
+
+- Design `retrieval/docs/2026-12-08-commi-incollati-design.md`, piano `...-commi-incollati-piano.md`.
+- Commit: `2975d52` (funzioni + 10 test unitari), `e7ec1e8` (chiamata in `leggi_articolo` + 6 test sul file
+  vero), `fc974fa` (documenti), `90ce40e` (prompt dell'HANDOFF), `97e7046` (minori della revisione).
+- **Revisione finale** (revisore separato, sola lettura): nessun critico; 1 importante (prompt dell'HANDOFF
+  vecchio, corretto); 6 minori, **4 corretti** su richiesta di Diego (test `test_commi_incollati_testo_conservato`
+  "rotto apposta" in due modi, commenti di `Comma.numero` e `_marcatore`, stato del design), il `dict`
+  modificabile lasciato. Il revisore ha verificato carattere per carattere che il testo si conserva.
+- Registro: `.superpowers/sdd/2026-12-08-commi-incollati-piano/progress.md` (tutte le `Ruling`, tutte minori).
+
+### Chunking: design approvato (`retrieval/docs/2026-12-08-chunk-design.md`)
+
+Leggere il design: qui solo l'essenziale.
+
+- **Articoli**: un frammento per comma (`art73_c4`); nei commi con lettere **uno per lettera** con
+  l'introduzione ripetuta (`art2_c1_aa`, fonte "…, comma 1, lettera aa)"); **13 commi** senza lettere oltre il
+  limite divisi in parti per frasi (`art19_c1_p2`, fonte del comma; parti successive con `"1. [...]"`); frasi
+  più lunghe del limite divise alle virgole, poi tra parole. La lettera a) dell'art. 2 c.1 (1.780) resta intera.
+- **Allegati**: blocchi di righe fino al limite (`allIV_p12`, fonte "D.Lgs. 81/2008, Allegato IV", `url` null),
+  intestazione `"Allegato IV - {nome}"` (solo `"Allegato IV"` se `nome` è `None`).
+- **Esclusi**: 6 articoli abrogati, 7 "COMMA ABROGATO", **9** lettere "SOPPRESSA"/"ABROGATA", Allegato XXXIX,
+  7 allegati solo immagini.
+- **Limite** `LIMITE_CARATTERI = 1500`, intestazione compresa, in una costante sola (ricontrollare nel compito 5).
+- `Frammento` (dataclass `frozen`) con **tutti** i campi del contratto di `main` tranne `punteggio`, **compresi
+  `sezione` e `sezione_nome`**; `index.py` userà `asdict`. Funzioni `frammenti_articolo`, `frammenti_allegato`,
+  `crea_frammenti(decreto)`; formati in `_id(...)` e `_fonte(...)`. Comando `python -m retrieval.ingest.chunk`
+  (`--id`, `--articolo`).
+- `url`: `...;81~art{numero senza trattini}` (**verificato su Normattiva**: `~art3bis` apre il 3-bis,
+  `~art3-bis` apre l'art. 3).
+- Numeri attesi: circa 1.980 frammenti dagli articoli + 325 dagli allegati = circa 2.300.
+- Limiti noti per il README: art. 34 c.1 con "1- bis. COMMA ABROGATO …" dentro; annotazioni "PERIODO SOPPRESSO"
+  (artt. 51 c.8, 93 c.1, 235 c.3) e "NUMERO SOPPRESSO" (art. 222 c.1, Allegato I-bis); rinvii `(14)`;
+  allegati citati per intero.
+- **Decisione di Diego (2026-12-08): in parallelo.** La PR sul contratto si apre subito e intanto si scrive
+  `chunk.py`; la PR di `chunk.py` va in `main` **solo dopo** l'approvazione del contratto da parte di Federica.
+
+#### PR sul contratto (fatta: PR #4)
+
+Branch `docs/contratto-frammenti` da `main`, solo la tabella "Note sui campi" della sezione 1 (5 righe): `id` di
+lettere (`art2_c1_aa`, `art2_c1_b-bis`) e parti (`art19_c1_p2`); `testo` delle lettere preceduto anche
+dall'introduzione del comma (aggiunta approvata da Diego, non era nel design); `comma` anche `"3.1"`; `fonte` delle
+lettere (`"..., comma 1, lettera aa)"`), le parti con la fonte del comma; `url` `null` per gli allegati. Nessun
+campo nuovo, nessun cambio di tipo. Se Federica chiede modifiche: cambiano `_id`/`_fonte` in `chunk.py`.
+
+#### Esecuzione del piano (`retrieval/docs/2026-12-08-chunk-piano.md`)
+
+- Con `superpowers:executing-plans`, **in sessione**, pausa a fine di ogni Task. Registro (ledger):
+  `.superpowers/sdd/2026-12-08-chunk-piano/progress.md` (git-ignored): dice quali Task sono `complete`; i brief
+  si rigenerano con lo script `task-start` della skill. Nel piano i titoli sono "Task N" (gli script lo
+  richiedono; prima erano "Compito N").
+- **Task 1 fatto** (`a158a0d`): `Frammento` (14 campi del contratto, `frozen`), `LIMITE_CARATTERI = 1500`,
+  sezione "Formati del contratto" con `_id`, `_fonte`, `_url`, `_intestazione_articolo`, `frammenti_articolo`
+  (commi, lettere, esclusioni). 11 test in `retrieval/tests/test_chunk.py`; suite 151 verdi.
+- **Task 2 fatto** (`0b6e71a`, nona sessione): `raggruppa`, `dividi_in_frasi` (regex `_FINE_FRASE`),
+  `dividi_in_parti` (frasi → virgole → parole) e il ramo dei commi oltre il limite (`art19_c1_p2`, `"1. [...] "`).
+  9 test del piano + **1 in più**: `test_comma_senza_numero_lungo_resta_intero` (**Ruling**: un comma senza numero
+  oltre il limite non si divide, perché le parti avrebbero tutte `id` `art5` e in Qdrant si sovrascriverebbero;
+  oggi non succede; test rotto apposta). Sul file vero 13 commi → 30 parti, tutte entro il limite. Suite 161.
+- **Task 3 fatto** (`a0739e3`): `_id_allegato`, `_fonte_allegato`, `frammenti_allegato` (righe non vuote,
+  `raggruppa(..., "\n")`, `url` e metadati degli articoli `None`), `crea_frammenti`. 7 test; suite 168 (non 167
+  come nel piano, per il test in più del Task 2). File vero: 351 blocchi, 47 allegati, 2.322 frammenti.
+- **Task 4 fatto** (`0c0f2e9`): `retrieval/tests/test_chunk_decreto.py` (10 test sul file vero, rotti apposta nei
+  tre modi del piano, + 4 test di `main`), `main(argv)` con `--id` e `--articolo`, README (sezione "Chunking",
+  "Stato"). Suite **182 verdi**.
+- **Ledger**: cancellato nella decima sessione, a revisione finita (le sue decisioni sono qui sotto).
+- **Revisione finale fatta** (decima sessione), vedi la sezione seguente. `finishing-a-development-branch`:
+  Diego ha scelto l'opzione 3, **branch lasciato com'è** (locale, non pushato).
+
+#### Revisione finale di `chunk.py` (decima sessione, 2026-12-08)
+
+Pacchetto `review-package` da `97e7046` a `b7df3ae` (9 commit); **un** revisore separato in sola lettura (Opus),
+con piano, design, "Attenzione in revisione", `Ruling` del ledger e contratto da `origin/main` (più la PR #4).
+Verdetto: **"Pronto per il merge: sì, con correzioni"**, 0 critici, 1 importante, 6 minori. Il revisore ha
+ricontrollato tutti i numeri sul file vero e che il codice segua già i formati della PR #4.
+
+- **Importante (corretto, `7e70e76`)**: con un comma **senza numero** `_id` dà sempre `art5`, quindi (a) un comma
+  senza numero **con lettere** dava una lettera per frammento tutte con id `art5`; (b) due commi senza numero nello
+  stesso articolo davano due `art5`. In Qdrant il secondo sovrascrive il primo: testo vigente perso in silenzio.
+  Oggi non succede, ma il parser lo rende possibile (`parse.py:296-298` lettera isolata attaccata al comma prima;
+  `parse.py:308-313` solo un avviso). Correzione approvata da Diego, in due parti:
+  - comma senza numero con lettere → **un frammento solo** `art5` con introduzione e tutte le lettere non
+    soppresse (stessa logica della `Ruling` del Task 2: il contratto non ha un formato per quelle lettere);
+    test `test_comma_senza_numero_con_lettere`;
+  - `crea_frammenti` solleva **`ValueError`** con gli id ripetuti (`Counter`); test `test_id_ripetuti_errore`.
+    Non viola la regola 5 di `CLAUDE.md`: l'ingestion non è uno strumento dell'agente.
+  - Entrambi i test visti fallire prima (`['art5', 'art5']`, `DID NOT RAISE`); suite 182 → **184**.
+- **Minori corretti** (decisi da Diego): M1 commento datato su "compito 3"; M2 limiti noti nel README (tagli di
+  `art300_c1_p1`, che finisce con `" 3."`, e di `art3_c2` a una virgola; comma senza numero con lettere; id
+  ripetuti); M3 `test_nessun_testo_abrogato` controlla **ogni riga** dopo l'intestazione con la regex
+  `^(COMMA|LETTERA|NUMERO|PERIODO|ARTICOLO)\s+(SOPPRESS|ABROGAT)`, più larga dei 3 marcatori esclusi (rotto
+  apposta: fallisce su `art3_c5`); M4 (conteggio di `_tipo`) risolto dall'importante; M6 parametro `id` →
+  `id_frammento`.
+- **Minore lasciato**: M5, `python -m retrieval.ingest.chunk nonesiste.xml` finisce con un traceback (come
+  `parse.py`).
+- **Decisioni (`Ruling`) sui punti che il revisore ha lasciato da parte**: `parse.py` fuori perimetro (PR #3);
+  **point id di Qdrant** solo interi o UUID → compito 5 (es. `uuid5` dall'`id`); **token reali** di `art2_c1_a`
+  (1.780 caratteri) da verificare col tokenizer nel compito 5; introduzioni lunghe ripetute (art. 70 c.4, 856
+  caratteri) da misurare con le query di prova; `--id` con `--articolo` e maiuscole: solo comando di controllo;
+  testi vuoti e chiusura dopo le lettere: dipendono dal parser; spazi uniformati nei tagli: voluto.
+- **Inciampi della nona sessione** (niente nel codice): un heredoc ha trasformato i `\n` dei test in a capo veri
+  (ripristinato e riscritto con Edit); la rottura (c) con `sed` non aveva cambiato niente (vista dal `diff` vuoto,
+  rifatta con uno script). Lezione: per sostituzioni con `\n` o virgolette usare Edit o uno script `.py`.
+- **Precisazioni del piano** (dai dati, sezione 8 del design), approvate con il piano: regex delle frasi che
+  taglia anche prima di un marcatore di lettera (`; b) verificare`), così le frasi oltre il limite sono 2 (artt. 3
+  c.2 e 11 c.4-bis); stesso spazio per tutte le parti (calcolato con `"[...] "`); comma indivisibile = frammento
+  normale senza `_p1`; allegati **351** blocchi (non ~325), totale circa 2.320.
+
+### Revisioni del parser (2026-12-01)
+
+**Prima revisione**: problema critico `((20))` dell'art. 138 c.2, corretto con la regola "un rinvio rimanda a
+una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 37 e 138 identici a Normattiva.
+
+#### Minori rimasti (decisi con Diego)
+
+- Rinvii a nota tra parentesi **singole**, es. `"... salute. (14)"` (18 nei commi, 4 negli allegati): branch
+  piccolo a parte, con prima l'analisi dei dati (un `(1)` può essere testo vero). Non blocca `chunk.py`.
+- 40 spazi prima della punteggiatura e 9 `...` da `((...))`: **lasciati**.
+
+### Cose da fare, in ordine
+
+1. `git fetch`: novità di Federica e Gabriele, stato delle PR #3, #4, #5 e **#6** (revisioni? commenti?).
+2. ~~Revisione finale di `chunk.py`~~: **fatta** (decima sessione, vedi sopra). Resta la **PR di `chunk.py`**,
+   quando la PR #3 è unita e la #4 approvata: `git merge origin/main` in `retrieval/chunking` (vedi punto 8),
+   suite verde, push e PR verso `main` (solo con l'ok **esplicito** di Diego). Se Federica chiede modifiche alla
+   PR #4, cambiano `_id`/`_fonte` in `chunk.py` (e i test). Decidere con Diego se, nel frattempo, conviene una
+   PR "a pila" con base `retrieval/parsing-normattiva` (mostra solo i commit del chunking).
+3. Se le PR restano ferme: ricordare a Federica (e Gabriele per la #4) le revisioni, solo con l'ok di Diego.
+4. **Compiti 5 e 6: piano chiuso** (correzioni fatte nella quindicesima sessione, `0a23ee0`; Ruling e minori
+   rimandati già elencati a Diego; `retrieval/indicizzazione` resta locale, opzione 3). Restano, in ordine:
+   a. ~~Decisione sulle correzioni e giro di correzioni~~: **fatti** (M2, M8, minori 1, 2, 5).
+   b. ~~PR di `docs/variabili-embedding`~~: **fatta**, PR #5 (sedicesima sessione). Seguire revisioni e commenti.
+   c. ~~Cancellare la cartella del piano~~: **fatto**.
+   d. ~~Compito 7: eseguire il piano~~: **fatto** (diciassettesima sessione, Task 1–3 `complete`, PR #6).
+   e. ~~Revisione finale del compito 7~~: **fatta** (diciottesima sessione, `4abd50f`; opzione 3; cartella del
+      piano cancellata).
+   f. Seguire la PR #6 (Gabriele): se chiede modifiche, si cambiano su `app/compose-ingest`.
+   g0. ~~Versione e modello nei metadati~~: **fatto** (ventitreesima sessione, piano chiuso). Resta la PR di
+      `docs/contratto-versione` (solo con l'ok di Diego; vedi "Branch").
+   g. **Compito 8 + reranker** (in corso): design **`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`**
+      (percorso in 4 fasi e regole fisse del confronto, **approvato**).
+      - ~~Fase 1~~: **chiusa** (ventiquattresima sessione: Task 1–4, revisione finale, correzioni `6122c89`,
+        cartella del piano cancellata; ~~2,7 s per ricerca~~: spiegati, `127.0.0.1` in `68a5bc5`).
+      - ~~Minori rimandati della fase 1~~: **decisi** (venticinquesima sessione): 3, 4, 7, 8 corretti in `47dd001`;
+        resta il 9 (e la frase del README sul client Qdrant).
+      - **Messaggio per Federica** (§3.1–3.2 di `valutazione-ricerca.md`): **rimandato da Diego** a più avanti
+        (dopo la fase 4: l'avviso sull'Allegato XXI potrebbe cambiare). Mostrarlo a Diego prima, mandarlo solo con
+        il suo ok.
+      - ~~Fase 2~~: **chiusa** (`82c74ae`, design §10 "Fase 2: esito"): LM Studio no, `llama-server` sì (build
+        Vulkan in `C:\Users\diegorosiglioni\llama.cpp\b12977-vulkan\`, comando di avvio nella venticinquesima
+        sessione); esperimento misurato (decisione di Diego).
+      - **Fase 3** (in corso): ~~decisioni~~ (50 candidati, `SERVIZIO_NON_DISPONIBILE`), ~~design scritto~~,
+        ~~revisore separato~~: **fatti** (ventiseiesima sessione); ~~design approvato~~ (`a94ed81`), ~~piano~~
+        (`retrieval/docs/2026-12-11-reranker-piano.md`, `8a2a758`), ~~Task 1~~ (`f9342dd`): **fatti** (ventisettesima
+        sessione). **Prossimo: Task 2** (riordino in `cerca_normativa`), poi Task 3 e 4, con executing-plans in
+        sessione, pausa a fine Task, TDD; ledger `.superpowers/sdd/2026-12-11-reranker-piano/progress.md`. Serve
+        `llama-server` acceso solo al Task 4 (Passi 4–5). Poi revisione finale (revisore separato in sola lettura)
+        e cancellazione della cartella del piano.
+      - Fase 4: misura `reranker` + `base` rilanciata lo stesso giorno, stesso indirizzo (`127.0.0.1`); punteggi
+        del reranker a 2 decimali come `_cerca`; confronto nel commento; scelta di Diego (tenere o no il reranker,
+        soglia definitiva).
+   h. Quando arriva la PR della ricerca vera: decidere con Diego se correggere prima i minori rimandati del
+      compito 7 (soprattutto 1 e 5, poco costosi).
+5. Branch piccolo per i rinvii a parentesi singole.
+6. *(Domande di verifica: spostate in `retrieval/docs/domande-verifica.md`.)*
+7. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
+8. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
+   `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
+   `git merge origin/main` in `retrieval/chunking`. (Il ledger del chunking è già stato cancellato.)
+
+#### Minori rimandati dal mock (servono per la `cerca_normativa` vera)
+
+- ~~Manca un `try/except` di sicurezza attorno a tutta `cerca_normativa`~~: **fatto** nel Task 3 (`c688b7e`).
+- La query viene restituita anche se non è serializzabile in JSON (ancora aperto: minore 7 della revisione
+  finale, rimandato).
+
+#### Minori rimandati dalla revisione finale di indicizzazione e ricerca (quindicesima sessione)
+
+- 3: `index.py` cancella la collezione prima di sapere se l'embedding funziona (calcolare il primo lotto prima).
+- 4: `embedding.py` non rileva indici ripetuti nella risposta (`[0, 0]`).
+- 6: README: un'ingestion fallita a metà lascia una collezione parziale servita in silenzio (compito 7).
+- 7: query non serializzabile in JSON (vedi sopra).
+- Nuovo: un `EMBEDDING_MODEL` sbagliato non viene segnalato (LM Studio usa il modello caricato; confrontare il
+  campo `model` della risposta).
+- ~~Da riprendere nel compito 7: healthcheck di Qdrant / `depends_on`, `extra_hosts` (Gabriele), minore 6~~:
+  **fatti** (attesa in `index.py`; `extra_hosts` nella PR #6; minore 6 scritto nel README "Con Docker").
+
+#### Minori rimandati dalla revisione finale del compito 7 (diciottesima sessione)
+
+- 1: Python è il PID 1 del container e ignora SIGTERM: `docker compose stop` o Ctrl+C durante l'ingestion
+  aspettano 10 s prima del SIGKILL (dati salvi: il rilancio rifà la collezione). Rimedio: `STOPSIGNAL SIGINT` nel
+  `retrieval/Dockerfile` (verifica solo con Docker: tempo di stop prima/dopo).
+- 2: `QDRANT_URL` malformato (senza `http://`) → 30 s di attesa e "Qdrant non pronto" invece di un errore di
+  configurazione.
+- 5: nessun test che `main` legga le variabili **prima** di `attendi_qdrant` (Attenzione 1 del piano): con
+  `EMBEDDING_BASE_URL` mancante, un `attendi_qdrant` finto che solleva `AssertionError`.
+- 6: nel piano del compito 7 restano blocchi di codice con `TENTATIVI_QDRANT` (superati dalla nota di modifica).
+- 7: `retrieval/requirements.txt` non fissa le versioni (`qdrant-client>=1.12`, `httpx>=0.27`).
+
+#### Minori rimandati dalla revisione finale dei metadati (ventitreesima sessione)
+
+- 2: ordine dei merge: la PR del contratto (`versione`) va unita con o dopo la PR del retrieval (su `main` c'è il
+  mock senza `versione`); scriverlo nella descrizione della PR, più il conflitto di una riga con la #4.
+- 3: `conftest.py:105` usa `_AMBIENTE_ORIGINALE["EMBEDDING_MODEL"]` senza `strip()`: con uno spazio finale i test
+  sul sistema vero si saltano con un motivo fuorviante ("metadati diversi").
+- 5: `search.py` fa `collection_exists` + `get_collection` + `query_points`: i primi due si possono unire (un
+  `get_collection` con il 404 tradotto in "inesistente"); oggi più leggibile così.
+- **Per Federica** (dal "lasciato fuori" del revisore): il suo `mcp_server` deve installare
+  `retrieval/requirements.txt` (`qdrant-client` ≥ 1.16), altrimenti ogni ricerca dà `SERVIZIO_NON_DISPONIBILE`.
+
+#### Minori rimandati dalla revisione finale della valutazione (fase 1, ventiquattresima sessione)
+
+- ~~3, 4, 7, 8~~: **corretti** in `47dd001` (venticinquesima sessione).
+- 9: il client Qdrant di `controlla_servizi` non viene chiuso (nessun effetto pratico).
+- Dal revisore: la frase dei "Limiti noti" del README sul client Qdrant in cache ora ha il numero (~210 ms su
+  ~650 ms per ricerca): aggiornarla quando si tocca quella parte.
+
+### Squadra
+
+- Federica (agente, MCP, registro): ha unito PR #1 e #2 senza revisione registrata; revisore delle PR #3 e #4. Il suo branch `agent/mock-chat` è ancora lo scheletro iniziale.
+- Gabriele (app): `origin/app/mock-interfaccia` a `895b34e` (agente finto, test, domande di prova).
+- Le modifiche a `docs/` (file condivisi) passano da una PR separata.
