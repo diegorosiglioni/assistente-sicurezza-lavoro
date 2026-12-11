@@ -22,6 +22,12 @@ _VARIABILI_SERVIZI = ("EMBEDDING_BASE_URL", "EMBEDDING_MODEL", "QDRANT_URL", "QD
 # (sotto) li cancelli all'inizio di ogni test. Servono solo alla fixture `ambiente_vero`.
 _AMBIENTE_ORIGINALE: dict[str, str | None] = {nome: os.environ.get(nome) for nome in _VARIABILI_SERVIZI}
 
+# Lo stesso per il reranker, ma in una variabile A PARTE (piano della fase 3, "Scelta di Claude"):
+# `ambiente_vero` salta il test se manca UNA QUALSIASI variabile di _AMBIENTE_ORIGINALE e le rimette TUTTE.
+# Con RERANK_BASE_URL lì dentro, i test di oggi sul sistema vero verrebbero saltati a reranker spento e
+# userebbero il reranker a reranker acceso. Serve solo alla fixture `reranker_vero`.
+_RERANK_ORIGINALE: str | None = os.environ.get("RERANK_BASE_URL")
+
 # Attesa massima per "il servizio risponde?": breve, così a servizi spenti la suite non rallenta.
 _TIMEOUT_CONTROLLO = 5
 
@@ -117,3 +123,22 @@ def ambiente_vero(monkeypatch: pytest.MonkeyPatch) -> None:
             f"(attesi {attesi} punti e {metadati}): "
             "eseguire l'ingestion (python -m retrieval.ingest.index)"
         )
+
+
+@pytest.fixture
+def reranker_vero(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rimette RERANK_BASE_URL, oppure SALTA il test se il reranker vero (llama-server) non è pronto.
+
+    Come `ambiente_vero`, ma da sola: al reranker non servono Qdrant né LM Studio. Il test si salta se la
+    variabile manca (vuota o di soli spazi conta come mancante, come in rerank.reranker_attivo) o se
+    llama-server non risponde a GET {RERANK_BASE_URL}/models.
+    """
+    if not (_RERANK_ORIGINALE and _RERANK_ORIGINALE.strip()):
+        pytest.skip("reranker non configurato, manca: RERANK_BASE_URL")
+    monkeypatch.setenv("RERANK_BASE_URL", _RERANK_ORIGINALE)  # monkeypatch la ritoglie alla fine del test
+
+    url = _RERANK_ORIGINALE.strip().rstrip("/")
+    try:
+        httpx.get(f"{url}/models", timeout=_TIMEOUT_CONTROLLO).raise_for_status()
+    except httpx.HTTPError as e:  # connessione rifiutata, timeout, risposta 4xx/5xx
+        pytest.skip(f"reranker non risponde ({url}): {type(e).__name__}")

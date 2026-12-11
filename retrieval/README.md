@@ -39,7 +39,8 @@ python -m venv .venv                                              # una volta so
 ```
 
 Senza Docker né LM Studio i 4 test di `tests/test_sistema_vero.py` risultano `skipped`: per farli girare vedi
-"Prova sul sistema vero" più sotto.
+"Prova sul sistema vero" più sotto. Il quinto (`skipped` senza `llama-server`) prova il reranker: vedi "Reranker
+(esperimento)".
 
 `search.py` è importato dal server MCP di Federica: deve restare una funzione Python configurata solo da
 variabili d'ambiente e con le dipendenze di [`requirements.txt`](requirements.txt) (`qdrant-client`, `httpx`).
@@ -87,6 +88,7 @@ imprevisti in `SERVIZIO_NON_DISPONIBILE`.
 | `QDRANT_URL`, `QDRANT_COLLECTION` | dove sono i frammenti (scritti da `ingest/index.py`) | nessuno: se manca, `SERVIZIO_NON_DISPONIBILE` che la nomina |
 | `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL` | LM Studio e modello (`text-embedding-bge-m3`): **gli stessi** dell'ingestion. `EMBEDDING_MODEL` si confronta (testo esatto) con il modello registrato nella collezione | nessuno: come sopra |
 | `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa il predefinito | `0.35` (**provvisoria**: vedi sotto) |
+| `RERANK_BASE_URL` | indirizzo di `llama-server` con il reranker (es. `http://127.0.0.1:8081/v1`): se c'è, i candidati vengono riordinati, vedi "Reranker (esperimento)" | nessuno: **reranker spento** (anche vuota o di soli spazi) |
 
 La soglia 0,35 viene da una prova su 9 frammenti (design §7). Ricontrollata su tutto il decreto (§7.1): nessuna
 soglia separa le domande pertinenti da quelle fuori tema ("quanti giorni di ferie spettano?" arriva a 0,50,
@@ -109,6 +111,68 @@ provvisoria fino alla prova del reranker (fase 4), che avrà una scala di punteg
 Limiti noti: durante una ricreazione della collezione (`index.py --ricrea`) la ricerca vede una collezione
 parziale o assente; il client Qdrant si crea a ogni chiamata (semplice; da tenere in cache solo se le query di
 prova mostrano lentezza).
+
+## Reranker (esperimento)
+
+Design: [`docs/2026-12-11-reranker-design.md`](docs/2026-12-11-reranker-design.md). È un **esperimento da
+misurare** (compito 8, fase 4): si accende solo a mano, con una variabile d'ambiente; spento, `cerca_normativa` è
+esattamente quella descritta sopra.
+
+**Cosa fa.** La ricerca confronta due vettori calcolati separatamente: domanda e frammento non si "vedono" mai
+insieme. Un **reranker** (cross-encoder, qui `bge-reranker-v2-m3`) legge domanda e frammento **insieme** e dà un
+voto di pertinenza: può portare in alto un frammento che il coseno aveva lasciato più in basso. Il codice è in
+[`rerank.py`](rerank.py) (chiamata HTTP, gemello di `embedding.py`) e nel passo di riordino di `search.py`.
+
+**Come si accende** (dall'host, Windows). LM Studio non sa usare un modello come reranker: lo serve
+`llama-server` di llama.cpp (build `b12977` con Vulkan, fuori dalla repo), con il modello GGUF scaricato da LM
+Studio:
+
+```powershell
+& "C:\Users\diegorosiglioni\llama.cpp\b12977-vulkan\llama-server.exe" `
+  -m "C:\Users\diegorosiglioni\.lmstudio\models\gpustack\bge-reranker-v2-m3-GGUF\bge-reranker-v2-m3-Q8_0.gguf" `
+  --reranking --host 127.0.0.1 --port 8081 -c 8192 -np 1 -b 4096 -ub 4096 -ngl 99
+$env:RERANK_BASE_URL="http://127.0.0.1:8081/v1"   # nell'altro terminale, quello di Python
+```
+
+`-ub 4096` deve essere almeno quanto i token della coppia domanda + frammento più lunga (`art2_c1_a`, ~1.800
+token). `127.0.0.1` e non `localhost`: su Windows `localhost` prova prima IPv6 e costa ~2 s a chiamata.
+
+**Cosa cambia in `cerca_normativa`** con `RERANK_BASE_URL` impostata:
+
+1. a Qdrant si chiedono **50 candidati** (`CANDIDATI_RERANK`, fisso: non dipende da `k`), non `k`;
+2. la soglia (`RETRIEVAL_SOGLIA_PUNTEGGIO`) si applica al **coseno**, come oggi, **prima** del riordino; se non
+   resta nessun candidato, `NESSUN_RISULTATO` come oggi e il reranker non viene chiamato;
+3. il reranker dà un voto a ogni candidato rimasto (letto sul campo `testo`); si ordinano dal voto più alto (a
+   parità resta l'ordine del coseno) e si tengono i primi `k`;
+4. `punteggio` = **voto del reranker** passato per la sigmoide (llama-server dà voti grezzi, anche negativi: la
+   sigmoide li porta in 0..1, come vuole il contratto), arrotondato a 2 decimali. Attenzione: un passaggio può
+   avere `punteggio` **sotto la soglia** (es. 0,01): ha superato la soglia sul coseno, ed è il reranker a
+   giudicarlo poco pertinente. Una soglia sui voti si decide nella fase 4.
+
+Il formato della risposta non cambia. Se il reranker non risponde (spento, errore HTTP, timeout di 60 s, risposta
+malformata): `SERVIZIO_NON_DISPONIBILE` con "reranker" e l'indirizzo nel messaggio, **senza ripiego** sull'ordine
+del coseno (un ripiego silenzioso falserebbe la misura).
+
+**Dove è acceso.** Solo sul computer di chi imposta la variabile. Nei container (Compose, `mcp_server` di
+Federica) `RERANK_BASE_URL` non c'è, quindi il reranker è **spento**; anche nei test (`conftest.py` la toglie a
+ogni test).
+
+**Tempi** (portatile di Diego): ~7 s per i 50 candidati con Vulkan, ~20 s sul solo processore; la ricerca senza
+reranker ~0,65 s.
+
+**Limiti.** Il reranker riordina solo i candidati che riceve: un frammento oltre il 50° per coseno (es. l'art. 73
+per "formazione carrello elevatore", 122°) resta perso.
+
+**La misura.** Con Qdrant, LM Studio e `llama-server` accesi, le 4 variabili di "Prova sul sistema vero" e
+`RERANK_BASE_URL`:
+
+```bash
+.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta reranker
+```
+
+Stessi 31 casi e 50 candidati di `base`, riordinati dal reranker **senza soglia** (posizioni confrontabili con
+`base`); nel file la riga `punteggio` dice "voto del reranker (sigmoide)". Limite: qui il reranker riordina tutti i
+50, mentre `cerca_normativa` toglie prima quelli con coseno sotto la soglia.
 
 ## Ingestion
 
@@ -445,4 +509,9 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
             [`docs/2026-12-10-valutazione-ricerca-piano.md`](docs/2026-12-10-valutazione-ricerca-piano.md)):
             prima misura il 2026-12-10, commento in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md),
             soglia 0,35 confermata come provvisoria
-      - [ ] fasi 2–4: reranker in LM Studio, riordino in `retrieval/`, seconda misura e scelta
+      - [x] fase 2, scelta del reranker: `bge-reranker-v2-m3` su `llama-server` (LM Studio non fa reranking)
+      - [x] fase 3, riordino in `retrieval/` acceso da `RERANK_BASE_URL` (`rerank.py`, `search.py`, etichetta
+            `reranker` nella valutazione; design:
+            [`docs/2026-12-11-reranker-design.md`](docs/2026-12-11-reranker-design.md)); 307 test verdi senza
+            servizi, più 5 sul sistema vero (il quinto è il reranker)
+      - [ ] fase 4: misure `base` e `reranker` dello stesso giorno, confronto e scelta
