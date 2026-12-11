@@ -5,10 +5,12 @@ Le date dei corsi sono **relative** a una data di riferimento (predefinita: oggi
 
 Uso (si lancia come file, dalla radice della repo o da qualsiasi cartella):
 
-    python data/registro/genera_registro.py [--db PERCORSO] [--data-riferimento AAAA-MM-GG]
+    python data/registro/genera_registro.py [--db PERCORSO] [--data-riferimento AAAA-MM-GG] [--se-assente]
 
 Il percorso del database si prende da --db oppure dalla variabile d'ambiente REGISTRO_DB_PATH.
-Se il file esiste già viene sostituito: il registro si rigenera sempre da zero.
+Se il file esiste già viene sostituito: il registro si rigenera sempre da zero. Con --se-assente,
+invece, un registro già presente e leggibile viene lasciato com'è (uso nel container: si genera al primo
+avvio nel volume e non si tocca ai riavvii).
 
 Solo libreria standard: nessuna dipendenza da installare.
 """
@@ -187,12 +189,28 @@ def genera(db_path: Path, rif: date) -> int:
     return len(DIPENDENTI)
 
 
+def registro_presente(db_path: Path) -> bool:
+    """True se il file esiste ed è un registro leggibile con almeno un dipendente."""
+    if not db_path.is_file():
+        return False
+    try:
+        con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            return con.execute("SELECT COUNT(*) FROM dipendenti").fetchone()[0] > 0
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Genera il registro SQLite della formazione (dati fittizi).")
     p.add_argument("--db", default=os.getenv("REGISTRO_DB_PATH"),
                    help="percorso del file SQLite (predefinito: variabile REGISTRO_DB_PATH)")
     p.add_argument("--data-riferimento", default=None,
                    help="data rispetto a cui calcolare le date dei corsi, AAAA-MM-GG (predefinita: oggi)")
+    p.add_argument("--se-assente", action="store_true",
+                   help="non fare nulla se il registro esiste già ed è leggibile")
     a = p.parse_args(argv)
 
     if not a.db:
@@ -210,6 +228,9 @@ def main(argv: list[str] | None = None) -> int:
                   file=sys.stderr)
             return 2
 
+    if a.se_assente and registro_presente(Path(a.db)):
+        print(f"Registro già presente in {a.db}: non rigenerato (per rigenerarlo togliere --se-assente).")
+        return 0
     n = genera(Path(a.db), rif)
     print(f"Registro generato in {a.db}: {n} dipendenti, data di riferimento {rif.isoformat()}.")
     return 0

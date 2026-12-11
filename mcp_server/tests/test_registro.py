@@ -150,3 +150,23 @@ def test_registro_corrotto_non_solleva_eccezioni(tmp_path):
 def test_percorso_dalla_variabile_d_ambiente(db_registro, monkeypatch):
     monkeypatch.setenv("REGISTRO_DB_PATH", str(db_registro))
     assert registro_formazione("Verdi")["dipendente"]["id"] == "D004"
+
+
+def test_se_assente_non_rigenera_un_registro_valido(tmp_path):
+    db = tmp_path / "registro.sqlite"
+    lancia = lambda *extra: subprocess.run([sys.executable, str(SCRIPT_SEED), "--db", str(db), *extra],
+                                           capture_output=True, text=True)
+    assert lancia("--se-assente", "--data-riferimento", "2026-01-01").returncode == 0   # assente: lo crea
+    prima = db.read_bytes()
+    esito = lancia("--se-assente", "--data-riferimento", "2026-12-11")
+    assert esito.returncode == 0 and "già presente" in esito.stdout and db.read_bytes() == prima
+    assert lancia("--data-riferimento", "2026-12-11").returncode == 0                    # senza: rigenera
+    assert db.read_bytes() != prima
+
+
+def test_se_assente_rigenera_un_file_non_valido(tmp_path):
+    db = tmp_path / "registro.sqlite"
+    db.write_text("rotto", encoding="utf-8")
+    esito = subprocess.run([sys.executable, str(SCRIPT_SEED), "--db", str(db), "--se-assente"],
+                           capture_output=True, text=True)
+    assert esito.returncode == 0 and "16 dipendenti" in esito.stdout
