@@ -128,3 +128,9 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   `len(risultati) != len(testi)` oltre all'insieme degli indici; perché `top_n` esplicito; perché
   `except ErroreConfigurazione` e non `Exception` in `reranker_attivo`; come si prova che il test "reranker spento
   nei test" serve (lanciarlo con la variabile impostata); perché `Infinity` in un corpo grezzo.
+- **Task 2 della fase 3** (ventottesima sessione): perché `reranker_attivo()` si legge una volta sola, prima della
+  ricerca (cosa succederebbe leggendolo due volte); perché `from retrieval import rerank` e non `from
+  retrieval.rerank import riordina` (nome e `monkeypatch`); perché `sorted(..., reverse=True)` lascia l'ordine del
+  coseno a parità di voto; perché si ordina sul voto non arrotondato; perché `_riordina` non taglia a `k`; perché 4
+  test erano verdi prima del codice e come la rottura li rende utili; perché la rottura (b) è stata rifatta con il
+  finto tollerante (un test che fallisce per il motivo sbagliato non prova niente); a cosa serve la spia su `_cerca`.

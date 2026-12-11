@@ -4,6 +4,29 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Ventottesima sessione (2026-12-11): Task 2 della fase 3, HANDOFF diviso
+
+- **Repo**: nessuna novità. PR #3–#6 aperte, nessuna revisione né commento nuovo; `main` a `930b065`.
+- **Task 2 fatto** (`cb4e5aa`): in `retrieval/search.py` `CANDIDATI_RERANK = 50`, nuova `_riordina(query,
+  risultati)` (nuova lista dal voto più alto, `punteggio` = voto a 2 decimali, ordine sul voto non arrotondato,
+  parità → ordine del coseno, nessun taglio a `k`), passo 6 in `_cerca_normativa`: `rerank.reranker_attivo()` letto
+  **una volta** prima della ricerca (decide sia i candidati sia il riordino), riordino solo di `sopra_soglia`, poi
+  `[:k]`; `ErroreRerank`/`ErroreConfigurazione` → `SERVIZIO_NON_DISPONIBILE`, nessun ripiego. Import `from retrieval
+  import rerank`. 9 test nuovi in `test_search.py` (reranker finto e spia su `_cerca`); al Passo 2 5 rossi e 4 verdi
+  come da piano. Suite **300 passed, 4 skipped**.
+- **Rotture apposta** dei 4 test già verdi: (a) sempre 50 candidati → `spento_non_chiamato` (e il vecchio
+  `test_k_limita`); (b) riordino prima della soglia → `riceve_solo_i_candidati_sopra_soglia` per il motivo giusto;
+  `nessun_candidato_sopra_soglia` falliva per il `KeyError` del finto, rifatta con il finto tollerante
+  (`voti.get`, solo durante la rottura) → fallisce per il motivo giusto (5 risultati invece di
+  `NESSUN_RISULTATO`); (c) `_riordina` con solo `id` e `punteggio` → `risultato_con_i_campi_del_contratto`. Diff di
+  `search.py` identico al riferimento dopo ogni ripristino. Nota nel ledger, nessun `Ruling:`.
+- **HANDOFF diviso** (`2a8a078`, proposta di Claude su domanda di Diego): `HANDOFF.md` corto (170 righe invece di
+  1.070: solo ciò che serve per ripartire), questo archivio `sessioni.md` (sessioni 11–27 e fotografia dello stato
+  prima della divisione), `domande-verifica.md` (vecchio punto 6). Uno script ha controllato che ogni riga del
+  vecchio file stia in uno dei tre nuovi (mancano solo intestazione, vecchio prompt e introduzione del punto 6,
+  riscritti). Aggiornate anche le skill personali `/riprendi` e `/chiudi-sessione` e `CLAUDE.local.md`.
+- **Restano**: Task 3 e 4 del piano, revisione finale, fase 4.
+
 ## Ventisettesima sessione (2026-12-11): design della fase 3 approvato, piano, Task 1
 
 - **Repo**: Federica ferma; PR #3–#6 aperte, 0 revisioni, nessun commento nuovo; `main` a `930b065`. **Gabriele** il
