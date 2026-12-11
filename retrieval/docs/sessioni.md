@@ -4,6 +4,50 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Ventinovesima sessione (2026-12-11): Task 3 e 4 della fase 3, revisione finale, fase 3 chiusa
+
+- **Repo**: nessuna novità. PR #3–#6 aperte, 0 revisioni e nessun commento nuovo; `main` a `930b065`; branch di
+  Federica e Gabriele fermi. File non versionato nuovo, non nostro: `docs/Lezioni_7-8_RAG_teoria.md` (10/12,
+  appunti di Diego), lasciato stare.
+- **Task 3** (`1476291`): in `valuta.py` `ricerca_reranker` (stessi 50 candidati di `base`, `search._riordina` su
+  tutti, senza soglia), `RICERCHE` con `base` e `reranker`, `PUNTEGGI` (riga `punteggio` nell'intestazione:
+  "coseno" / "voto del reranker (sigmoide)"), `controlla_servizi(etichetta)` (con `reranker` pretende
+  `RERANK_BASE_URL` e la scrive in `rerank_base_url`; con `base` non la legge), `tabella_markdown(...,
+  voti_reranker)` (sezione "Soglia attuale (0.35, sul coseno)" che rimanda alla misura `base` dello stesso giorno al
+  posto del conteggio). 7 test nuovi; rotture apposta di `tipo_di_punteggio` e `base_non_legge_il_reranker`.
+- **Task 4** (`77396f8`): fixture `reranker_vero` con `_RERANK_ORIGINALE` separato; test vero "comma sulla
+  formazione contro carbonara" (voti 0,93 contro 0,000016; con l'assert invertito fallisce); suite con
+  `RERANK_BASE_URL` impostata **308 passed, 4 skipped** (i test di oggi non accendono il reranker); README: sezione
+  "Reranker (esperimento)", riga `RERANK_BASE_URL`, stato del compito 8 (fasi 2 e 3 spuntate).
+- **Prova a mano** (Qdrant, LM Studio, `llama-server`, `127.0.0.1`), domanda "formazione per attrezzature di lavoro
+  che richiedono conoscenze particolari", `k=5`: **spento** 0,61 s → art37_c4_c 0,70, art73_c4-bis 0,69, art73_c4
+  0,68, art116_c3_a 0,65, art116_c3_b 0,64; **acceso** 9,16 s → art73_c4-bis 0,99, art73_c4 0,99, art71_c7_a 0,96,
+  art71_c7_b 0,85, **art73_c5** 0,77 (prima assente). `llama-server` chiuso → `SERVIZIO_NON_DISPONIBILE`
+  "Reranker non raggiungibile (http://127.0.0.1:8081/v1/rerank) …" in 2,9 s. Una sola domanda: il giudizio è della
+  fase 4.
+- **Revisione finale** (revisore separato in sola lettura, `8a2a758..77396f8` senza `retrieval/docs`): nessun
+  critico, nessun importante, "pronto". 4 minori; **Diego ha scelto di correggere 1, 3, 4**: `7a5d86a` (`zip(...,
+  strict=True)` in `_riordina`), `9a99217` (`PUNTEGGI[etichetta]` letto subito in `main` + test che `PUNTEGGI` e
+  `RICERCHE` abbiano le stesse etichette), `82a9d14` (test `valuta.CANDIDATI == search.CANDIDATI_RERANK` e
+  commento). Ognuno con test visto fallire. Il 2 (voto intero enorme → `OverflowError` → messaggio generico) resta
+  rimandato. Suite **311 passed, 5 skipped**. Cartella del piano cancellata.
+- **Ruling** (dal ledger): Task 3, dati del test di `ricerca_reranker` cambiati (nel piano "a" era primo per coseno
+  con coseno 0,10); Task 3, `valuta.ricerca_reranker` invece dell'import diretto (rosso test per test); Task 4,
+  README prima della prova a mano (si aspettava Docker); Task 4, in `reranker_vero` una variabile di soli spazi
+  conta come mancante. Punti lasciati dal revisore e tenuti così: `punteggio` = voto a reranker acceso (design §9),
+  tempo massimo ~75 s, nessun ripiego, percorsi di Diego nel README, `reranker_vero` non intercetta `InvalidURL`
+  (come `ambiente_vero`), test "spento" utile solo con la variabile, 200 caratteri del corpo HTTP nel messaggio,
+  riga `punteggio` nel file `base`.
+- **Docker**: `docker compose` fallisce con `dockerDesktopLinuxEngine` se l'app Docker Desktop non è aperta;
+  Qdrant ha ritrovato la collezione (2.322 punti).
+- **Domande di Diego**: a che punto è il progetto (la parte tecnica finisce con la fase 4; il rischio è
+  l'integrazione: niente del lavoro vero è su `main`, l'agente di Federica è ancora lo scheletro); perché serve la
+  revisione (GitHub non blocca: repo privato senza protezione; lo chiedono le regole 3 e 4 di
+  `docs/workflow-git.md`). **Decisione di Diego**: niente solleciti per ora, prima finire la nostra parte.
+- **Nota**: per spostare `PUNTEGGI[etichetta]` Claude ha usato uno script Python in un heredoc (contro la regola di
+  `CLAUDE.local.md`); risultato controllato con il diff.
+- **Restano**: fase 4, messaggio per Federica, PR in coda.
+
 ## Ventottesima sessione (2026-12-11): Task 2 della fase 3, HANDOFF diviso
 
 - **Repo**: nessuna novità. PR #3–#6 aperte, nessuna revisione né commento nuovo; `main` a `930b065`.

@@ -1,6 +1,6 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-11**, ventottesima sessione. Consegna del progetto: **16 dicembre 2026** (mancano
+Ultimo aggiornamento: **2026-12-11**, ventinovesima sessione. Consegna del progetto: **16 dicembre 2026** (mancano
 5 giorni: pesare la semplicità).
 
 Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni `/chiudi-sessione`. Altri file:
@@ -14,12 +14,14 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 - Branch di lavoro: **`retrieval/indicizzazione`** (locale, non pushato, resta così: la PR della ricerca vera si
   apre dopo il merge della PR #3 e la PR di `chunk.py`).
 - Fatti: compiti 1–7 (parser, chunking, indicizzazione e ricerca vera, servizio `ingest`), versione e modello di
-  embedding nei metadati, fase 1 (valutazione della ricerca) e fase 2 (scelta del reranker) del compito 8.
-- **In corso: fase 3 del compito 8** (riordino con un reranker). Design approvato
-  `retrieval/docs/2026-12-11-reranker-design.md` (`a94ed81`), piano `retrieval/docs/2026-12-11-reranker-piano.md`
-  (`8a2a758`, 4 Task). **Task 1** (`f9342dd`: `retrieval/rerank.py`) e **Task 2** (`cb4e5aa`: riordino in
-  `cerca_normativa`) fatti. Ledger: `.superpowers/sdd/2026-12-11-reranker-piano/progress.md`.
-- Suite: **300 passed, 4 skipped** (`.venv/Scripts/python -m pytest retrieval/tests -q`).
+  embedding nei metadati, fasi 1, 2 e **3** del compito 8. La fase 3 (riordino con il reranker, acceso da
+  `RERANK_BASE_URL`, spento nei container e nei test) è chiusa: design `retrieval/docs/2026-12-11-reranker-design.md`,
+  piano `retrieval/docs/2026-12-11-reranker-piano.md`, revisione finale senza critici né importanti, minori 1, 3 e 4
+  corretti. Documentazione nella sezione "Reranker (esperimento)" di `retrieval/README.md`.
+- **Prossimo: fase 4 del compito 8** (misure `base` e `reranker`, confronto, scelta di Diego). È l'ultimo lavoro
+  tecnico della parte retrieval.
+- Suite: **311 passed, 5 skipped** (`.venv/Scripts/python -m pytest retrieval/tests -q`; il quinto saltato è il
+  test del reranker vero).
 - Soglia `RETRIEVAL_SOGLIA_PUNTEGGIO` 0,35 **provvisoria** (si decide nella fase 4). Commento della fase 1:
   `retrieval/docs/valutazione-ricerca.md`.
 
@@ -48,8 +50,11 @@ Attenzione:
 ## PR
 
 - **#3** (parser), **#4** (contratto, revisori Federica e Gabriele), **#5** (variabili, revisori Federica e
-  Gabriele), **#6** (Compose, revisore Gabriele): aperte, nessuna revisione (controllo del 2026-12-11). `main` a
-  `930b065`.
+  Gabriele), **#6** (Compose, revisore Gabriele): aperte, nessuna revisione (controllo del 2026-12-11,
+  ventinovesima sessione). `main` a `930b065`.
+- GitHub non blocca il merge (repo privato senza protezione dei branch): la revisione la chiedono le regole 3 e 4
+  di `docs/workflow-git.md`. **Decisione di Diego (2026-12-11): niente solleciti per ora, prima finire la nostra
+  parte.**
 - Gabriele il 2026-12-10 ha integrato la nostra #6 in `origin/app/mock-interfaccia` (`671d555`): motivo in più per
   chiedergli di approvarla.
 - Da aprire, **solo con l'ok esplicito di Diego**: PR di `chunk.py`, PR della ricerca vera (`retrieval/indicizzazione`),
@@ -58,32 +63,34 @@ Attenzione:
 ## Cose da fare, in ordine
 
 1. `git fetch`: novità di Federica e Gabriele, stato delle PR #3–#6 (revisioni? commenti?).
-2. **Fase 3 del compito 8**: Task 3 (etichetta `reranker` in `valuta.py`) e Task 4 (test sul sistema vero, prova a
-   mano, README) del piano, con executing-plans in sessione, TDD, **pausa a fine Task**. Il punto di ripartenza lo
-   decidono il ledger e `git log`. `llama-server` serve acceso **solo al Task 4** (Passi 4–5); comando di avvio nel
-   design §2 (build Vulkan in `C:\Users\diegorosiglioni\llama.cpp\b12977-vulkan\`, `RERANK_BASE_URL` =
-   `http://127.0.0.1:8081/v1`). Poi revisione finale (revisore separato in sola lettura) e cancellazione della
-   cartella del piano.
-3. **Fase 4**: misura `reranker` e `base` rilanciata lo stesso giorno, stesso indirizzo (`127.0.0.1`); confronto
-   nel commento `retrieval/docs/valutazione-ricerca.md`; scelta di Diego (tenere o no il reranker, soglia
-   definitiva). Regole fisse del confronto: §3 di `retrieval/docs/2026-12-09-valutazione-ricerca-design.md`.
-4. **Messaggio per Federica** (§3.1–3.2 di `valutazione-ricerca.md`): rimandato da Diego a dopo la fase 4.
+2. **Fase 4 del compito 8**: con Qdrant, LM Studio e `llama-server` accesi (comando nella sezione "Reranker
+   (esperimento)" di `retrieval/README.md`; `RERANK_BASE_URL=http://127.0.0.1:8081/v1`), rilanciare la misura
+   `base` e lanciare la misura `reranker` **lo stesso giorno**, stesso indirizzo (`127.0.0.1`):
+   `.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta base` e poi `--etichetta reranker`. Confronto
+   nel commento `retrieval/docs/valutazione-ricerca.md` (scrivere anche i limiti dichiarati: soglia sul coseno prima
+   del riordino, nella misura il reranker riordina tutti i 50, frammenti oltre il 50° persi; modello del reranker).
+   Poi la scelta di Diego: tenere o no il reranker, soglia definitiva. Regole fisse del confronto: §3 di
+   `retrieval/docs/2026-12-09-valutazione-ricerca-design.md`. Se Diego vuole il reranker acceso per l'agente:
+   design §9 del reranker (contratto, Compose, ~20 s senza scheda grafica), lavoro in più con Federica e Gabriele
+   da pesare con 5 giorni alla consegna.
+3. **Messaggio per Federica** (§3.1–3.2 di `valutazione-ricerca.md`): rimandato da Diego a dopo la fase 4.
    Mostrarlo a Diego prima, mandarlo solo con il suo ok.
-5. **PR di `chunk.py`**, quando la PR #3 è unita e la #4 approvata: `git merge origin/main` in `retrieval/chunking`
-   (vedi punto 9), suite verde, push e PR (solo con l'ok di Diego). Se Federica chiede modifiche alla #4, cambiano
+4. **PR di `chunk.py`**, quando la PR #3 è unita e la #4 approvata: `git merge origin/main` in `retrieval/chunking`
+   (vedi punto 8), suite verde, push e PR (solo con l'ok di Diego). Se Federica chiede modifiche alla #4, cambiano
    `_id`/`_fonte` in `chunk.py` e i test. Da decidere con Diego: nel frattempo una PR "a pila" con base
    `retrieval/parsing-normattiva` (mostra solo i commit del chunking)?
-6. **PR della ricerca vera** (dopo la #3 e la PR di `chunk.py`): prima decidere con Diego se correggere i minori
+5. **PR della ricerca vera** (dopo la #3 e la PR di `chunk.py`): prima decidere con Diego se correggere i minori
    1 e 5 del compito 7 (poco costosi). Poi la PR di `docs/contratto-versione`.
-7. Se le PR restano ferme: ricordare a Federica (e Gabriele per #4, #5, #6) le revisioni, solo con l'ok di Diego.
-   Se Gabriele chiede modifiche alla #6, si fanno su `app/compose-ingest`.
-8. Branch piccolo per i rinvii a nota tra parentesi **singole** (`"... salute. (14)"`: 18 nei commi, 4 negli
+6. Se le PR restano ferme: ricordare a Federica (e Gabriele per #4, #5, #6) le revisioni, solo con l'ok di Diego
+   (per ora Diego ha detto di no: prima finire la nostra parte). Se Gabriele chiede modifiche alla #6, si fanno su
+   `app/compose-ingest`.
+7. Branch piccolo per i rinvii a nota tra parentesi **singole** (`"... salute. (14)"`: 18 nei commi, 4 negli
    allegati), con prima l'analisi dei dati (un `(1)` può essere testo vero).
-9. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
+8. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
    `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
    `git merge origin/main` in `retrieval/chunking`.
-10. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
-11. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
+9. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
+10. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
 
 ## Minori rimandati (aperti)
 
@@ -104,6 +111,10 @@ Attenzione:
   `retrieval/requirements.txt` (`qdrant-client` ≥ 1.16), altrimenti ogni ricerca dà `SERVIZIO_NON_DISPONIBILE`.
 - **Valutazione** (ventiquattresima sessione): 9, il client Qdrant di `controlla_servizi` non viene chiuso; la
   frase dei "Limiti noti" del README sul client Qdrant in cache va aggiornata quando si tocca quella parte.
+- **Reranker** (revisione finale della fase 3, ventinovesima sessione): 2, un voto **intero** enorme nel JSON (es.
+  `10**400`) fa sollevare a `math.isfinite` un `OverflowError` in `rerank.py`, che arriva all'agente come "Errore
+  imprevisto … OverflowError" senza nome del reranker (llama-server emette solo float; Diego ha scelto di non
+  correggerlo).
 - **Parser**: 40 spazi prima della punteggiatura e 9 `...` da `((...))`: lasciati (decisione di Diego).
 
 ## Scoperte utili
@@ -111,6 +122,9 @@ Attenzione:
 - Dall'host usare **`127.0.0.1`** e non `localhost`: su Windows `localhost` prova prima IPv6 e costava ~2 s a
   ricerca (ventiquattresima sessione). Nei container non succede.
 - LM Studio non fa reranking; `llama-server` (llama.cpp) sì: ~3,3 s per 20 candidati, ~7,2 s per 50 con Vulkan.
+  `cerca_normativa` con il reranker acceso: ~9 s a domanda (embedding + 50 candidati); spento ~0,6 s.
+- `docker compose ...` che fallisce con `dockerDesktopLinuxEngine`: l'app **Docker Desktop** non è aperta (aprirla
+  e aspettare "Engine running"). Qdrant ritrova la collezione (2.322 punti) dal volume.
 - `from retrieval.ingest.parse import leggi_decreto, PERCORSO_PREDEFINITO`: niente file intermedi. Nel
   container il percorso andrà letto da una variabile d'ambiente (regola 7), in `index.py`.
 - Lettere scritte dentro il testo, non separate nell'XML: artt. 19 c.1, 37 c.11, 237 c.1, 250 c.2.
@@ -151,18 +165,17 @@ Attenzione:
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(tutto: è corto), poi il design della fase 3 retrieval/docs/2026-12-11-reranker-design.md e il piano
-retrieval/docs/2026-12-11-reranker-piano.md. L'archivio retrieval/docs/sessioni.md non serve, salvo per
-ritrovare una decisione passata.
+(tutto: è corto), poi il commento della fase 1 retrieval/docs/valutazione-ricerca.md e le regole fisse del
+confronto (§3 di retrieval/docs/2026-12-09-valutazione-ricerca-design.md). L'archivio retrieval/docs/sessioni.md
+non serve, salvo per ritrovare una decisione passata.
 Siamo sul branch retrieval/indicizzazione (locale, resta così).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4, #5 e #6
-(se la #3 è unita: punti 5 e 9 delle "Cose da fare").
+(se la #3 è unita: punti 4 e 8 delle "Cose da fare"). Niente solleciti: prima finiamo la nostra parte.
 
-Fase 3 del compito 8 (reranker): Task 1 e 2 fatti (f9342dd, cb4e5aa). Continua con superpowers:executing-plans
-in sessione dal Task 3 (etichetta reranker in valuta.py): il punto di ripartenza lo decidono il ledger
-.superpowers/sdd/2026-12-11-reranker-piano/progress.md e git log (i Task complete non si rifanno). TDD, e pausa
-con riepilogo alla fine di ogni Task. llama-server serve acceso solo al Task 4 (Passi 4-5): dimmelo quando ci
-arriviamo. Dopo il Task 4: revisione finale con un revisore separato in sola lettura.
+La fase 3 del compito 8 (reranker) è chiusa. Facciamo la fase 4 (punto 2 delle "Cose da fare"): spiegami prima
+cosa faremo e perché, poi controlla che Qdrant, LM Studio e llama-server rispondano (dimmi tu cosa accendere e
+come), lancia la misura base e la misura reranker lo stesso giorno con 127.0.0.1, e mostrami il confronto prima
+di scriverlo nel commento. La scelta (tenere o no il reranker, soglia definitiva) la faccio io.
 Per i comandi dall'host usa 127.0.0.1.
 Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo tutte alla fine del progetto.
 

@@ -134,3 +134,15 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   coseno a parità di voto; perché si ordina sul voto non arrotondato; perché `_riordina` non taglia a `k`; perché 4
   test erano verdi prima del codice e come la rottura li rende utili; perché la rottura (b) è stata rifatta con il
   finto tollerante (un test che fallisce per il motivo sbagliato non prova niente); a cosa serve la spia su `_cerca`.
+- **Task 3 e 4 della fase 3, revisione finale** (ventinovesima sessione): perché nella misura `reranker` non si
+  contano i casi scartati (voti contro soglia sul coseno) e si rimanda alla misura `base` dello stesso giorno;
+  perché la riga `punteggio` nell'intestazione; perché con `base` `RERANK_BASE_URL` non si legge; perché nei test
+  `valuta.ricerca_reranker` e non l'import diretto (rosso test per test invece di un `ImportError`); perché un test
+  che al rosso cade per la firma sbagliata va poi rotto apposta; perché `_RERANK_ORIGINALE` sta separato da
+  `_AMBIENTE_ORIGINALE` (cosa succederebbe ai 4 test veri); perché il test vero usa un testo estraneo così lontano
+  e cosa prova che il finto non prova; perché con `llama-server` spento la risposta è `SERVIZIO_NON_DISPONIBILE` e
+  non l'ordine del coseno; perché il reranker ha portato `art73_c5` tra i primi 5 e perché una domanda sola non
+  basta per decidere; cosa fa `zip(..., strict=True)` e perché senza un candidato sparirebbe in silenzio; perché
+  `PUNTEGGI[etichetta]` va letto **prima** delle ricerche; perché un test che lega due costanti invece di derivarne
+  una dall'altra; perché `math.isfinite(10**400)` solleva invece di dare `False`; perché GitHub non blocca il merge
+  e perché la revisione serve lo stesso.
