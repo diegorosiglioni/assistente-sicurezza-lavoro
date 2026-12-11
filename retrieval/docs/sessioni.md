@@ -4,6 +4,39 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentesima sessione (2026-12-11): fase 4 del compito 8, misure `base` e `reranker`
+
+- **Repo**: nessuna novità. PR #3–#6 aperte, 0 revisioni (l'unico commento, sulla #3, è dell'8/12); `main` a
+  `930b065`; branch di Federica (`6fa0900`) e Gabriele (`671d555`) fermi. `docs/Lezioni_7-8_RAG_teoria.md` (appunti
+  di Diego, non versionato) lasciato stare.
+- **LM Studio e i reranker**: Diego ha caricato in LM Studio `text-embedding-bge-reranker-v2-m3` e poi
+  `Qwen3-Reranker-0.6B`. Verificato di nuovo: LM Studio carica il primo come **embedding** (vettore di 1.024
+  numeri, non un voto) e Qwen3 come **llm** (chat); `POST /v1/rerank` risponde ancora "Unexpected endpoint or
+  method" (con HTTP 200 e l'errore nel corpo). Qwen3-Reranker darebbe il voto come probabilità di "yes" (servono
+  chat con il suo prompt e logprobs): scartato, compito nuovo e modello diverso da quello del design. Il reranker
+  lo esegue `llama-server` (avviato da Claude con il comando del README, `{"status":"ok"}` dopo 1 s; prova a tre
+  frasi sui DPI: regola +4,39, definizione −4,05, calcio −11,03, 0,27 s), fermato a fine sessione.
+- **Misure** (commit `c07f7ec`, tutto su `127.0.0.1`, a pochi minuti di distanza; in LM Studio caricati `bge-m3` e
+  Qwen3): `risultati/2026-12-11-base.md` e `2026-12-11-reranker.md`.
+  - `base` di oggi = quella del 10/12 per posizioni e punteggi; tempi da 2.699 a **672 ms** (IPv4).
+  - utente: al 1° 4→5, primi 5 8→**10**, MRR 0,448→**0,600**; agente: al 1° 7→8, primi 5 10→11, MRR
+    0,688→0,753 (sotto il rumore di 0,08).
+  - Migliorano D03-a 17→3 (al 1° resta `art74_c1`, la definizione), D07-u 37→2, D04-u 15→5, D05-u 5→2, D10-u
+    4→2, D07-a 5→2, D11-u/D12-u/D12-a al 1°; D03-u al 1° ora con `art75_c1`. Peggiorano D04-a 2→5 (1°
+    `art73_c1_a`) e D08-u 1→2 (1° `art196_c1`), entrambi con un 1° pertinente. D07: 1° `art39_c6` ("può nominare
+    più medici competenti"). D06 e D09-u assenti come previsto; D06-u ora ha al 1° `allXXI_p13` ("aggiornamento
+    ogni cinque anni, 8 ore", lavori in quota).
+  - Voti: fuori tema tutti **0,00**; non coperti 0,15, 0,16, 0,54 (N02 con `art237_c1_p1`, "vietato fumare" nelle
+    aree con cancerogeni: primo risultato migliore di `allIV_p37`); coperti agente min 0,35 (D09-a); coperti utente
+    min **0,02**, con voti bassissimi anche con l'atteso al 1° (D11-u 0,04, D05-u 0,05, D12-u 0,10): nessuna
+    soglia sui voti separa.
+  - Tempi reranker: medio **9,8 s**, massimo 15,3 s (stima ~9 s; Qwen3 caricato sulla stessa scheda grafica).
+- **Raccomandazione di Claude** (non ancora decisa): reranker **spento per l'agente** (esperimento documentato:
+  guadagno vero solo nella forma utente, ~15 volte il tempo, lavoro con Federica e Gabriele a 5 giorni dalla
+  consegna) e soglia **0,35 definitiva** sul coseno. Cambierebbe idea se l'agente passasse le domande dell'utente
+  senza riformularle. **Decisione rimandata da Diego** alla prossima sessione.
+- Suite **311 passed, 5 skipped** (codice invariato).
+
 ## Ventinovesima sessione (2026-12-11): Task 3 e 4 della fase 3, revisione finale, fase 3 chiusa
 
 - **Repo**: nessuna novità. PR #3–#6 aperte, 0 revisioni e nessun commento nuovo; `main` a `930b065`; branch di

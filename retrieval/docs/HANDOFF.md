@@ -1,6 +1,6 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-11**, ventinovesima sessione. Consegna del progetto: **16 dicembre 2026** (mancano
+Ultimo aggiornamento: **2026-12-11**, trentesima sessione. Consegna del progetto: **16 dicembre 2026** (mancano
 5 giorni: pesare la semplicità).
 
 Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni `/chiudi-sessione`. Altri file:
@@ -14,16 +14,43 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 - Branch di lavoro: **`retrieval/indicizzazione`** (locale, non pushato, resta così: la PR della ricerca vera si
   apre dopo il merge della PR #3 e la PR di `chunk.py`).
 - Fatti: compiti 1–7 (parser, chunking, indicizzazione e ricerca vera, servizio `ingest`), versione e modello di
-  embedding nei metadati, fasi 1, 2 e **3** del compito 8. La fase 3 (riordino con il reranker, acceso da
-  `RERANK_BASE_URL`, spento nei container e nei test) è chiusa: design `retrieval/docs/2026-12-11-reranker-design.md`,
-  piano `retrieval/docs/2026-12-11-reranker-piano.md`, revisione finale senza critici né importanti, minori 1, 3 e 4
-  corretti. Documentazione nella sezione "Reranker (esperimento)" di `retrieval/README.md`.
-- **Prossimo: fase 4 del compito 8** (misure `base` e `reranker`, confronto, scelta di Diego). È l'ultimo lavoro
-  tecnico della parte retrieval.
+  embedding nei metadati, fasi 1, 2, 3 del compito 8 (reranker acceso da `RERANK_BASE_URL`, spento nei container e
+  nei test; README, sezione "Reranker (esperimento)"). **Fase 4: misure fatte** (2026-12-11, trentesima sessione):
+  `retrieval/valutazione/risultati/2026-12-11-base.md` e `2026-12-11-reranker.md`.
+- **Prossimo: la scelta di Diego** (reranker per l'agente sì/no, soglia definitiva), poi scriverla nel commento.
+  È l'ultimo lavoro tecnico della parte retrieval.
 - Suite: **311 passed, 5 skipped** (`.venv/Scripts/python -m pytest retrieval/tests -q`; il quinto saltato è il
   test del reranker vero).
-- Soglia `RETRIEVAL_SOGLIA_PUNTEGGIO` 0,35 **provvisoria** (si decide nella fase 4). Commento della fase 1:
-  `retrieval/docs/valutazione-ricerca.md`.
+- Soglia `RETRIEVAL_SOGLIA_PUNTEGGIO` 0,35 **provvisoria** fino alla scelta. Commento: `retrieval/docs/valutazione-ricerca.md`
+  (contiene solo la fase 1: il confronto va aggiunto).
+
+### Confronto della fase 4 (mostrato a Diego, non ancora scritto nel commento)
+
+Stesso commit `c07f7ec`, stessi 31 casi e 50 candidati, tutto su `127.0.0.1`. La `base` di oggi ha posizioni e
+punteggi identici a quella del 10/12; tempi 2.699 → **672 ms** (IPv4).
+
+| Forma | | al 1° | primi 5 | primi 20 | primi 50 | MRR |
+|---|---|---|---|---|---|---|
+| utente | base / reranker | 4 / 5 | 8 / **10** | 9 / 10 | 10 / 10 | 0,448 / **0,600** |
+| agente | base / reranker | 7 / 8 | 10 / 11 | 11 / 11 | 11 / 11 | 0,688 / 0,753 |
+
+- Migliorano: D03-a 17→3 (al 1° resta la definizione `art74_c1`), D07-u 37→2, D04-u 15→5, D05-u 5→2, D10-u 4→2,
+  D07-a 5→2, D11-u, D12-u, D12-a al 1°; D03-u resta 1° ma ora con `art75_c1`. Peggiorano D04-a 2→5 (1°
+  `art73_c1_a`) e D08-u 1→2 (1° `art196_c1`), con un 1° pertinente. D07: 1° `art39_c6` (pertinente). D06, D09-u
+  assenti (oltre il 50°). D06-u: 1° `allXXI_p13` (8 ore di aggiornamento, lavori in quota): rischio per l'agente.
+- Voti (sigmoide): fuori tema tutti **0,00**; non coperti 0,15, 0,16, 0,54 (N02, `art237_c1_p1`: "vietato fumare"
+  nelle aree con cancerogeni, primo risultato migliore del coseno); coperti agente min 0,35; coperti utente min
+  **0,02**, bassi anche con l'atteso al 1° (D11-u 0,04, D05-u 0,05, D12-u 0,10): **nessuna soglia sui voti separa**.
+- Tempi: base 0,67 s (max 0,85); reranker **9,8 s** (max 15,3); in LM Studio era caricato anche Qwen3.
+- Limiti da scrivere: soglia sul coseno prima del riordino (nella misura il reranker riordina tutti i 50; F02,
+  coseno 0,33, in `cerca_normativa` dà `NESSUN_RISULTATO`); frammenti oltre il 50° persi; un solo modello
+  (`bge-reranker-v2-m3` Q8_0, Vulkan, scheda integrata); pochi casi; tempi sull'host con altri modelli caricati.
+- **Raccomandazione di Claude**: reranker **spento per l'agente** (resta esperimento documentato: guadagno vero
+  solo nella forma utente, l'agente passa la forma riformulata dove +0,065 è rumore; ~15 volte il tempo, ~20 s nel
+  container senza GPU; servirebbero `llama-server` sull'host, Compose, contratto e immagine di Federica a 5 giorni
+  con PR #3–#6 ancora da rivedere) e soglia **0,35 definitiva** sul coseno (nessuna soglia separa, alzarla rischia
+  risposte giuste, il filtro vero è l'agente). Cambierebbe idea se l'agente passasse le domande dell'utente senza
+  riformularle.
 
 ## Branch
 
@@ -51,7 +78,7 @@ Attenzione:
 
 - **#3** (parser), **#4** (contratto, revisori Federica e Gabriele), **#5** (variabili, revisori Federica e
   Gabriele), **#6** (Compose, revisore Gabriele): aperte, nessuna revisione (controllo del 2026-12-11,
-  ventinovesima sessione). `main` a `930b065`.
+  trentesima sessione). `main` a `930b065`.
 - GitHub non blocca il merge (repo privato senza protezione dei branch): la revisione la chiedono le regole 3 e 4
   di `docs/workflow-git.md`. **Decisione di Diego (2026-12-11): niente solleciti per ora, prima finire la nostra
   parte.**
@@ -63,16 +90,13 @@ Attenzione:
 ## Cose da fare, in ordine
 
 1. `git fetch`: novità di Federica e Gabriele, stato delle PR #3–#6 (revisioni? commenti?).
-2. **Fase 4 del compito 8**: con Qdrant, LM Studio e `llama-server` accesi (comando nella sezione "Reranker
-   (esperimento)" di `retrieval/README.md`; `RERANK_BASE_URL=http://127.0.0.1:8081/v1`), rilanciare la misura
-   `base` e lanciare la misura `reranker` **lo stesso giorno**, stesso indirizzo (`127.0.0.1`):
-   `.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta base` e poi `--etichetta reranker`. Confronto
-   nel commento `retrieval/docs/valutazione-ricerca.md` (scrivere anche i limiti dichiarati: soglia sul coseno prima
-   del riordino, nella misura il reranker riordina tutti i 50, frammenti oltre il 50° persi; modello del reranker).
-   Poi la scelta di Diego: tenere o no il reranker, soglia definitiva. Regole fisse del confronto: §3 di
-   `retrieval/docs/2026-12-09-valutazione-ricerca-design.md`. Se Diego vuole il reranker acceso per l'agente:
-   design §9 del reranker (contratto, Compose, ~20 s senza scheda grafica), lavoro in più con Federica e Gabriele
-   da pesare con 5 giorni alla consegna.
+2. **Fase 4 del compito 8, chiusura**: (a) **scelta di Diego** sul confronto qui sopra (reranker per l'agente sì/no,
+   soglia definitiva); (b) scrivere nel commento `retrieval/docs/valutazione-ricerca.md` il confronto, i limiti e la
+   decisione con i motivi (riga "reranker (fase 4)" della tabella in cima, nuova sezione; la §6 sui tempi si chiude
+   con i 672 ms); (c) aggiornare il README (soglia non più "provvisoria", stato del compito 8, tempi) e, se la
+   soglia cambia, `SOGLIA_PREDEFINITA` in `search.py` con i test; (d) committare. Le misure **non** vanno rifatte
+   (regola 4). Se Diego vuole il reranker acceso per l'agente: design §9 del reranker (contratto, Compose, ~20 s
+   senza scheda grafica), lavoro con Federica e Gabriele da pesare con 5 giorni alla consegna.
 3. **Messaggio per Federica** (§3.1–3.2 di `valutazione-ricerca.md`): rimandato da Diego a dopo la fase 4.
    Mostrarlo a Diego prima, mandarlo solo con il suo ok.
 4. **PR di `chunk.py`**, quando la PR #3 è unita e la #4 approvata: `git merge origin/main` in `retrieval/chunking`
@@ -121,8 +145,10 @@ Attenzione:
 
 - Dall'host usare **`127.0.0.1`** e non `localhost`: su Windows `localhost` prova prima IPv6 e costava ~2 s a
   ricerca (ventiquattresima sessione). Nei container non succede.
-- LM Studio non fa reranking; `llama-server` (llama.cpp) sì: ~3,3 s per 20 candidati, ~7,2 s per 50 con Vulkan.
-  `cerca_normativa` con il reranker acceso: ~9 s a domanda (embedding + 50 candidati); spento ~0,6 s.
+- LM Studio non fa reranking (riverificato il 2026-12-11: `bge-reranker-v2-m3` caricato come embedding dà un
+  vettore, `Qwen3-Reranker-0.6B` come `llm`; `/v1/rerank` risponde HTTP 200 con "Unexpected endpoint" nel corpo).
+  `llama-server` (llama.cpp) sì; si avvia con il comando del README ed è pronto in ~1 s (`/health` →
+  `{"status":"ok"}`). Misura del 2026-12-11: ~9,8 s a ricerca con il reranker, 0,67 s senza.
 - `docker compose ...` che fallisce con `dockerDesktopLinuxEngine`: l'app **Docker Desktop** non è aperta (aprirla
   e aspettare "Engine running"). Qdrant ritrova la collezione (2.322 punti) dal volume.
 - `from retrieval.ingest.parse import leggi_decreto, PERCORSO_PREDEFINITO`: niente file intermedi. Nel
@@ -165,18 +191,18 @@ Attenzione:
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(tutto: è corto), poi il commento della fase 1 retrieval/docs/valutazione-ricerca.md e le regole fisse del
-confronto (§3 di retrieval/docs/2026-12-09-valutazione-ricerca-design.md). L'archivio retrieval/docs/sessioni.md
-non serve, salvo per ritrovare una decisione passata.
+(tutto: è corto, contiene il confronto della fase 4), poi il commento retrieval/docs/valutazione-ricerca.md.
+L'archivio retrieval/docs/sessioni.md non serve, salvo per ritrovare una decisione passata.
 Siamo sul branch retrieval/indicizzazione (locale, resta così).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4, #5 e #6
 (se la #3 è unita: punti 4 e 8 delle "Cose da fare"). Niente solleciti: prima finiamo la nostra parte.
 
-La fase 3 del compito 8 (reranker) è chiusa. Facciamo la fase 4 (punto 2 delle "Cose da fare"): spiegami prima
-cosa faremo e perché, poi controlla che Qdrant, LM Studio e llama-server rispondano (dimmi tu cosa accendere e
-come), lancia la misura base e la misura reranker lo stesso giorno con 127.0.0.1, e mostrami il confronto prima
-di scriverlo nel commento. La scelta (tenere o no il reranker, soglia definitiva) la faccio io.
-Per i comandi dall'host usa 127.0.0.1.
+Le misure base e reranker della fase 4 sono fatte (2026-12-11, non si rifanno). Ripetimi in breve il confronto
+e la tua raccomandazione (sezione "Confronto della fase 4" dell'HANDOFF): devo scegliere se tenere il reranker
+spento o acceso per l'agente e la soglia definitiva. Dopo la mia scelta, punto 2 delle "Cose da fare": scrivi il
+confronto, i limiti e la decisione nel commento, aggiorna README (e search.py con i test se la soglia cambia),
+mostrami le modifiche prima del commit. Poi il messaggio per Federica (punto 3), da mostrarmi prima.
+Non serve accendere niente, salvo nuove prove che decidiamo insieme.
 Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md, sessioni.md e CLAUDE.local.md.

@@ -146,3 +146,11 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   `PUNTEGGI[etichetta]` va letto **prima** delle ricerche; perché un test che lega due costanti invece di derivarne
   una dall'altra; perché `math.isfinite(10**400)` solleva invece di dare `False`; perché GitHub non blocca il merge
   e perché la revisione serve lo stesso.
+- **fase 4 del compito 8** (trentesima sessione): perché LM Studio con un reranker caricato restituisce un vettore
+  e non un voto (cosa manca: l'ultimo strato; embedding contro cross-encoder); perché Qwen3-Reranker viene caricato
+  come `llm` e come darebbe il voto (probabilità di "yes"); perché si rilancia la `base` lo stesso giorno invece di
+  usare quella del 10/12; perché +0,065 di MRR nella forma agente non conta e +0,15 nella forma utente sì; perché i
+  voti del reranker sono bassissimi sulle domande colloquiali anche con la risposta giusta al 1° e cosa vuol dire
+  per una soglia sui voti; perché D06 e D09-u non potevano migliorare; perché un peggioramento come D04-a (2→5) può
+  essere innocuo; perché in `cerca_normativa` F02 darebbe `NESSUN_RISULTATO` anche se nella misura il reranker lo
+  riordina; quanto costerebbe accendere il reranker per l'agente e chi dovrebbe lavorarci.
