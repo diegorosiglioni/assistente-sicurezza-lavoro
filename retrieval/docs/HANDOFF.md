@@ -1,9 +1,37 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-10**, venticinquesima sessione (minori 3, 4, 7, 8 della fase 1 corretti; **fase 2
-del compito 8 chiusa**: LM Studio no, `llama-server` sì; design della fase 3 **proposto in chat, da approvare**;
-`retrieval/indicizzazione` resta **locale**). Consegna del progetto: 16 dicembre 2026 (**mancano 6 giorni**: pesare
+Ultimo aggiornamento: **2026-12-11**, ventiseiesima sessione (fase 3 del compito 8: decisioni prese con Diego,
+**design scritto e rivisto** in `retrieval/docs/2026-12-11-reranker-design.md`, **non versionato**, da approvare;
+`retrieval/indicizzazione` resta **locale**). Consegna del progetto: 16 dicembre 2026 (**mancano 5 giorni**: pesare
 la semplicità).
+
+## Ventiseiesima sessione (2026-12-11): design della fase 3 (reranker) scritto e rivisto
+
+- **Repo**: nessuna novità (`main` a `930b065`; Federica e Gabriele fermi; PR #3–#6 aperte, 0 revisioni, nessun
+  commento nuovo). Nessun commit di codice in questa sessione.
+- **Chiarimenti con Diego** (ha chiesto di capire bene il flusso): `k` lo sceglie l'agente (contratto, 1..20,
+  predefinito 5) ed è quanti passaggi riceve il modello; i **candidati** sono fissi nel codice e li vede solo il
+  reranker (lezione 8: "candidati per query" li decide la configurazione del server). Riordinare solo i `k` del
+  top-k cambierebbe solo l'ordine, non l'insieme.
+- **Decisioni di Diego**: "se ci mette un po' a dare la risposta a me non interessa" → **50 candidati** (non 20),
+  tutti riordinati, al modello i primi `k`; **punto 6 come proposto** (`SERVIZIO_NON_DISPONIBILE`, niente ripiego
+  silenzioso, anche se la slide 14 della lezione 8 ripiega sull'ordine vettoriale); scartati candidati
+  proporzionali a `k` e commi vicini (espansione del contesto: idea per dopo la consegna).
+- **Design scritto**: `retrieval/docs/2026-12-11-reranker-design.md` (datato 11 e non 10 come diceva il prompt).
+  Riassunto: `retrieval/rerank.py` (`reranker_attivo`, `riordina` → voti 0..1 nell'ordine dei testi, sigmoide
+  senza overflow, `top_n` esplicito, indici controllati, `TIMEOUT_RERANK` 60 s, `ErroreRerank`); in `search.py`
+  `CANDIDATI_RERANK = 50`, `_cerca` invariata, nuova `_riordina` (usata anche da `valuta.py`), soglia 0,35 sul
+  coseno **prima** del riordino, `punteggio` = voto a 2 decimali; `valuta.py` etichetta `reranker` (50 candidati
+  senza soglia, tutti riordinati), riga `punteggio` nell'intestazione, sezione della soglia sostituita;
+  `RERANK_BASE_URL` solo nel README (non `.env.example`, non Compose).
+- **Revisore separato (sola lettura)**: nessuna contraddizione con il codice. Accolti nel design come scelte di
+  Claude: `RERANK_BASE_URL` in `conftest.py` (`_VARIABILI_RETRIEVAL` e `_AMBIENTE_ORIGINALE`, altrimenti i test
+  accendono il reranker quando Diego ha la variabile impostata); avviso che con il reranker un `punteggio` può
+  stare sotto la soglia (soglia sul coseno, numero mostrato = voto); voti a 2 decimali anche nella misura (una
+  separazione solo al terzo decimale non è una soglia usabile); niente modello del reranker nell'intestazione.
+- Suite: **266 passed, 4 skipped** (invariata).
+- **Restano**: Diego legge e approva (o corregge) il design → commit del design → superpowers:writing-plans →
+  executing-plans con pausa a fine Task, TDD → fase 4.
 
 ## Venticinquesima sessione (2026-12-10): minori della fase 1, fase 2 (reranker) chiusa, proposta della fase 3
 
@@ -553,7 +581,7 @@ la semplicità).
 | Variabili dell'embedding in `.env.example` | **PR #5** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/5> (`docs/variabili-embedding`, `f665ff9`), revisori Federica e Gabriele. In attesa |
 | `.env` di Diego | **aggiornato** il 2026-12-09 (diciassettesima sessione) con le variabili della PR #5 |
 | Compito 7 (servizio `ingest` in Docker) | design `1871f91`, piano `0d9c4a5`, **eseguito**: Task 1 `b45a071`, correzione `4519b91`, Task 2 `56cb835`; **revisione finale fatta** (diciottesima sessione), correzioni `4abd50f`; 217 test verdi + 4 sul sistema vero. **Chiuso**: il codice arriva in `main` con la PR della ricerca vera |
-| Compito 8 (valutazione della ricerca) + reranker | percorso in 4 fasi (valutazione di oggi → reranker in LM Studio → rerank in `retrieval/` → rivalutazione e scelta). Design **approvato** (`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`), piano della fase 1 (`retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`, 4 Task): **fase 1 chiusa** (ventiquattresima sessione): Task 1–4 (`cb2ae58`, `90778ce`, `8a5ec82`, `4cce648`), revisione finale e correzioni (`6122c89`); commento `retrieval/docs/valutazione-ricerca.md`; soglia 0,35 provvisoria; minori 3, 4, 7, 8 corretti (`47dd001`). **Fase 2 chiusa** (venticinquesima sessione, `82c74ae`, design §10): LM Studio non fa reranking, `llama-server` (llama.cpp) sì, ~3,3 s per 20 candidati con Vulkan; esperimento misurato. **Prossimo: fase 3**, design proposto in chat (vedi venticinquesima sessione), da approvare; 266 passed, 4 skipped |
+| Compito 8 (valutazione della ricerca) + reranker | percorso in 4 fasi (valutazione di oggi → reranker in LM Studio → rerank in `retrieval/` → rivalutazione e scelta). Design **approvato** (`retrieval/docs/2026-12-09-valutazione-ricerca-design.md`), piano della fase 1 (`retrieval/docs/2026-12-10-valutazione-ricerca-piano.md`, 4 Task): **fase 1 chiusa** (ventiquattresima sessione): Task 1–4 (`cb2ae58`, `90778ce`, `8a5ec82`, `4cce648`), revisione finale e correzioni (`6122c89`); commento `retrieval/docs/valutazione-ricerca.md`; soglia 0,35 provvisoria; minori 3, 4, 7, 8 corretti (`47dd001`). **Fase 2 chiusa** (venticinquesima sessione, `82c74ae`, design §10): LM Studio non fa reranking, `llama-server` (llama.cpp) sì, ~3,3 s per 20 candidati con Vulkan; esperimento misurato. **Fase 3**: design **scritto e rivisto** (ventiseiesima sessione, `retrieval/docs/2026-12-11-reranker-design.md`, non versionato), **da approvare**; poi piano ed esecuzione; 266 passed, 4 skipped |
 | Versione e modello di embedding nei metadati | **chiuso** (ventitreesima sessione): Task 1–6 (`4388c21`, `0495c7e`, `b2c641b`, `f78b3ce`, `f8aff38`), revisione finale e correzioni (`6c2c958`), prova sul sistema vero fatta. Contratto: `d5ea125` su `docs/contratto-versione` (**locale, PR da aprire** con l'ok di Diego; conflitto di una riga con la #4; va unito con o dopo la PR del retrieval) |
 | Compose (`extra_hosts`, Qdrant v1.20.3, `.dockerignore`) | **PR #6** aperta il 2026-12-09: <https://github.com/diegorosiglioni/assistente-sicurezza-lavoro/pull/6> (`app/compose-ingest`, `55a4e5a`), revisore Gabriele. In attesa |
 
@@ -583,7 +611,8 @@ la semplicità).
   handoff della ventitreesima sessione (`5975187`), **Task 4 della fase 1 (`4cce648`)**, **correzioni della
   revisione finale della fase 1 (`6122c89`)**, **`127.0.0.1` nei comandi (`68a5bc5`)**, handoff della
   ventiquattresima sessione (`0ca315c`), **minori 3, 4, 7, 8 della fase 1 (`47dd001`)**, **esito della fase 2
-  (`82c74ae`)**, handoff della venticinquesima sessione. **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
+  (`82c74ae`)**, handoff della venticinquesima sessione (`2ceb2d1`), handoff della ventiseiesima sessione
+  (design della fase 3 non ancora versionato). **Resta locale (opzione 3, confermata da Diego il 2026-12-09)**: la PR della ricerca vera si
   apre dopo il merge della PR #3 e la PR di `chunk.py` (oggi mostrerebbe anche parser e chunking). Revisioni
   finali fatte: compiti 5–6 su `e1df286..e505996`, compito 7 su `c5bf14c..56cb835`.
 - **`app/compose-ingest`** = `origin` (`55a4e5a`, da `main` `930b065`, solo `docker-compose.yml` e
@@ -766,10 +795,11 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
       - ~~Fase 2~~: **chiusa** (`82c74ae`, design §10 "Fase 2: esito"): LM Studio no, `llama-server` sì (build
         Vulkan in `C:\Users\diegorosiglioni\llama.cpp\b12977-vulkan\`, comando di avvio nella venticinquesima
         sessione); esperimento misurato (decisione di Diego).
-      - **Fase 3** (prossima): design **proposto in chat** (7 punti nella venticinquesima sessione), da far
-        approvare a Diego (ripresentarlo in breve); poi scriverlo in `retrieval/docs/2026-12-10-reranker-design.md`,
-        revisore separato (sola lettura), superpowers:writing-plans, executing-plans con pausa a fine Task, TDD.
-        Serve `llama-server` acceso solo per la prova sul sistema vero.
+      - **Fase 3** (in corso): ~~decisioni~~ (50 candidati, `SERVIZIO_NON_DISPONIBILE`), ~~design scritto~~,
+        ~~revisore separato~~: **fatti** (ventiseiesima sessione). Design in
+        `retrieval/docs/2026-12-11-reranker-design.md` (**non versionato**). Prossimo: Diego lo legge e lo approva
+        (scelte di Claude nel §10) → commit del design → superpowers:writing-plans → executing-plans con pausa a
+        fine Task, TDD. Serve `llama-server` acceso solo per la prova sul sistema vero.
       - Fase 4: misura `reranker` + `base` rilanciata lo stesso giorno, stesso indirizzo (`127.0.0.1`); punteggi
         del reranker a 2 decimali come `_cerca`; confronto nel commento; scelta di Diego (tenere o no il reranker,
         soglia definitiva).
@@ -891,6 +921,12 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
      coppia → voto; `--pooling rank`); perché il voto grezzo va passato per la sigmoide; perché Vulkan è più veloce
      e perché abbiamo confrontato i voti con il processore; perché quanti candidati riordinare va deciso per
      principio e non guardando le posizioni della misura `base`.
+   - **design della fase 3** (ventiseiesima sessione): differenza tra `k` (lo sceglie l'agente) e candidati (fissi
+     nel codice); perché riordinare solo i `k` del top-k non serve; perché non candidati proporzionali a `k`;
+     perché la soglia sul coseno va **prima** del riordino e perché allora un `punteggio` può stare sotto la soglia;
+     perché niente ripiego silenzioso (e perché la lezione 8 invece ripiega); perché la sigmoide va scritta in due
+     forme (overflow di `e^x`); perché voti a 2 decimali anche nella misura; perché `RERANK_BASE_URL` va tolta in
+     `ambiente_pulito`; perché nella misura il reranker riordina tutti i 50 senza soglia e cosa non vede per questo.
 7. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
 8. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
    `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
@@ -978,20 +1014,18 @@ una nota che esiste". **Seconda revisione**: "Pronto per il merge: Sì". Artt. 3
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(soprattutto "Venticinquesima sessione", "Branch" e "Cose da fare", punti 1-3, 4g, 4h e 6) e il §10 del design
-retrieval/docs/2026-12-09-valutazione-ricerca-design.md ("Fase 2: esito").
+(soprattutto "Ventiseiesima sessione", "Branch" e "Cose da fare", punti 1-3, 4g, 4h e 6) e il design della fase 3
+retrieval/docs/2026-12-11-reranker-design.md (non ancora versionato).
 Siamo sul branch retrieval/indicizzazione (locale, resta così).
 Fai git fetch e dimmi in breve se ci sono novità da Federica o Gabriele e sulle PR #3, #4, #5 e #6
 (se la #3 è unita: punto 8 e PR di chunk.py, vedi punto 2).
 
-La fase 2 del compito 8 è chiusa: LM Studio non fa reranking, llama-server (llama.cpp, build Vulkan in
-C:\Users\diegorosiglioni\llama.cpp\b12977-vulkan\) sì; il reranker è un esperimento misurato acceso da una
-variabile d'ambiente. Siamo nel brainstorming della fase 3: nella sessione scorsa mi hai proposto un design in 7
-punti (rerank.py, RERANK_BASE_URL, 20 candidati, soglia sul coseno prima del riordino, punteggio = voto del
-reranker, SERVIZIO_NON_DISPONIBILE se non risponde, etichetta "reranker" nella valutazione) ma non ti ho ancora
-risposto. Ripresentamelo in breve (è nell'HANDOFF) e aspetta la mia approvazione; poi scrivilo in
-retrieval/docs/2026-12-10-reranker-design.md, fallo leggere a un revisore separato, e passa a
-superpowers:writing-plans. Se serve llama-server acceso dimmelo. Per i comandi dall'host usa 127.0.0.1.
+Fase 3 del compito 8 (reranker): abbiamo deciso 50 candidati tutti riordinati (al modello i primi k) e
+SERVIZIO_NON_DISPONIBILE se il reranker non risponde; il design è scritto e già passato dal revisore separato
+(scelte di Claude nel §10). Riassumimi in poche righe cosa ha aggiunto il revisore e aspetta che io approvi il
+design (o lo corregga). Con la mia approvazione: commit del design, poi superpowers:writing-plans e
+superpowers:executing-plans con pausa a fine Task, TDD. Se serve llama-server acceso dimmelo. Per i comandi
+dall'host usa 127.0.0.1.
 Push e PR solo con il mio ok esplicito. Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md e CLAUDE.local.md.
