@@ -10,14 +10,41 @@ formato del risultato e condizioni di errore ([`docs/contratti.md`](../docs/cont
 | Strumento | Implementazione |
 |---|---|
 | `cerca_normativa` | importa `retrieval/search.py` (Diego), senza cambiare il formato del risultato |
-| `registro_formazione` | query sul registro SQLite (`REGISTRO_DB_PATH`) |
-| `calcola_scadenza` | calcolo deterministico delle date in Python |
-| `apri_segnalazione` | facoltativo, solo previa conferma esplicita dell'utente |
+| `registro_formazione` | [`registro.py`](registro.py): query sul registro SQLite (`REGISTRO_DB_PATH`) |
+| `calcola_scadenza` | [`scadenze.py`](scadenze.py): calcolo deterministico delle date in Python |
+
+`apri_segnalazione` (facoltativo) è stato tagliato per i tempi di consegna.
 
 Il Dockerfile usa come contesto la **radice della repo**, per poter copiare anche `retrieval/`.
 
+## Strumenti sui dati strutturati
+
+- **`registro_formazione(dipendente)`**: cerca per identificativo (`D007`), cognome, nome o
+  "nome cognome" in qualsiasi ordine. Una sola parola si confronta prima con i cognomi e poi con i nomi;
+  più parole devono corrispondere a nome e cognome completi ("Paolo Neri" non diventa "Paolo Rossi").
+  Restituisce anche `attrezzature_senza_corso`, calcolato con la tabella fissa
+  `CORSO_PER_ATTREZZATURA`. Errori: `DIPENDENTE_INESISTENTE`, `NOME_AMBIGUO` (con `candidati` dentro
+  `errore`), `REGISTRO_NON_DISPONIBILE` (da confermare nel contratto).
+- **`calcola_scadenza(data_corso, validita_anni, data_riferimento=None)`**: scadenza = data del corso +
+  validità (29/02 → 28/02 negli anni non bisestili); `in_scadenza` se mancano da 0 a 60 giorni, estremi
+  compresi. Errore `DATA_NON_VALIDA` per date non ISO o inesistenti, validità non positiva o assente, corso
+  successivo alla data di riferimento.
+
+Nessuno dei due solleva eccezioni: gli errori tornano sempre nel campo `errore`.
+
+## Test
+
+Dalla radice della repo:
+
+```bash
+pip install -r mcp_server/requirements-dev.txt
+python -m pytest mcp_server/tests
+```
+
+I test generano il registro lanciando `data/registro/genera_registro.py` con data di riferimento fissa.
+
 ## Stato
 
+- [x] `registro_formazione` e `calcola_scadenza` con test
 - [ ] server MCP con i 3 strumenti (cerca_normativa può usare il mock di Diego)
-- [ ] gestione degli errori secondo contratto
 - [ ] Dockerfile reale
