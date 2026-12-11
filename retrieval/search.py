@@ -256,7 +256,9 @@ def _riordina(query: str, risultati: list[dict]) -> list[dict]:
     voti = rerank.riordina(query, [r["testo"] for r in risultati])
     # Si ordina sul voto NON arrotondato (0,704 batte 0,701 anche se entrambi diventano 0,70).
     # sorted è stabile anche con reverse=True: a parità di voto resta l'ordine del coseno.
-    coppie = sorted(zip(voti, risultati), key=lambda coppia: coppia[0], reverse=True)
+    # strict=True: se i voti non sono tanti quanti i risultati, ValueError (che cerca_normativa trasforma in
+    # SERVIZIO_NON_DISPONIBILE) invece di perdere in silenzio i risultati in più.
+    coppie = sorted(zip(voti, risultati, strict=True), key=lambda coppia: coppia[0], reverse=True)
     return [{**risultato, "punteggio": round(voto, 2)} for voto, risultato in coppie]
 
 

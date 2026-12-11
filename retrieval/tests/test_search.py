@@ -399,6 +399,15 @@ def test_reranker_non_disponibile(monkeypatch):
     assert "reranker giù" in _servizio_non_disponibile(cerca_normativa("formazione"))
 
 
+def test_reranker_meno_voti_dei_candidati(monkeypatch):
+    # Dalla revisione finale (minore 1): oggi rerank.riordina garantisce un voto per testo, ma _riordina ha due
+    # chiamanti e un finto o una modifica futura potrebbero dare meno voti. Senza controllo, zip si fermerebbe
+    # al più corto e un candidato sparirebbe in silenzio: deve diventare un errore per l'agente.
+    monkeypatch.setenv("RERANK_BASE_URL", "http://rr-finto:8081/v1")
+    monkeypatch.setattr(rerank, "riordina", lambda domanda, testi: [0.9])  # 1 voto per 2 candidati
+    _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
 def test_reranker_risultato_con_i_campi_del_contratto(monkeypatch):
     _reranker_finto(monkeypatch, VOTI)
     r = cerca_normativa("formazione")
