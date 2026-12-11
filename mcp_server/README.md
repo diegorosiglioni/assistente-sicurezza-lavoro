@@ -61,9 +61,29 @@ MCP_PORT=8001 REGISTRO_DB_PATH=data/registro/registro.sqlite python -m mcp_serve
 - Dipendenze in [`requirements.txt`](requirements.txt); quelle di `retrieval/` sono ricavate dai suoi
   import (oggi solo libreria standard) più `qdrant-client` 1.20.1, compatibile con Qdrant v1.20.3.
 
+## Docker
+
+Il [`Dockerfile`](Dockerfile) (Python 3.12, contesto = radice della repo):
+
+- installa [`requirements.txt`](requirements.txt) e, **se esiste**, anche `retrieval/requirements.txt` di
+  Diego (per ultimo, così le sue versioni hanno la precedenza);
+- copia `mcp_server/`, `retrieval/` e `data/registro/genera_registro.py`;
+- all'avvio esegue `genera_registro.py --se-assente`: il registro si crea **al primo avvio** nel volume
+  `registro_data` (`REGISTRO_DB_PATH`) e **non** si rigenera ai riavvii;
+- gira come utente senza privilegi, espone la porta 8001, `HEALTHCHECK` su `GET /health`.
+
+Per rigenerare il registro (es. a una data nota per i casi di prova):
+
+```bash
+docker compose exec mcp_server python data/registro/genera_registro.py --data-riferimento 2026-12-14
+```
+
+Le date del registro sono relative al giorno di generazione: se il volume resta per settimane, gli stati
+"in scadenza" e "scaduto" si spostano. Prima dei casi di prova conviene rigenerarlo.
+
 ## Stato
 
 - [x] `registro_formazione` e `calcola_scadenza` con test
 - [x] server MCP con i 3 strumenti (cerca_normativa usa il mock di Diego finché non c'è quella vera)
 - [x] gestione degli errori secondo contratto
-- [ ] Dockerfile reale
+- [x] Dockerfile reale con healthcheck e registro generato al primo avvio

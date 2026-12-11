@@ -22,3 +22,47 @@
 >   lo strumento `elenco_scadenze`. Resta un limite noto nel rapporto di valutazione.
 >
 > Grazie!
+
+## A Gabriele: healthcheck in `docker-compose.yml` (proposta, da approvare)
+
+> I Dockerfile di `mcp_server` e `agent` hanno già un `HEALTHCHECK` su `GET /health` (Python, senza curl),
+> quindi in `docker-compose.yml` basta usare `condition: service_healthy`. Propongo di scriverlo anche
+> nel compose, così si legge in un posto solo. Pezzi da cambiare (il resto dei servizi resta uguale):
+>
+> ```yaml
+>   mcp_server:
+>     # ... build, env_file, ports, volumes come ora ...
+>     depends_on:
+>       qdrant:
+>         condition: service_started      # l'immagine di Qdrant non ha curl: niente healthcheck
+>     healthcheck:
+>       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=2)"]
+>       interval: 10s
+>       timeout: 3s
+>       retries: 3
+>       start_period: 15s
+>
+>   agent:
+>     # ... build, env_file, ports, extra_hosts come ora ...
+>     depends_on:
+>       mcp_server:
+>         condition: service_healthy
+>     healthcheck:
+>       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=2)"]
+>       interval: 10s
+>       timeout: 3s
+>       retries: 3
+>       start_period: 10s
+>
+>   app:
+>     # ...
+>     depends_on:
+>       agent:
+>         condition: service_healthy
+> ```
+>
+> Note:
+> - `/health` dell'agente risponde `ok` anche con LM Studio spento: così l'app parte comunque e mostra
+>   l'errore `MODELLO_NON_DISPONIBILE` nella conversazione (requisito 6.3).
+> - `mcp_server` genera il registro al primo avvio nel volume `registro_data` e non lo rigenera ai riavvii.
+> - Con `AGENT_SCADENZA_SECONDI=150` l'agente risponde sempre prima dei tuoi 180 s (`TEMPO_ESAURITO`).

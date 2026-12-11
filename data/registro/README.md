@@ -10,7 +10,9 @@ python data/registro/genera_registro.py --db data/registro/registro.sqlite
 python data/registro/genera_registro.py --db data/registro/registro.sqlite --data-riferimento 2026-12-14
 ```
 
-- Il percorso si prende da `--db` oppure da `REGISTRO_DB_PATH`. Il file viene **sempre ricreato**.
+- Il percorso si prende da `--db` oppure da `REGISTRO_DB_PATH`. Il file viene **sempre ricreato**,
+  tranne con `--se-assente`: se il registro esiste ed è leggibile non viene toccato (lo usa il container
+  `mcp_server` a ogni avvio, così il registro si crea al primo avvio e resta uguale ai riavvii).
 - Le date dei corsi sono **relative** alla data di riferimento (predefinita: oggi): i casi "in regola",
   "in scadenza" e "scaduto" restano tali qualunque sia il giorno di generazione. Per i casi di prova si
   usa `--data-riferimento` e si annota la data nel rapporto di valutazione.

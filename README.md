@@ -115,6 +115,13 @@ stessi in qualunque giorno si generi il registro:
 - **scaduti**: es. Mario Bianchi (D007, carrello elevatore), Anna Verdi (D004, formazione specifica);
 - **nome ambiguo**: due dipendenti di cognome Rossi; **dipendente inesistente**: Neri.
 
+Nel container `mcp_server` il registro si genera **al primo avvio** nel volume `registro_data` e non si
+rigenera ai riavvii. Per rigenerarlo a una data nota (es. prima dei casi di prova):
+
+```bash
+docker compose exec mcp_server python data/registro/genera_registro.py --data-riferimento AAAA-MM-GG
+```
+
 Lo stato di un corso (valido / in scadenza / scaduto) è sempre calcolato dal codice
 (`calcola_scadenza`), mai dal modello. Elenco completo: [`data/registro/README.md`](data/registro/README.md).
 

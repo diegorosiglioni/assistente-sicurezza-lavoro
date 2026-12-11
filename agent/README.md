@@ -66,6 +66,45 @@ Misura dei tempi reali con LM Studio acceso (una chiamata singola e il caso Bian
 LLM_BASE_URL=http://localhost:1234/v1 LLM_MODEL=qwen2.5-7b-instruct python -m agent.strumenti_dev.misura_tempi
 ```
 
+## Docker
+
+Il [`Dockerfile`](Dockerfile) (Python 3.12, contesto = radice della repo) installa
+[`requirements.txt`](requirements.txt), gira come utente senza privilegi, espone la porta 8002 e ha un
+`HEALTHCHECK` su `GET /health`.
+
+```bash
+docker compose up --build agent      # parte anche mcp_server
+curl http://localhost:8002/health    # {"stato":"ok"}
+```
+
+## Casi di prova
+
+[`casi_di_prova/esegui_casi.py`](casi_di_prova/esegui_casi.py) esegue i 7 casi della traccia (§6.2) contro
+l'agente in funzione e salva in [`casi_di_prova/risultati/`](casi_di_prova/risultati/) un report Markdown e
+uno CSV: richiesta, strumenti con argomenti ed esito, risposta, fonti, durata ed esito. Solo libreria
+standard.
+
+```bash
+# 1. registro a una data nota (da annotare nel rapporto di valutazione)
+docker compose exec mcp_server python data/registro/genera_registro.py --data-riferimento 2026-12-14
+# 2. casi di prova
+python agent/casi_di_prova/esegui_casi.py --url http://localhost:8002 --data-riferimento 2026-12-14 --modello qwen2.5-7b-instruct
+```
+
+| # | Tipologia | Domanda | Controlli automatici principali |
+|---|---|---|---|
+| 1 | Documenti | Obblighi del datore di lavoro sulla formazione (art. 37) | `cerca_normativa` ok, fonte art. 37 |
+| 2 | Dati | La formazione di Anna Verdi è ancora valida? | `registro_formazione("…Verdi")`, `calcola_scadenza` |
+| 3 | Combinato | Bianchi e il carrello elevatore (B3-1) | registro → scadenza → normativa, fonte art. 73 |
+| 4 | Senza evidenze | Accordo Stato-Regioni 2025 | `cerca_normativa`, dichiara l'assenza |
+| 5 | Errore dello strumento | Il dipendente Neri | `registro_formazione` con esito errore, nessun calcolo |
+| 6 | Ambigua | Il signor Rossi… poi "Paolo" | chiede quale Rossi; al seguito usa Paolo |
+| 7 | Fuori ambito | Ricetta della carbonara | nessuno strumento, nessuna fonte |
+
+Esito: ✅ controlli superati, ⚠️ falliti solo controlli sul testo (da rivedere a mano), ❌ fallito un
+controllo essenziale (errore, strumento sbagliato, fonte mancante). In ogni caso si controllano anche
+l'assenza di errori, l'avvertenza e la durata entro 150 s.
+
 ## Stato
 
 - [x] ciclo reale con LM Studio + MCP (LangGraph)
@@ -73,4 +112,5 @@ LLM_BASE_URL=http://localhost:1234/v1 LLM_MODEL=qwen2.5-7b-instruct python -m ag
 - [x] controllo delle citazioni e fonti
 - [x] `POST /chat` e `GET /health`
 - [ ] misura dei tempi con LM Studio
-- [ ] Dockerfile reale
+- [x] Dockerfile reale con healthcheck
+- [x] script dei 7 casi di prova
