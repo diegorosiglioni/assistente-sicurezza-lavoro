@@ -3,8 +3,9 @@
 Design: retrieval/docs/2026-12-09-valutazione-ricerca-design.md. Le REGOLE FISSE DEL CONFRONTO sono nel §3
 (casi scritti prima delle misure e mai ritoccati, stessi criteri, un file per misura); le misure nel §6.2.
 
-La funzione di ricerca è un PARAMETRO (tipo `Ricerca`): oggi è la ricerca vera di search.py, nella fase 4
-sarà quella con il reranker, senza cambiare niente qui. Le funzioni di questo modulo sono "pure" (niente
+La funzione di ricerca è un PARAMETRO (tipo `Ricerca`), scelta con --etichetta: "base" (la ricerca di oggi,
+solo coseno) o "reranker" (gli stessi candidati riordinati dal reranker, fase 3: design
+retrieval/docs/2026-12-11-reranker-design.md, §6.4). Le funzioni di misura e riepilogo sono "pure" (niente
 servizi, niente file): i test le provano con ricerche e orologi finti.
 """
 
@@ -160,10 +161,38 @@ def _righe_riepilogo(r: RiepilogoForma) -> list[str]:
     ]
 
 
-def tabella_markdown(intestazione: dict[str, str], misure: list[Misura], soglia: float) -> str:
+def _righe_soglia(misure: list[Misura], soglia: float, voti_reranker: bool) -> list[str]:
+    """La sezione "Soglia attuale".
+
+    Senza reranker i punteggi sono coseni: si conta quanti casi la soglia scarterebbe, per tipo.
+    Con il reranker i punteggi sono VOTI, mentre la soglia agisce sul coseno prima del riordino: contare i voti
+    sotto la soglia darebbe un numero senza senso. I casi scartati sono gli stessi della misura base dello
+    stesso giorno (stessi 50 candidati, stesso coseno massimo), quindi si rimanda a quella.
+    """
+    if voti_reranker:
+        return [
+            f"### Soglia attuale ({soglia:.2f}, sul coseno)",
+            "",
+            "- i punteggi di questa misura sono voti del reranker; la soglia agisce sul coseno, prima del "
+            "riordino: quanti casi scarta lo dice la misura base dello stesso giorno (stessi 50 candidati)",
+        ]
+    scartati = {tipo: sum(1 for m in misure if m.caso.tipo == tipo and m.punteggio_max < soglia) for tipo in TIPI}
+    return [
+        f"### Soglia attuale ({soglia:.2f})",
+        "",
+        "- casi scartati (punteggio massimo sotto la soglia): "
+        + ", ".join(f"{tipo} {n}" for tipo, n in scartati.items()),
+    ]
+
+
+def tabella_markdown(
+    intestazione: dict[str, str], misure: list[Misura], soglia: float, voti_reranker: bool = False
+) -> str:
     """Il documento dei risultati: intestazione, una riga per caso, riepilogo per forma, soglia e tempi.
 
-    `soglia` è quella di search.py al momento della misura: si conta quanti casi scarterebbe, per tipo.
+    `soglia` è quella di search.py al momento della misura. `voti_reranker=True` per la misura "reranker":
+    cambia solo la sezione della soglia (vedi _righe_soglia); posizioni, MRR e "una soglia li separa?"
+    valgono anche sui voti.
     """
     righe = ["# Valutazione della ricerca", ""]
     righe += [f"- **{chiave}**: {valore}" for chiave, valore in intestazione.items()]
@@ -179,14 +208,9 @@ def tabella_markdown(intestazione: dict[str, str], misure: list[Misura], soglia:
     for forma in FORME:
         righe += ["", f"### Forma {forma}", ""] + _righe_riepilogo(riepilogo_forma(misure, forma))
 
-    scartati = {tipo: sum(1 for m in misure if m.caso.tipo == tipo and m.punteggio_max < soglia) for tipo in TIPI}
     millisecondi = [m.millisecondi for m in misure]
+    righe += [""] + _righe_soglia(misure, soglia, voti_reranker)
     righe += [
-        "",
-        f"### Soglia attuale ({soglia:.2f})",
-        "",
-        "- casi scartati (punteggio massimo sotto la soglia): "
-        + ", ".join(f"{tipo} {n}" for tipo, n in scartati.items()),
         "",
         "### Tempi",
         "",
@@ -213,18 +237,37 @@ def ricerca_base(query: str, titolo: str | None, allegato: str | None, n: int) -
     return [(r["id"], r["punteggio"]) for r in search._cerca(query, titolo, allegato, n)]
 
 
-# Etichetta → ricerca da misurare. La fase 3 aggiungerà "reranker"; "base" deve restare, così la misura
-# di oggi si può rifare uguale anche dopo (regola 1 del confronto).
-RICERCHE: dict[str, Ricerca] = {"base": ricerca_base}
+def ricerca_reranker(query: str, titolo: str | None, allegato: str | None, n: int) -> list[tuple[str, float]]:
+    """Gli stessi `n` candidati di ricerca_base, riordinati dal reranker: [(id, voto), ...] dal voto più alto.
+
+    Usa search._riordina, la STESSA funzione di cerca_normativa: si misura quello che riceverebbe l'agente.
+    Niente soglia, come base: il reranker riordina tutti gli `n` candidati, così le posizioni 1-50 delle due
+    misure sono confrontabili (stessi criteri, regola 2 del confronto).
+    Limite (design del reranker, §6.4): in cerca_normativa i candidati con coseno sotto la soglia vengono tolti
+    PRIMA del riordino. Un atteso con coseno sotto soglia che qui il reranker porta in alto non arriverebbe
+    all'agente.
+    """
+    riordinati = search._riordina(query, search._cerca(query, titolo, allegato, n))
+    return [(r["id"], r["punteggio"]) for r in riordinati]
 
 
-def controlla_servizi() -> dict[str, str]:
+# Etichetta → ricerca da misurare. "base" deve restare, così la misura di oggi si può rifare uguale anche
+# dopo (regola 1 del confronto); "reranker" è la misura della fase 4.
+RICERCHE: dict[str, Ricerca] = {"base": ricerca_base, "reranker": ricerca_reranker}
+
+# Etichetta → che cosa è il "punteggio" nel file dei risultati: coseni e voti non sono la stessa scala, e
+# chi legge un file deve saperlo (anti-obiettivo del design del reranker: non mescolarli).
+PUNTEGGI: dict[str, str] = {"base": "coseno", "reranker": "voto del reranker (sigmoide)"}
+
+
+def controlla_servizi(etichetta: str) -> dict[str, str]:
     """Controlla variabili e collezione prima di misurare; restituisce le righe per l'intestazione.
 
     La collezione deve essere COMPLETA (stessi frammenti e stessi metadati dell'ingestion: modello e versione
-    del testo): su una collezione parziale le posizioni non varrebbero nulla. LM Studio non si controlla qui:
-    se è spento, si ferma la ricerca di riscaldamento, con il suo messaggio.
-    In caso di problema SystemExit("Errore: ..."), come index.py.
+    del testo): su una collezione parziale le posizioni non varrebbero nulla. LM Studio e il reranker non si
+    chiamano qui: se sono spenti, si ferma la ricerca di riscaldamento, con il suo messaggio.
+    Con `etichetta` "reranker" serve anche RERANK_BASE_URL; con "base" non si legge (base non dipende dal
+    reranker). In caso di problema SystemExit("Errore: ..."), come index.py.
     """
     try:
         url = variabile_obbligatoria("QDRANT_URL")
@@ -234,6 +277,10 @@ def controlla_servizi() -> dict[str, str]:
         # tempi di due misure si confrontano solo con lo stesso indirizzo.
         embedding_url = variabile_obbligatoria("EMBEDDING_BASE_URL")
         modello = variabile_obbligatoria("EMBEDDING_MODEL")
+        # Stesso motivo per l'indirizzo del reranker (anche i suoi tempi dipendono da localhost/127.0.0.1).
+        reranker = (
+            {"rerank_base_url": variabile_obbligatoria("RERANK_BASE_URL")} if etichetta == "reranker" else {}
+        )
     except ErroreConfigurazione as e:
         raise SystemExit(f"Errore: {e}") from e
 
@@ -252,7 +299,7 @@ def controlla_servizi() -> dict[str, str]:
         )
     return {
         "modello": modello, "versione": decreto.versione, "collezione": nome, "punti": str(attesi),
-        "embedding_base_url": embedding_url, "qdrant_url": url,
+        "embedding_base_url": embedding_url, "qdrant_url": url, **reranker,
     }
 
 
@@ -313,7 +360,7 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
     ricerca = RICERCHE[etichetta]
     oggi = oggi or date.today()
 
-    servizi = controlla_servizi()
+    servizi = controlla_servizi(etichetta)
     percorso = cartella / f"{oggi.isoformat()}-{etichetta}.md"
     if percorso.exists():  # PRIMA di qualunque ricerca: regola 4, mai sovrascrivere una misura
         raise SystemExit(f"Errore: {percorso} esiste già: le misure non si sovrascrivono (regola 4 del design).")
@@ -327,11 +374,12 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
         "data": oggi.isoformat(),
         "commit": _commit(),
         "etichetta": etichetta,
+        "punteggio": PUNTEGGI[etichetta],
         **servizi,
         "soglia": f"{search._soglia():.2f}",
         "candidati": str(CANDIDATI),
     }
-    testo = tabella_markdown(intestazione, misure, search._soglia())
+    testo = tabella_markdown(intestazione, misure, search._soglia(), voti_reranker=etichetta == "reranker")
     cartella.mkdir(parents=True, exist_ok=True)
     # "x": crea il file e fallisce se esiste già (seconda protezione, se due misure partono insieme).
     # newline="\n": su Windows niente CRLF nel file versionato.

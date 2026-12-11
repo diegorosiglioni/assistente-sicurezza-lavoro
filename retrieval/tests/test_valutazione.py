@@ -11,7 +11,7 @@ import httpx
 import pytest
 from qdrant_client.http.exceptions import ResponseHandlingException
 
-from retrieval import search
+from retrieval import rerank, search
 from retrieval.valutazione import valuta
 from retrieval.valutazione.casi import CASI, Caso
 from retrieval.valutazione.valuta import (
@@ -172,6 +172,15 @@ def test_tabella_markdown_mrr():
     assert "al 1° posto: 1, nei primi 5: 2, nei primi 20: 3, nei primi 50: 3 (su 4)" in testo
 
 
+def test_tabella_markdown_soglia_con_il_reranker():
+    # Con il reranker i punteggi sono voti, ma la soglia agisce sul coseno PRIMA del riordino: contare i
+    # casi con voto sotto 0.35 darebbe un numero sbagliato. La riga rimanda alla misura base dello stesso giorno.
+    testo = tabella_markdown({}, _misure_esempio((0.50, 0.38)), soglia=0.35, voti_reranker=True)
+    assert "casi scartati" not in testo
+    assert "sul coseno" in testo
+    assert "base" in testo
+
+
 # --- main: il comando (con servizi finti) ------------------------------------------------------
 
 OGGI = date(2026, 12, 10)
@@ -188,7 +197,7 @@ def ricerca_finta(monkeypatch):
         return [("art17", 0.71), ("art18_c1_a", 0.65)]
 
     monkeypatch.setitem(valuta.RICERCHE, "base", ricerca)
-    monkeypatch.setattr(valuta, "controlla_servizi", lambda: dict(INTESTAZIONE_FINTA))
+    monkeypatch.setattr(valuta, "controlla_servizi", lambda etichetta: dict(INTESTAZIONE_FINTA))
     return chiamate
 
 
@@ -201,6 +210,20 @@ def test_main_scrive_il_file(ricerca_finta, tmp_path):
     assert "- **modello**: modello-finto" in testo
     for caso in CASI:
         assert f"| {caso.codice} |" in testo
+
+
+def test_main_scrive_il_tipo_di_punteggio(ricerca_finta, monkeypatch, tmp_path):
+    # Chi legge un file dei risultati deve sapere che scala ha davanti: coseno (base) o voto (reranker).
+    monkeypatch.setitem(valuta.RICERCHE, "reranker", valuta.RICERCHE["base"])  # la stessa ricerca finta
+    base = main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI).read_text(encoding="utf-8")
+    reranker = main(["--etichetta", "reranker"], cartella=tmp_path, oggi=OGGI).read_text(encoding="utf-8")
+    assert "- **punteggio**: coseno" in base
+    assert "- **punteggio**: voto del reranker (sigmoide)" in reranker
+
+
+def test_ricerche_disponibili():
+    # "base" deve restare (la misura di oggi si rifà uguale); "reranker" è la misura della fase 4.
+    assert set(valuta.RICERCHE) == {"base", "reranker"}
 
 
 def test_main_riscalda_prima_di_misurare(ricerca_finta, tmp_path):
@@ -233,7 +256,7 @@ def test_main_errore_nel_riscaldamento(monkeypatch, tmp_path):
         raise search.ErroreEmbedding("Servizio di embedding non raggiungibile")
 
     monkeypatch.setitem(valuta.RICERCHE, "base", ricerca_guasta)
-    monkeypatch.setattr(valuta, "controlla_servizi", lambda: dict(INTESTAZIONE_FINTA))
+    monkeypatch.setattr(valuta, "controlla_servizi", lambda etichetta: dict(INTESTAZIONE_FINTA))
     with pytest.raises(SystemExit, match=r"^Errore durante la ricerca \(riscaldamento\): Servizio"):
         main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
     assert list(tmp_path.iterdir()) == []  # nessun file a metà
@@ -250,7 +273,7 @@ def test_main_errore_in_un_caso(monkeypatch, tmp_path):
         return [("art17", 0.71)]
 
     monkeypatch.setitem(valuta.RICERCHE, "base", ricerca_che_si_rompe)
-    monkeypatch.setattr(valuta, "controlla_servizi", lambda: dict(INTESTAZIONE_FINTA))
+    monkeypatch.setattr(valuta, "controlla_servizi", lambda etichetta: dict(INTESTAZIONE_FINTA))
     with pytest.raises(SystemExit, match=r"^Errore durante la ricerca \(caso D01-a\): Servizio"):
         main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
     assert list(tmp_path.iterdir()) == []  # nessun file a metà
@@ -262,7 +285,7 @@ def test_main_errore_senza_messaggio(monkeypatch, tmp_path):
         raise RuntimeError()
 
     monkeypatch.setitem(valuta.RICERCHE, "base", ricerca_guasta)
-    monkeypatch.setattr(valuta, "controlla_servizi", lambda: dict(INTESTAZIONE_FINTA))
+    monkeypatch.setattr(valuta, "controlla_servizi", lambda etichetta: dict(INTESTAZIONE_FINTA))
     with pytest.raises(SystemExit, match=r"\): RuntimeError$"):
         main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
 
@@ -305,9 +328,34 @@ def test_controlla_servizi_registra_gli_indirizzi(monkeypatch):
     # altrimenti i tempi di due misure non si possono confrontare.
     _imposta_variabili(monkeypatch)
     monkeypatch.setattr(valuta, "collezione_completa", lambda client, nome, attesi, metadati: True)
-    righe = valuta.controlla_servizi()
+    righe = valuta.controlla_servizi("base")
     assert righe["embedding_base_url"] == "http://lm:1234/v1"
     assert righe["qdrant_url"] == "http://qdrant:6333"
+
+
+def test_controlla_servizi_reranker_senza_variabile(monkeypatch):
+    # Misurare "reranker" senza sapere dove sta il reranker: ci si ferma subito, prima di qualunque ricerca.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setattr(valuta, "collezione_completa", lambda client, nome, attesi, metadati: True)
+    with pytest.raises(SystemExit, match=r"^Errore: .*RERANK_BASE_URL"):
+        valuta.controlla_servizi("reranker")
+
+
+def test_controlla_servizi_reranker_registra_l_indirizzo(monkeypatch):
+    # Come per LM Studio: i tempi dipendono dall'indirizzo, quindi va nel file dei risultati.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setenv("RERANK_BASE_URL", "http://127.0.0.1:8081/v1")
+    monkeypatch.setattr(valuta, "collezione_completa", lambda client, nome, attesi, metadati: True)
+    righe = valuta.controlla_servizi("reranker")
+    assert righe["rerank_base_url"] == "http://127.0.0.1:8081/v1"
+
+
+def test_controlla_servizi_base_non_legge_il_reranker(monkeypatch):
+    # La misura base non dipende dal reranker: senza RERANK_BASE_URL funziona e non la scrive.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setattr(valuta, "collezione_completa", lambda client, nome, attesi, metadati: True)
+    righe = valuta.controlla_servizi("base")
+    assert "rerank_base_url" not in righe
 
 
 def test_main_qdrant_spento(monkeypatch, tmp_path):
@@ -392,3 +440,29 @@ def test_ricerca_base_converte(monkeypatch):
     monkeypatch.setattr(search, "_cerca", cerca_finta)
     assert ricerca_base("nomina del medico", "I", None, 50) == [("art17", 0.71), ("art18_c1_a", 0.65)]
     assert ricevuti == [("nomina del medico", "I", None, 50)]
+
+
+# --- ricerca_reranker -------------------------------------------------------------------------------
+
+
+def test_ricerca_reranker_riordina_tutti_i_candidati(monkeypatch):
+    ricevuti_cerca = []
+    ricevuti_reranker = []
+
+    def cerca_finta(query, titolo, allegato, k):
+        ricevuti_cerca.append(k)
+        # Già in ordine di coseno; "a" ha coseno 0.10, sotto la soglia 0.35.
+        return [{"id": "x", "punteggio": 0.80, "testo": "testo x"},
+                {"id": "y", "punteggio": 0.60, "testo": "testo y"},
+                {"id": "a", "punteggio": 0.10, "testo": "testo a"}]
+
+    def riordina_finta(domanda, testi):
+        ricevuti_reranker.append(list(testi))
+        return [0.5, 0.9, 0.1]  # un voto per testo, nell'ordine dei testi
+
+    monkeypatch.setattr(search, "_cerca", cerca_finta)
+    monkeypatch.setattr(rerank, "riordina", riordina_finta)
+    assert valuta.ricerca_reranker("domanda", None, None, 50) == [("y", 0.9), ("x", 0.5), ("a", 0.1)]
+    assert ricevuti_cerca == [50]
+    # Tutti e 3 al reranker, anche "a" sotto soglia: stessi criteri di base (posizioni 1-50 confrontabili).
+    assert ricevuti_reranker == [["testo x", "testo y", "testo a"]]
