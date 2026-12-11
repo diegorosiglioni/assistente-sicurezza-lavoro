@@ -1,0 +1,208 @@
+"""Grafo dell'agente (LangGraph): alterna il modello e gli strumenti MCP, poi verifica le citazioni.
+
+        ┌────────────┐  tool call   ┌─────────────┐
+ ──►    │  modello   │ ───────────► │  strumenti  │
+        └────────────┘ ◄─────────── └─────────────┘
+              │ risposta finale
+              ▼
+        ┌────────────┐  citazioni non verificate (una sola correzione, se c'è tempo)
+        │  verifica  │ ──────────────────────────────────────────────► modello
+        └────────────┘
+              │
+              ▼ fine
+
+Limiti (tutti da variabili d'ambiente): AGENT_MAX_ITERAZIONI chiamate al modello, LLM_TIMEOUT_SECONDI per
+ogni chiamata, AGENT_SCADENZA_SECONDI per l'intera richiesta. Gli errori gestiti diventano il campo
+`errore` della risposta di /chat (contratto, sezione 3).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from datetime import date
+from typing import Any, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from agent import citazioni, prompt
+from agent.config import Impostazioni
+from agent.errori import (ERRORE_INTERNO, ITERAZIONI_ESAURITE, MODELLO_NON_DISPONIBILE, TEMPO_ESAURITO,
+                          ErroreAgente)
+from agent.modello import Modello
+from agent.strumenti import Strumenti, esito, per_il_modello
+
+log = logging.getLogger("agent")
+
+# Cronologia passata al modello: ultimi messaggi della conversazione, entro un limite di caratteri,
+# per restare nel contesto di 8192 token insieme a istruzioni, strumenti e risultati.
+MAX_MESSAGGI_STORIA = 8
+MAX_CARATTERI_STORIA = 6000
+# Una correzione delle citazioni si tenta solo se resta almeno questo tempo (una chiamata lenta dura ~30 s).
+MARGINE_CORREZIONE_SECONDI = 45
+
+
+class Stato(TypedDict, total=False):
+    messaggi: list[dict]          # cronologia nel formato OpenAI (system, user, assistant, tool)
+    chiamate: list[dict]          # tool call dell'ultima risposta del modello
+    testo: str | None             # testo dell'ultima risposta del modello
+    registro: list[dict]          # strumenti invocati, per il campo "strumenti" di /chat
+    passaggi: list[dict]          # passaggi restituiti da cerca_normativa in questa richiesta
+    iterazioni: int               # chiamate al modello fatte
+    correzioni: int               # correzioni delle citazioni chieste al modello
+    da_correggere: bool
+    risposta: str
+    fonti: list[dict]
+    durate_modello_ms: list[int]  # per le misure dei tempi (Task 4)
+
+
+def prepara_messaggi(messaggi_chat: list[dict], oggi: date) -> list[dict]:
+    """Converte i messaggi di /chat nel formato OpenAI e tiene solo la parte recente della cronologia."""
+    ruoli = {"utente": "user", "assistente": "assistant"}
+    convertiti = [{"role": ruoli[m["ruolo"]], "content": m["contenuto"]} for m in messaggi_chat]
+    tenuti: list[dict] = []
+    caratteri = 0
+    for m in reversed(convertiti[-MAX_MESSAGGI_STORIA:]):
+        caratteri += len(m["content"])
+        if tenuti and caratteri > MAX_CARATTERI_STORIA:
+            break  # l'ultimo messaggio dell'utente si tiene sempre
+        tenuti.insert(0, m)
+    while tenuti and tenuti[0]["role"] != "user":
+        tenuti.pop(0)  # la cronologia deve iniziare da un messaggio dell'utente
+    return [{"role": "system", "content": prompt.istruzioni(oggi)}, *tenuti]
+
+
+def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[dict], imp: Impostazioni,
+                     scadenza: float) -> Any:
+    """`scadenza`: istante (time.monotonic) entro cui la richiesta deve finire."""
+    nomi_validi = {d["function"]["name"] for d in definizioni}
+
+    def tempo_residuo() -> float:
+        residuo = scadenza - time.monotonic()
+        if residuo <= 0:
+            raise ErroreAgente(TEMPO_ESAURITO, f"Superato il tempo massimo di {imp.scadenza_secondi:.0f} secondi "
+                                               "per la richiesta.")
+        return residuo
+
+    async def nodo_modello(stato: Stato) -> Stato:
+        iterazioni = stato.get("iterazioni", 0)
+        if iterazioni >= imp.max_iterazioni:
+            raise ErroreAgente(ITERAZIONI_ESAURITE, f"Raggiunto il limite di {imp.max_iterazioni} chiamate al "
+                                                    "modello senza una risposta finale.")
+        residuo = tempo_residuo()
+        limite = min(imp.llm_timeout_secondi, residuo)
+        try:
+            r = await modello.completa(stato["messaggi"], definizioni, timeout=limite)
+        except ErroreAgente as e:
+            # Se il modello è andato in timeout perché era finito il tempo complessivo, l'errore è TEMPO_ESAURITO.
+            if e.codice == MODELLO_NON_DISPONIBILE and limite < imp.llm_timeout_secondi \
+                    and time.monotonic() >= scadenza - 1:
+                raise ErroreAgente(TEMPO_ESAURITO, f"Superato il tempo massimo di {imp.scadenza_secondi:.0f} "
+                                                   "secondi per la richiesta.") from None
+            raise
+        log.info("chiamata al modello n. %d: %d ms, %d tool call", iterazioni + 1, r.durata_ms, len(r.chiamate))
+        return {
+            "messaggi": [*stato["messaggi"], r.come_messaggio()],
+            "chiamate": [{"id": c.id, "nome": c.nome, "argomenti_grezzi": c.argomenti_grezzi} for c in r.chiamate],
+            "testo": r.testo,
+            "iterazioni": iterazioni + 1,
+            "durate_modello_ms": [*stato.get("durate_modello_ms", []), r.durata_ms],
+        }
+
+    async def nodo_strumenti(stato: Stato) -> Stato:
+        messaggi = list(stato["messaggi"])
+        registro = list(stato.get("registro", []))
+        passaggi = list(stato.get("passaggi", []))
+        for c in stato["chiamate"]:
+            inizio = time.monotonic()
+            try:
+                argomenti = json.loads(c["argomenti_grezzi"] or "{}")
+                if not isinstance(argomenti, dict):
+                    raise ValueError
+            except ValueError:
+                argomenti = {"_testo": c["argomenti_grezzi"]}
+                risultato = {"errore": {"codice": "ARGOMENTI_NON_VALIDI",
+                                        "messaggio": "Gli argomenti non sono un oggetto JSON valido."}}
+            else:
+                if c["nome"] not in nomi_validi:
+                    risultato = {"errore": {"codice": "STRUMENTO_SCONOSCIUTO",
+                                            "messaggio": f"Lo strumento {c['nome']} non esiste. "
+                                                         f"Strumenti disponibili: {', '.join(sorted(nomi_validi))}."}}
+                else:
+                    risultato = await strumenti.chiama(c["nome"], argomenti, timeout=tempo_residuo())
+            durata = int((time.monotonic() - inizio) * 1000)
+            registro.append({"nome": c["nome"], "argomenti": argomenti, "esito": esito(c["nome"], risultato),
+                             "durata_ms": durata})
+            if c["nome"] == "cerca_normativa":
+                passaggi.extend(risultato.get("risultati") or [])
+            messaggi.append({"role": "tool", "tool_call_id": c["id"], "content": per_il_modello(c["nome"], risultato)})
+        return {"messaggi": messaggi, "registro": registro, "passaggi": passaggi, "chiamate": []}
+
+    async def nodo_verifica(stato: Stato) -> Stato:
+        testo = (stato.get("testo") or "").strip() or "Non sono riuscito a formulare una risposta."
+        fonti, non_verificate = citazioni.verifica(testo, stato.get("passaggi", []))
+        correzioni = stato.get("correzioni", 0)
+        if non_verificate and correzioni == 0 and stato.get("iterazioni", 0) < imp.max_iterazioni \
+                and scadenza - time.monotonic() > MARGINE_CORREZIONE_SECONDI:
+            log.info("citazioni non verificate, chiedo una correzione: %s", non_verificate)
+            richiesta = prompt.CORREZIONE_CITAZIONI.format(elenco=", ".join(map(str, non_verificate)))
+            return {"messaggi": [*stato["messaggi"], {"role": "user", "content": richiesta}],
+                    "correzioni": correzioni + 1, "da_correggere": True}
+        if non_verificate:
+            testo = f"{testo}\n\n{citazioni.nota_citazioni_non_verificate(non_verificate)}"
+        return {"risposta": citazioni.con_avvertenza(testo), "fonti": fonti, "da_correggere": False}
+
+    grafo = StateGraph(Stato)
+    grafo.add_node("modello", nodo_modello)
+    grafo.add_node("strumenti", nodo_strumenti)
+    grafo.add_node("verifica", nodo_verifica)
+    grafo.add_edge(START, "modello")
+    grafo.add_conditional_edges("modello", lambda s: "strumenti" if s.get("chiamate") else "verifica",
+                                ["strumenti", "verifica"])
+    grafo.add_edge("strumenti", "modello")
+    grafo.add_conditional_edges("verifica", lambda s: "modello" if s.get("da_correggere") else END,
+                                ["modello", END])
+    return grafo.compile()
+
+
+def _risposta_errore(codice: str, messaggio: str, registro: list[dict]) -> dict:
+    return {"risposta": None, "fonti": [], "strumenti": registro, "errore": {"codice": codice, "messaggio": messaggio}}
+
+
+async def esegui(messaggi_chat: list[dict], modello: Modello,
+                 apri_strumenti: Callable[[], AbstractAsyncContextManager[Strumenti]],
+                 imp: Impostazioni, oggi: date | None = None) -> dict:
+    """Esegue l'agente su una conversazione e restituisce il corpo della risposta di /chat. Non solleva eccezioni."""
+    inizio = time.monotonic()
+    scadenza = inizio + imp.scadenza_secondi
+    stato: Stato = {"messaggi": prepara_messaggi(messaggi_chat, oggi or date.today())}
+    ultimo: dict[str, Any] = {}
+    try:
+        async with asyncio.timeout(imp.scadenza_secondi):
+            async with apri_strumenti() as strumenti:
+                definizioni = await strumenti.elenco()
+                grafo = costruisci_grafo(modello, strumenti, definizioni, imp, scadenza)
+                # astream con stream_mode="values": dopo ogni nodo ricevo lo stato completo, così in caso di
+                # errore so comunque quali strumenti erano già stati chiamati.
+                async for valori in grafo.astream(stato, {"recursion_limit": 4 * imp.max_iterazioni + 10},
+                                                  stream_mode="values"):
+                    ultimo = valori
+    except ErroreAgente as e:
+        log.warning("errore gestito %s: %s", e.codice, e.messaggio)
+        return _risposta_errore(e.codice, e.messaggio, ultimo.get("registro", []))
+    except TimeoutError:
+        return _risposta_errore(TEMPO_ESAURITO, f"Superato il tempo massimo di {imp.scadenza_secondi:.0f} secondi "
+                                                "per la richiesta.", ultimo.get("registro", []))
+    except Exception as e:  # qualsiasi altro problema: risposta gestita, mai un 500
+        log.exception("errore interno")
+        return _risposta_errore(ERRORE_INTERNO, f"Errore interno dell'agente: {type(e).__name__}: {e}",
+                                ultimo.get("registro", []))
+    durate = ultimo.get("durate_modello_ms", [])
+    log.info("richiesta completata in %d ms: %d chiamate al modello (%s ms), %d strumenti",
+             int((time.monotonic() - inizio) * 1000), len(durate), durate, len(ultimo.get("registro", [])))
+    return {"risposta": ultimo.get("risposta"), "fonti": ultimo.get("fonti", []),
+            "strumenti": ultimo.get("registro", []), "errore": None}

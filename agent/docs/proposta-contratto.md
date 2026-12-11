@@ -1,5 +1,9 @@
 # Proposta di modifica del contratto (Task C)
 
+> **Stato (11/12):** approvata da Federica con 6 voci (aggiunto `REGISTRO_NON_DISPONIBILE`, `candidati`
+> dentro `errore`) e portata in `docs/contratti.md` sul branch `docs/contratto-agente-strumenti`, insieme ai
+> valori di `.env.example`. Questo file resta come traccia della discussione.
+
 Testo da portare in `docs/contratti.md` con un'unica PR separata, sul branch
 `docs/contratto-agente-strumenti`, **dopo il via libera di Federica** e con l'approvazione di Gabriele
 (per `/chat`). Il codice di `mcp_server/` del gruppo A segue già questa proposta.

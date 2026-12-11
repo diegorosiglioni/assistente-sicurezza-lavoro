@@ -1,0 +1,202 @@
+"""Scenari dell'agente con modello finto e strumenti MCP veri (registro generato + mock di cerca_normativa)."""
+
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+
+import pytest
+
+from agent.citazioni import AVVERTENZA
+from agent.grafo import MAX_MESSAGGI_STORIA, esegui, prepara_messaggi
+from agent.modello import ModelloOpenAI, RispostaModello
+from agent.strumenti import StrumentiMCP
+
+from .conftest import DATA_RIF, ModelloFinto, chiamata, finale, risultati_strumenti, strumento
+
+DOMANDA_BIANCHI = ("Il dipendente Bianchi può continuare a utilizzare il carrello elevatore? "
+                   "Quali obblighi di formazione prevede la norma per questa attrezzatura?")
+
+
+def chat(*contenuti: str) -> list[dict]:
+    ruoli = ["utente", "assistente"]
+    return [{"ruolo": ruoli[i % 2], "contenuto": c} for i, c in enumerate(contenuti)]
+
+
+def esegui_sync(messaggi, modello, apri, imp):
+    return asyncio.run(esegui(messaggi, modello, apri, imp, oggi=DATA_RIF))
+
+
+def test_caso_combinato_bianchi(apri_strumenti, imp):
+    def dopo_registro(messaggi):
+        scheda = risultati_strumenti(messaggi)[-1]["dipendente"]
+        corso = next(c for c in scheda["corsi"] if c["tipo"] == "Formazione carrello elevatore")
+        return strumento(chiamata("calcola_scadenza", data_corso=corso["data_svolgimento"],
+                                  validita_anni=corso["validita_anni"], data_riferimento=DATA_RIF.isoformat()))
+
+    def risposta_finale(messaggi):
+        ultimo = risultati_strumenti(messaggi)[-1]
+        fonti = [r["fonte"] for r in ultimo["risultati"]]
+        assert "D.Lgs. 81/2008, art. 73, comma 4" in fonti
+        return finale("**No**: il corso carrello elevatore di Mario Bianchi è **scaduto**.\n\n"
+                     "La norma (art. 73, comma 4) richiede una formazione adeguata e specifica.")
+
+    def dopo_scadenza(messaggi):
+        assert risultati_strumenti(messaggi)[-1]["stato"] == "scaduto"   # calcolato dal codice, non dal modello
+        return strumento(chiamata("cerca_normativa", query="formazione carrello elevatore"))
+
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Bianchi")),
+                           dopo_registro, dopo_scadenza, risposta_finale)
+    r = esegui_sync(chat(DOMANDA_BIANCHI), modello, apri_strumenti, imp)
+
+    assert r["errore"] is None
+    assert [s["nome"] for s in r["strumenti"]] == ["registro_formazione", "calcola_scadenza", "cerca_normativa"]
+    assert all(s["esito"] == "ok" and s["durata_ms"] >= 0 for s in r["strumenti"])
+    assert r["strumenti"][0]["argomenti"] == {"dipendente": "Bianchi"}
+    assert [(f["documento"], f["sezione"]) for f in r["fonti"]] == [("D.Lgs. 81/2008", "art. 73, comma 4")]
+    assert r["fonti"][0]["url"].startswith("https://www.normattiva.it/")
+    assert r["risposta"].endswith(AVVERTENZA) and "scaduto" in r["risposta"]
+    # Il modello riceve istruzioni con la data e la domanda dell'utente.
+    assert modello.ricevuti[0][0]["role"] == "system" and DATA_RIF.isoformat() in modello.ricevuti[0][0]["content"]
+    assert modello.ricevuti[0][-1] == {"role": "user", "content": DOMANDA_BIANCHI}
+
+
+def test_nome_ambiguo_chiede_chiarimento(apri_strumenti, imp):
+    def chiarimento(messaggi):
+        errore = risultati_strumenti(messaggi)[-1]["errore"]
+        assert errore["codice"] == "NOME_AMBIGUO" and len(errore["candidati"]) == 2
+        return finale("Nel registro ci sono due Rossi: Luca (manutentore) e Paolo (saldatore). Quale intendi?")
+
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Rossi")), chiarimento)
+    r = esegui_sync(chat("Il signor Rossi ha il corso antincendio?"), modello, apri_strumenti, imp)
+    assert r["errore"] is None and r["fonti"] == []
+    assert r["strumenti"][0]["esito"] == "errore"
+    assert "Quale intendi?" in r["risposta"]
+
+
+def test_seguito_della_conversazione_arriva_al_modello(apri_strumenti, imp):
+    modello = ModelloFinto(finale("Paolo Rossi ha il corso antincendio valido."))
+    esegui_sync(chat("Il signor Rossi ha il corso antincendio?", "Quale dei due Rossi?", "Paolo"),
+                modello, apri_strumenti, imp)
+    assert [m["role"] for m in modello.ricevuti[0]] == ["system", "user", "assistant", "user"]
+
+
+def test_dipendente_inesistente(apri_strumenti, imp):
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Neri")),
+                           finale("Neri non è presente nel registro."))
+    r = esegui_sync(chat("Il dipendente Neri è in regola?"), modello, apri_strumenti, imp)
+    assert r["strumenti"][0]["esito"] == "errore" and r["errore"] is None
+
+
+def test_nessun_risultato_ha_esito_vuoto(apri_strumenti, imp):
+    modello = ModelloFinto(strumento(chiamata("cerca_normativa", query="ricetta carbonara")),
+                           finale("L'informazione non è presente nei documenti disponibili."))
+    r = esegui_sync(chat("Cosa prevede l'accordo stato-regioni del 2025?"), modello, apri_strumenti, imp)
+    assert r["strumenti"][0]["esito"] == "vuoto" and r["fonti"] == []
+
+
+def test_richiesta_fuori_ambito_senza_strumenti(apri_strumenti, imp):
+    modello = ModelloFinto(finale("Mi occupo solo di sicurezza sul lavoro e formazione: non posso aiutarti con ricette."))
+    r = esegui_sync(chat("Mi dai la ricetta della carbonara?"), modello, apri_strumenti, imp)
+    assert r == {"risposta": r["risposta"], "fonti": [], "strumenti": [], "errore": None}
+    assert r["risposta"].endswith(AVVERTENZA)
+
+
+def test_citazione_inventata_chiede_una_correzione(apri_strumenti, imp):
+    def corretta(messaggi):
+        assert "art. 999" in messaggi[-1]["content"] and messaggi[-1]["role"] == "user"
+        return finale("La formazione è disciplinata dall'art. 37, comma 1.")
+
+    modello = ModelloFinto(strumento(chiamata("cerca_normativa", query="obblighi datore di lavoro formazione dei lavoratori")),
+                           finale("Lo prevede l'art. 999, comma 1."), corretta)
+    r = esegui_sync(chat("Quali obblighi ha il datore di lavoro sulla formazione dei lavoratori?"),
+                    modello, apri_strumenti, imp)
+    assert [f["sezione"] for f in r["fonti"]] == ["art. 37, comma 1"]
+    assert "999" not in r["risposta"] and "Attenzione" not in r["risposta"]
+
+
+def test_citazione_inventata_senza_tempo_per_correggere_viene_segnalata(apri_strumenti, imp):
+    from dataclasses import replace
+    imp = replace(imp, scadenza_secondi=30)   # sotto il margine per una correzione
+    modello = ModelloFinto(finale("Lo prevede l'art. 2087 del codice civile e l'art. 37."))
+    r = esegui_sync(chat("Chi paga la formazione?"), modello, apri_strumenti, imp)
+    assert "non sono stati verificati: art. 2087, art. 37" in r["risposta"]
+    assert r["fonti"] == [] and r["errore"] is None and len(modello.ricevuti) == 1
+
+
+def test_argomenti_non_validi_e_strumento_sconosciuto(apri_strumenti, imp):
+    from agent.modello import ChiamataStrumento
+    rotta = ChiamataStrumento(id="c1", nome="registro_formazione", argomenti_grezzi="{non json")
+    sconosciuto = chiamata("apri_segnalazione", testo="x")
+    tipo_sbagliato = chiamata("calcola_scadenza", data_corso="2021-03-15", validita_anni="cinque")
+    modello = ModelloFinto(strumento(rotta, sconosciuto, tipo_sbagliato), finale("Non sono riuscito a usare gli strumenti."))
+    r = esegui_sync(chat("Bianchi?"), modello, apri_strumenti, imp)
+    assert [s["esito"] for s in r["strumenti"]] == ["errore", "errore", "errore"]
+    assert r["strumenti"][0]["argomenti"] == {"_testo": "{non json"}
+    assert r["errore"] is None
+
+
+def test_iterazioni_esaurite(apri_strumenti, imp):
+    sempre = [strumento(chiamata("registro_formazione", dipendente="Bianchi"))] * imp.max_iterazioni
+    r = esegui_sync(chat("Bianchi?"), ModelloFinto(*sempre), apri_strumenti, imp)
+    assert r["errore"]["codice"] == "ITERAZIONI_ESAURITE" and r["risposta"] is None
+    assert len(r["strumenti"]) == imp.max_iterazioni   # gli strumenti già chiamati restano nel registro
+
+
+def test_tempo_esaurito(apri_strumenti, imp):
+    from dataclasses import replace
+    imp = replace(imp, scadenza_secondi=0.3)
+    r = esegui_sync(chat("Bianchi?"), ModelloFinto(finale("tardi"), attesa=2), apri_strumenti, imp)
+    assert r["errore"]["codice"] == "TEMPO_ESAURITO" and r["fonti"] == []
+
+
+def test_modello_non_disponibile(apri_strumenti, imp):
+    # Client OpenAI vero verso una porta chiusa: nessun LM Studio in ascolto.
+    modello = ModelloOpenAI("http://127.0.0.1:9/v1", "x", "qualsiasi")
+    r = esegui_sync(chat("Ciao"), modello, apri_strumenti, imp)
+    assert r["errore"]["codice"] == "MODELLO_NON_DISPONIBILE" and "LM Studio" in r["errore"]["messaggio"]
+
+
+def test_mcp_non_disponibile(imp):
+    r = esegui_sync(chat("Ciao"), ModelloFinto(finale("x")), lambda: StrumentiMCP("http://127.0.0.1:9/mcp"), imp)
+    assert r["errore"]["codice"] == "MCP_NON_DISPONIBILE"
+
+
+def test_errore_imprevisto_diventa_errore_interno(apri_strumenti, imp):
+    class Rotto:
+        async def completa(self, *a, **k) -> RispostaModello:
+            raise ZeroDivisionError("guasto")
+    r = esegui_sync(chat("Ciao"), Rotto(), apri_strumenti, imp)
+    assert r["errore"]["codice"] == "ERRORE_INTERNO"
+
+
+def test_tool_call_nel_testo_viene_recuperata():
+    from agent.modello import recupera_chiamate_dal_testo
+    c = recupera_chiamate_dal_testo('<tool_call>\n{"name": "registro_formazione", "arguments": {"dipendente": "Verdi"}}\n</tool_call>')
+    assert c[0].nome == "registro_formazione" and '"Verdi"' in c[0].argomenti_grezzi
+    assert recupera_chiamate_dal_testo("<tool_call>{rotto}</tool_call>") == []
+
+
+def test_prepara_messaggi_tiene_la_parte_recente():
+    lunghi = chat(*[f"messaggio {i} " + "x" * 2000 for i in range(11)])
+    messaggi = prepara_messaggi(lunghi, DATA_RIF)
+    assert messaggi[0]["role"] == "system"
+    assert messaggi[1]["role"] == "user"                       # mai iniziare da un messaggio dell'assistente
+    assert messaggi[-1]["content"].startswith("messaggio 10")  # l'ultima domanda c'è sempre
+    assert len(messaggi) - 1 <= MAX_MESSAGGI_STORIA
+
+
+@pytest.mark.parametrize("n", [1, 3])
+def test_strumenti_paralleli_nella_stessa_risposta(apri_strumenti, imp, n):
+    chiamate = [chiamata("calcola_scadenza", data_corso="2021-03-15", validita_anni=5 + i,
+                         data_riferimento="2026-12-11") for i in range(n)]
+    modello = ModelloFinto(strumento(*chiamate), finale("fatto"))
+    r = esegui_sync(chat("Scadenze?"), modello, apri_strumenti, imp)
+    assert len(r["strumenti"]) == n
+    tool = [m for m in modello.ricevuti[1] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in tool] == [c.id for c in chiamate]
+
+
+@asynccontextmanager
+async def _non_usato():
+    yield None
