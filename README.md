@@ -99,7 +99,24 @@ cp .env.example .env
 
 ## Dati strutturati (registro della formazione)
 
-> Da completare (Federica): script di generazione e casi presenti (in regola / scaduti / in scadenza).
+Il registro della formazione è un database **SQLite con dati fittizi**: 16 dipendenti di
+un'azienda metalmeccanica, con mansione, attrezzature usate e corsi svolti (tipo, data di svolgimento,
+validità in anni; la formazione generale non scade).
+
+```bash
+python data/registro/genera_registro.py --db data/registro/registro.sqlite [--data-riferimento AAAA-MM-GG]
+```
+
+Le date sono **relative** alla data di riferimento (predefinita: oggi), quindi i casi restano gli
+stessi in qualunque giorno si generi il registro:
+
+- **in regola**: es. Luca Rossi (D002), Valentina Costa (D014);
+- **in scadenza** (entro 60 giorni): es. Paolo Rossi (D003, formazione specifica), Elena Conti (D010, RLS);
+- **scaduti**: es. Mario Bianchi (D007, carrello elevatore), Anna Verdi (D004, formazione specifica);
+- **nome ambiguo**: due dipendenti di cognome Rossi; **dipendente inesistente**: Neri.
+
+Lo stato di un corso (valido / in scadenza / scaduto) è sempre calcolato dal codice
+(`calcola_scadenza`), mai dal modello. Elenco completo: [`data/registro/README.md`](data/registro/README.md).
 
 ## Avvio
 
