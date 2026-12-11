@@ -358,6 +358,9 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
     parser.add_argument("--etichetta", required=True, choices=RICERCHE, help="quale ricerca misurare")
     etichetta = parser.parse_args(argv).etichetta
     ricerca = RICERCHE[etichetta]
+    # Letto SUBITO (dalla revisione finale): un'etichetta senza tipo di punteggio ferma tutto qui, non dopo
+    # tutte le ricerche (minuti con il reranker) perdendo la misura.
+    punteggio = PUNTEGGI[etichetta]
     oggi = oggi or date.today()
 
     servizi = controlla_servizi(etichetta)
@@ -374,7 +377,7 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
         "data": oggi.isoformat(),
         "commit": _commit(),
         "etichetta": etichetta,
-        "punteggio": PUNTEGGI[etichetta],
+        "punteggio": punteggio,
         **servizi,
         "soglia": f"{search._soglia():.2f}",
         "candidati": str(CANDIDATI),

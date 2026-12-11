@@ -226,6 +226,20 @@ def test_ricerche_disponibili():
     assert set(valuta.RICERCHE) == {"base", "reranker"}
 
 
+def test_ogni_ricerca_ha_il_suo_tipo_di_punteggio():
+    # Dalla revisione finale (minore 3): un'etichetta nuova in RICERCHE va aggiunta anche a PUNTEGGI.
+    assert set(valuta.PUNTEGGI) == set(valuta.RICERCHE)
+
+
+def test_main_etichetta_senza_punteggio_si_ferma_prima_di_cercare(ricerca_finta, monkeypatch, tmp_path):
+    # Se il controllo sopra venisse dimenticato: ci si ferma SUBITO, non dopo 32 ricerche (minuti con il
+    # reranker) perdendo la misura.
+    monkeypatch.setitem(valuta.RICERCHE, "nuova", valuta.RICERCHE["base"])
+    with pytest.raises(KeyError, match="nuova"):
+        main(["--etichetta", "nuova"], cartella=tmp_path, oggi=OGGI)
+    assert ricerca_finta == []
+
+
 def test_main_riscalda_prima_di_misurare(ricerca_finta, tmp_path):
     # Il primo embedding di LM Studio può essere lento ("si sveglia"): una ricerca in più, esclusa
     # dai tempi, prima delle misure.
