@@ -24,7 +24,7 @@ import sys
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from statistics import mean
@@ -50,6 +50,9 @@ class Chiamata:
     I valori sono quelli GREZZI (filtri non normalizzati): la normalizzazione la fa la misura, come
     cerca_normativa. `esito` è quello di `strumenti[].esito` ("ok", "vuoto", "errore"): dice se all'agente
     sono arrivati dei passaggi. None se la risposta non lo riporta.
+    `argomenti` è l'oggetto `argomenti` della risposta COSÌ COM'È (chiavi sbagliate o in più, tipi strani,
+    {"_testo": ...} quando il modello ha scritto JSON non valido): non serve alla misura, serve a capire
+    cosa ha fatto il modello quando gli altri campi non bastano. Si salva nel JSON della raccolta.
     """
 
     query: str
@@ -57,6 +60,7 @@ class Chiamata:
     allegato: str | None
     k: int | None
     esito: str | None = None
+    argomenti: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -102,6 +106,7 @@ def estrai_chiamate(risposta: dict) -> tuple[Chiamata, ...]:
             # type(k) is int: True è un int per Python, ma non è un k valido (come in search.py).
             k=k if type(k) is int else None,
             esito=_testo_o_none(strumento.get("esito")),
+            argomenti=dict(argomenti),  # copia: la risposta non resta legata alla Chiamata
         ))
     return tuple(chiamate)
 
@@ -163,6 +168,26 @@ def agente_http(url: str, attesa: float = ATTESA_AGENTE,
     return chiedi
 
 
+def controlla_agente(url: str, attesa: float = 10.0, trasporto: httpx.BaseTransport | None = None) -> None:
+    """GET {url}/health (contratto §3: {"stato": "ok"}); SystemExit se l'agente non è pronto.
+
+    Si chiama PRIMA della raccolta: con l'agente spento le 12 domande fallirebbero in un secondo e resterebbe
+    una misura "ufficiale" fatta solo di errori, con un nome che quel giorno non si può più usare (regola 4).
+    `trasporto` serve solo ai test.
+    """
+    indirizzo = url.rstrip("/") + "/health"
+    try:
+        with httpx.Client(timeout=attesa, transport=trasporto) as client:
+            risposta = client.get(indirizzo)
+            risposta.raise_for_status()
+            pronto = risposta.json().get("stato") == "ok"
+    except (httpx.HTTPError, ValueError, AttributeError) as e:  # rete/HTTP, JSON non valido, JSON non oggetto
+        raise SystemExit(f"Errore: l'agente non risponde su {indirizzo} ({type(e).__name__}: {e}). "
+                         "È acceso? (porta 8002 dall'host, opzione --agente)") from e
+    if not pronto:
+        raise SystemExit(f"Errore: l'agente su {indirizzo} non è pronto: {risposta.text[:200]}")
+
+
 # --- Salvataggio della raccolta in JSON -------------------------------------------------------------
 
 
@@ -186,7 +211,11 @@ def _chiamata_da_dict(dati: object, dove: str) -> Chiamata:
             _controlla_tipo(dati[campo], str, f"{dove}.{campo}")
     if dati.get("k") is not None:
         _controlla_tipo(dati["k"], int, f"{dove}.k")
-    return Chiamata(dati["query"], dati.get("titolo"), dati.get("allegato"), dati.get("k"), dati.get("esito"))
+    # Assente nei JSON scritti prima di questo campo: vale {}.
+    argomenti = dati.get("argomenti", {})
+    _controlla_tipo(argomenti, dict, f"{dove}.argomenti")
+    return Chiamata(dati["query"], dati.get("titolo"), dati.get("allegato"), dati.get("k"), dati.get("esito"),
+                    argomenti)
 
 
 def raccolte_da_json(testo: str) -> list[Raccolta]:
@@ -258,6 +287,9 @@ def _filtri_validi(chiamata: Chiamata) -> tuple[str | None, str | None, str | No
     Stesse funzioni e stesso ordine di cerca_normativa (search.py): prima i parametri, poi i filtri. Senza
     normalizzare, un titolo scritto " iii " cercherebbe un valore che in Qdrant non esiste.
     """
+    if "_testo" in chiamata.argomenti:  # l'agente registra così gli argomenti che non sono JSON valido
+        testo = str(chiamata.argomenti["_testo"])
+        return None, None, f"argomenti non JSON: {testo[:80]!r}" + (" (troncati)" if len(testo) > 80 else "")
     titolo, titolo_valido = search._normalizza_filtro(chiamata.titolo, search.TITOLI_VALIDI)
     allegato, allegato_valido = search._normalizza_filtro(chiamata.allegato, search.ALLEGATI_VALIDI)
     k = chiamata.k if chiamata.k is not None else 5  # 5 è il k predefinito del contratto
@@ -512,6 +544,8 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
     if raccolte is None:
         casi = casi_utente()
         indirizzo = argomenti.agente
+        if agente is None:  # l'agente vero: prima di cominciare, deve essere acceso
+            controlla_agente(indirizzo)
         raccolte = raccogli(casi, _con_avanzamento(agente or agente_http(indirizzo), casi))
         intestazione_json = {"data": oggi.isoformat(), "commit": valuta._commit(), "nome": argomenti.nome,
                              "agente": indirizzo}
@@ -521,6 +555,12 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
     else:
         indirizzo = "— (raccolta letta da file)"
         origine = str(argomenti.da_file)
+
+    # Tutti i casi in errore (es. modello non caricato): la raccolta resta (dice cosa è successo), ma una
+    # tabella di soli errori non è una misura e userebbe il nome per tutto il giorno.
+    if raccolte and all(r.errore for r in raccolte):
+        raise SystemExit(f"Errore: l'agente ha dato errore in tutti i {len(raccolte)} casi (il primo: "
+                         f"{raccolte[0].errore}); tabella non scritta. Controllare agente e LM Studio.")
 
     righe = misura_raccolte(raccolte, ricerca, misura=valuta._cerca_o_fermati)
     intestazione = {

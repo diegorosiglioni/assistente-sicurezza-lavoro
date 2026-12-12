@@ -17,6 +17,7 @@ from retrieval.valutazione.query_reali import (
     RigaQuery,
     agente_http,
     casi_utente,
+    controlla_agente,
     copiata,
     estrai_chiamate,
     misura_raccolte,
@@ -26,7 +27,7 @@ from retrieval.valutazione.query_reali import (
     main,
     tabella_query_reali,
 )
-from retrieval.valutazione import valuta
+from retrieval.valutazione import query_reali, valuta
 from retrieval.valutazione.valuta import CANDIDATI, Misura
 
 
@@ -67,8 +68,8 @@ def test_estrai_chiamate_solo_cerca_normativa():
         _strumento("cerca_normativa", esito="vuoto", query="b", titolo="III"),
     )
     assert estrai_chiamate(risposta) == (
-        Chiamata("a", None, None, 5, esito="ok"),
-        Chiamata("b", "III", None, None, esito="vuoto"),
+        Chiamata("a", None, None, 5, esito="ok", argomenti={"query": "a", "k": 5}),
+        Chiamata("b", "III", None, None, esito="vuoto", argomenti={"query": "b", "titolo": "III"}),
     )
 
 
@@ -81,7 +82,7 @@ def test_estrai_chiamate_risposta_di_errore():
 
 def test_estrai_chiamate_query_non_stringa():
     assert estrai_chiamate(_risposta(_strumento("cerca_normativa", query=7))) == (
-        Chiamata("7", None, None, None, esito="ok"),
+        Chiamata("7", None, None, None, esito="ok", argomenti={"query": 7}),
     )
 
 
@@ -93,11 +94,19 @@ def test_estrai_chiamate_argomenti_strani():
     booleano = _strumento("cerca_normativa", query="q", k=True)  # bool è un int per Python: non vale
     senza_argomenti = {"nome": "cerca_normativa"}
     assert estrai_chiamate(_risposta(non_json, strani, booleano, senza_argomenti)) == (
-        Chiamata("", None, None, None, esito="errore"),
-        Chiamata("q", "3", "", None, esito="ok"),
-        Chiamata("q", None, None, None, esito="ok"),
-        Chiamata("", None, None, None, esito=None),
+        Chiamata("", None, None, None, esito="errore", argomenti={"_testo": "{query: x"}),
+        Chiamata("q", "3", "", None, esito="ok", argomenti={"query": "q", "titolo": 3, "allegato": "", "k": "5"}),
+        Chiamata("q", None, None, None, esito="ok", argomenti={"query": "q", "k": True}),
+        Chiamata("", None, None, None, esito=None, argomenti={}),
     )
+
+
+def test_estrai_chiamate_conserva_gli_argomenti_grezzi():
+    # Chiavi sbagliate o in più: niente si perde (design: la raccolta si salva "così com'è").
+    strumento = _strumento("cerca_normativa", testo="dpi", k=7.5)
+    (chiamata,) = estrai_chiamate(_risposta(strumento))
+    assert chiamata.argomenti == {"testo": "dpi", "k": 7.5}
+    assert chiamata.query == "" and chiamata.k is None
 
 
 # --- Raccolta ------------------------------------------------------------------------------------
@@ -114,7 +123,8 @@ def test_raccogli_registra_le_chiamate():
     raccolte = raccogli([caso], agente, orologio=_orologio(0.0, 2.5))
     assert domande == [caso.domanda]  # all'agente arriva la domanda dell'utente, così com'è
     assert raccolte == [
-        Raccolta(caso.codice, caso.domanda, (Chiamata("obblighi non delegabili", None, None, 5, esito="ok"),),
+        Raccolta(caso.codice, caso.domanda, (Chiamata("obblighi non delegabili", None, None, 5, esito="ok",
+                                                      argomenti={"query": "obblighi non delegabili", "k": 5}),),
                  None, 2.5),
     ]
 
@@ -132,7 +142,7 @@ def test_raccogli_errore_gestito_non_ferma():
     assert raccolte[0].errore == "TEMPO_ESAURITO: oltre 150 s"
     assert raccolte[0].chiamate == ()
     assert raccolte[1].errore is None
-    assert raccolte[1].chiamate == (Chiamata("dvr", None, None, None, esito="ok"),)
+    assert raccolte[1].chiamate == (Chiamata("dvr", None, None, None, esito="ok", argomenti={"query": "dvr"}),)
 
 
 def test_raccogli_errore_gestito_tiene_le_chiamate_fatte():
@@ -141,7 +151,7 @@ def test_raccogli_errore_gestito_tiene_le_chiamate_fatte():
     risposta = _risposta(_strumento("cerca_normativa", query="x"), errore={"codice": "C", "messaggio": "m"})
     (raccolta,) = raccogli([caso], lambda d: risposta, orologio=_orologio(0.0, 1.0))
     assert raccolta.errore == "C: m"
-    assert raccolta.chiamate == (Chiamata("x", None, None, None, esito="ok"),)
+    assert raccolta.chiamate == (Chiamata("x", None, None, None, esito="ok", argomenti={"query": "x"}),)
 
 
 def test_raccogli_eccezione_non_ferma():
@@ -224,7 +234,8 @@ def test_agente_http_errore_http():
 
 def test_json_andata_e_ritorno():
     raccolte = [
-        Raccolta("D01-u", "Domanda è", (Chiamata("q", "III", None, 5, esito="ok"),
+        Raccolta("D01-u", "Domanda è", (Chiamata("q", "III", None, 5, esito="ok",
+                                                 argomenti={"query": "q", "titolo": "III", "k": 5, "extra": [1]}),
                                         Chiamata("r", None, "IV", None, esito=None)), None, 2.5),
         Raccolta("D02-u", "Altra", (), "TEMPO_ESAURITO: oltre 150 s", 150.0),
     ]
@@ -240,6 +251,21 @@ def test_json_andata_e_ritorno():
                                    '"errore": null, "secondi": 1}]}'])
 def test_json_non_valido(testo):
     with pytest.raises(ValueError):
+        raccolte_da_json(testo)
+
+
+def test_json_vecchio_senza_argomenti():
+    # Un JSON scritto prima del campo "argomenti" si rilegge con argomenti vuoti.
+    testo = ('{"casi": [{"codice": "D01-u", "domanda": "d", "chiamate": [{"query": "q", "titolo": null, '
+             '"allegato": null, "k": 5, "esito": "ok"}], "errore": null, "secondi": 1}]}')
+    (raccolta,) = raccolte_da_json(testo)
+    assert raccolta.chiamate[0].argomenti == {}
+
+
+def test_json_argomenti_non_oggetto():
+    testo = ('{"casi": [{"codice": "D01-u", "domanda": "d", "chiamate": [{"query": "q", "argomenti": [1]}], '
+             '"errore": null, "secondi": 1}]}')
+    with pytest.raises(ValueError, match="argomenti"):
         raccolte_da_json(testo)
 
 
@@ -323,6 +349,15 @@ def test_misura_raccolte_argomenti_non_validi(chiamata, motivo):
     assert riga.misura is None
     assert motivo in riga.non_misurata
     assert all(c[0] != chiamata.query for c in ricerca.chiamate)  # solo le forme utente e agente
+
+
+def test_misura_raccolte_argomenti_non_json():
+    # Il modello ha scritto argomenti non JSON: il motivo deve dirlo, non "query vuota".
+    chiamata = Chiamata("", None, None, None, "errore", argomenti={"_testo": "{query: dpi, k: 5"})
+    (riga,) = misura_raccolte([Raccolta("D01-u", "d", (chiamata,), None, 1.0)], RicercaFinta())
+    assert riga.misura is None
+    assert "argomenti non JSON" in riga.non_misurata
+    assert "{query: dpi, k: 5" in riga.non_misurata
 
 
 def test_misura_raccolte_senza_ricerche():
@@ -561,5 +596,75 @@ def test_main_errore_ricerca_ferma(servizi_finti, monkeypatch, tmp_path):
     with pytest.raises(SystemExit, match="D02-u"):
         main(["--nome", "prova"], cartella=tmp_path, oggi=OGGI, agente=AgenteFinto())
     # La raccolta (minuti di agente) resta salvata: si riparte con --da-file. La tabella no.
+    assert (tmp_path / "2026-12-13-query-reali-prova.json").exists()
+    assert not (tmp_path / "2026-12-13-query-reali-prova-base.md").exists()
+
+
+# --- Agente acceso prima della raccolta (revisione finale) ---------------------------------------
+
+
+def test_controlla_agente_acceso():
+    richieste = []
+
+    def gestore(richiesta: httpx.Request) -> httpx.Response:
+        richieste.append(richiesta)
+        return httpx.Response(200, json={"stato": "ok"})
+
+    controlla_agente("http://agente:8002/", trasporto=httpx.MockTransport(gestore))
+    assert richieste[0].method == "GET"
+    assert str(richieste[0].url) == "http://agente:8002/health"
+
+
+@pytest.mark.parametrize("gestore", [
+    lambda r: httpx.Response(500),
+    lambda r: httpx.Response(200, json={"stato": "avvio"}),
+    lambda r: httpx.Response(200, text="non json"),
+])
+def test_controlla_agente_non_pronto(gestore):
+    with pytest.raises(SystemExit, match="agente"):
+        controlla_agente("http://agente:8002", trasporto=httpx.MockTransport(gestore))
+
+
+def test_controlla_agente_spento():
+    def rifiuta(richiesta: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("rifiutata")
+
+    with pytest.raises(SystemExit, match="127.0.0.1:9"):
+        controlla_agente("http://127.0.0.1:9", trasporto=httpx.MockTransport(rifiuta))
+
+
+def test_main_agente_vero_spento_si_ferma_prima(servizi_finti, monkeypatch, tmp_path):
+    # Senza agente finto, main controlla /health dell'agente vero PRIMA delle domande: spento → niente file.
+    controllati = []
+
+    def spento(url):
+        controllati.append(url)
+        raise SystemExit(f"Errore: l'agente non risponde su {url}")
+
+    monkeypatch.setattr(query_reali, "controlla_agente", spento)
+    with pytest.raises(SystemExit, match="agente"):
+        main(["--nome", "prova", "--agente", "http://127.0.0.1:9"], cartella=tmp_path, oggi=OGGI)
+    assert controllati == ["http://127.0.0.1:9"]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_main_da_file_non_controlla_l_agente(servizi_finti, monkeypatch, tmp_path):
+    def mai(url):
+        raise AssertionError("con --da-file l'agente non serve")
+
+    monkeypatch.setattr(query_reali, "controlla_agente", mai)
+    sorgente = tmp_path / "raccolta.json"
+    sorgente.write_text(raccolte_in_json([Raccolta("D01-u", "d", (), None, 1.0)], {}), encoding="utf-8")
+    assert main(["--nome", "prova", "--da-file", str(sorgente)], cartella=tmp_path, oggi=OGGI).exists()
+
+
+def test_main_tutti_i_casi_in_errore(servizi_finti, tmp_path):
+    # Agente che risponde sempre con un errore (es. modello non caricato): la raccolta resta (costa poco e
+    # dice cosa è successo), ma la tabella no, così il nome non si "brucia" con una misura vuota.
+    def agente(domanda: str) -> dict:
+        return _risposta(errore={"codice": "MODELLO_NON_DISPONIBILE", "messaggio": "LM Studio non risponde"})
+
+    with pytest.raises(SystemExit, match="MODELLO_NON_DISPONIBILE"):
+        main(["--nome", "prova"], cartella=tmp_path, oggi=OGGI, agente=agente)
     assert (tmp_path / "2026-12-13-query-reali-prova.json").exists()
     assert not (tmp_path / "2026-12-13-query-reali-prova-base.md").exists()

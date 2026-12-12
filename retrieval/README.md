@@ -498,22 +498,31 @@ Opzioni: `--nome` (obbligatorio: minuscole, cifre e trattini), `--etichetta` (`b
 
 Scrive due file in `valutazione/risultati/`, mai sovrascritti:
 
-- `AAAA-MM-GG-query-reali-<nome>.json`: la **raccolta** (domanda, ricerche con argomenti ed esito, errore, secondi
-  per caso). Si scrive subito dopo le domande, prima delle misure: se una ricerca fallisce, si riparte con
-  `--da-file` senza rifare le domande (ognuna può costare fino a 150 s).
+- `AAAA-MM-GG-query-reali-<nome>.json`: la **raccolta** (domanda, ricerche con esito e argomenti, anche quelli
+  **grezzi** così come li ha scritti il modello, errore, secondi per caso). Si scrive subito dopo le domande,
+  prima delle misure: se una ricerca fallisce, si riparte con `--da-file` senza rifare le domande (ognuna può
+  costare fino a 150 s).
 - `AAAA-MM-GG-query-reali-<nome>-<etichetta>.md`: una riga per ricerca (query, se è **copiata** dalla domanda,
   filtri, `k`, esito per l'agente, posizione dell'atteso e accanto le posizioni delle forme utente e agente) e un
   riepilogo: atteso al 1° posto, nei primi 5, MRR (sulla posizione **migliore** del caso, se l'agente ha cercato
   più volte), casi senza ricerche, query copiate, tempi dell'agente.
 
-Un errore dell'agente (`TEMPO_ESAURITO`, connessione rifiutata, HTTP 500) **non** ferma la raccolta: il caso
-compare con l'errore. Un errore della ricerca invece ferma tutto, come in `valuta.py`. Le ricerche con argomenti
-che `cerca_normativa` avrebbe rifiutato (filtro inesistente, due filtri, query vuota) non si misurano: la tabella
-dice perché.
+Prima di cominciare il comando controlla tutto quello che può fallire in fretta: argomenti, `--da-file`, Qdrant e
+collezione, file già esistenti, una ricerca di prova (embedding e, con `reranker`, il reranker) e
+`GET /health` dell'agente. Così non si perdono minuti di domande per un servizio spento.
 
-Limiti: il modello non risponde sempre allo stesso modo, quindi **una passata è un campione**, non una certezza;
-l'agente usa soglia e `k`, quindi un atteso in posizione ≤ k ma con punteggio sotto soglia non gli arriverebbe
-(per questo c'è la colonna del punteggio massimo); solo domande a un turno.
+Un errore dell'agente in un caso (`TEMPO_ESAURITO`, connessione rifiutata, HTTP 500) **non** ferma la raccolta:
+il caso compare con l'errore. Se però **tutti** i casi sono in errore (per esempio il modello di chat non è
+caricato), la raccolta resta salvata ma la tabella **non** si scrive: non sarebbe una misura, e il nome resterebbe
+occupato per tutto il giorno. Un errore della ricerca invece ferma tutto, come in `valuta.py`. Le ricerche con
+argomenti che `cerca_normativa` avrebbe rifiutato (argomenti non JSON, filtro inesistente, due filtri, query
+vuota) non si misurano: la tabella dice perché.
+
+Limiti: il modello non risponde sempre allo stesso modo, quindi **una passata è un campione**, non una certezza.
+L'agente riceve solo i primi `k` risultati con coseno sopra la soglia (0,35), mentre qui si misura senza soglia:
+"Punteggio max" è il punteggio del **primo** risultato, non dell'atteso. Se è sotto la soglia l'agente non ha
+ricevuto niente (esito `vuoto`); un atteso nei primi 5 ma con coseno sotto la soglia non gli sarebbe arrivato, e
+questa tabella non lo mostra. Solo domande a un turno.
 
 ## Metadati minimi per frammento (traccia §2.2)
 
