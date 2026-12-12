@@ -80,6 +80,7 @@ Filtrando su di essi si ottiene `NESSUN_RISULTATO`.
       "allegato": null,
       "fonte": "D.Lgs. 81/2008, art. 73, comma 4",
       "url": "https://www.normattiva.it/...",
+      "versione": "2026-04-07",
       "punteggio": 0.83
     }
   ],
@@ -100,6 +101,7 @@ Note sui campi:
 | `allegato` | string \| null | uno dei valori validi del filtro `allegato` (es. `"VI"`, `"3B"`); `null` per gli articoli |
 | `fonte` | string | stringa già pronta da citare: è ciò che l'agente riporta nella risposta e l'app mostra sotto la risposta. Formati: `"D.Lgs. 81/2008, art. 73, comma 4"`; `"D.Lgs. 81/2008, art. 5"` se `comma` è `null`; `"D.Lgs. 81/2008, Allegato VI"` per gli allegati, eventualmente seguito da `", punto 1.3"` se il passaggio corrisponde a un punto numerato |
 | `url` | string \| null | collegamento alla pagina Normattiva, se disponibile |
+| `versione` | string | data (ISO `AAAA-MM-GG`) del testo consolidato da cui viene il frammento (ultima modifica incorporata, letta dall'XML di Normattiva); uguale per tutti i frammenti; non è un filtro |
 | `punteggio` | number | similarità 0..1, risultati ordinati dal più alto |
 
 ### Risultato (errori)
