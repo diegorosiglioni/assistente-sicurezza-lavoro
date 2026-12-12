@@ -4,6 +4,40 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentunesima sessione (2026-12-12): novità del gruppo, scadenza anticipata, design della misura delle query reali
+
+- **Repo** (`git fetch`): PR #3–#6 ancora senza revisioni; `main` a `930b065`. **Gabriele** ha aperto la **PR #7**
+  (`app/mock-interfaccia`, 12/12 13:14, nessun revisore): interfaccia, back-end, agente finto e Compose con
+  healthcheck; contiene anche il contenuto della nostra #6 (se la #7 viene unita, la #6 è doppia). **Federica**
+  l'11/12 ha pushato `agent/seed-registro` → `agent/server-mcp` → `agent/docker-casi-prova` (a pila, nessuna PR):
+  registro, server MCP, agente LangGraph, Dockerfile, 7 casi di prova; e `docs/contratto-agente-strumenti`
+  (contratto: solo §2 registro e §3 `/chat`, §1 invariata; anche `.env.example`).
+- **Cosa tocca a noi nel codice di Federica**: `mcp_server` importa `retrieval.search.cerca_normativa(query,
+  titolo=, allegato=, k=)` e la avvolge in un try/except; il Dockerfile installa `retrieval/requirements.txt` se
+  c'è (nota "Per Federica" risolta) e fissa `qdrant-client==1.20.1`; l'agente costruisce `fonti` togliendo
+  `"D.Lgs. 81/2008, "` da `fonte` (compatibile con i formati della PR #4), tronca i passaggi a 1.200 caratteri,
+  misura 14–32 s per chiamata al modello, scadenza 150 s. `agent/citazioni.py` legge "comma 3.1" come "3" (falso
+  "non verificato" per artt. 18 e 99). La risposta di `/chat` riporta gli `argomenti` di ogni strumento: la query
+  vera si vede senza toccare codice.
+- **Email** (incollate da Diego; Claude in Chrome non si collega: elenco dei browser vuoto anche dopo `/chrome`):
+  notifica della PR #7; **Federica (11/12)**: progetto da finire **lunedì 14/12**, **integrazione domenica 13/12**
+  (le serve il retrieval funzionante), chiede di guardare il contratto, le librerie del retrieval, un try/except
+  generale (già c'è, `search.py:282`), se la domanda "Quali obblighi ha il datore di lavoro sulla formazione dei
+  lavoratori?" (art. 37) funziona (caso vicino D05: forma agente al 1°, utente al 5°; frase esatta non misurata);
+  PR #3 rivista "entro sabato" (non ancora).
+- **Domanda di Diego**: come essere sicuri che la query arrivi riformulata (e "con i commi giusti")? Risposta: i
+  commi non vanno nella query (li trova il retrieval); oggi niente garantisce la riformulazione (prompt e
+  descrizione del parametro non la chiedono); senza riformulazione la base mette l'atteso nei primi 5 in 8 casi
+  utente su 12, il reranker in 10 (recupera D04-u e D07-u; D06-u e D09-u persi da entrambi). Rimedi: istruire il
+  modello (descrizione di `query` + una frase nel prompt, file di Federica), reranker come piano B; scartati
+  riformulazione dentro il retrieval (+14–32 s) e ricerca ibrida (tempo). **Decisione**: si misura con le query
+  vere prima di decidere sul reranker.
+- **Fatto**: testo per Federica (risposta all'email + proposta sulla query, esempio "segnaletica" scelto fuori dai
+  casi per non falsare la misura), **da mandare Diego** (Claude non ha accesso alla posta). Design e piano della
+  misura delle query reali (`2026-12-12-query-reali-design.md`, `-piano.md`): approccio A approvato da Diego, piano
+  **da approvare**, nessun codice scritto.
+- Suite **311 passed, 5 skipped** (codice invariato).
+
 ## Trentesima sessione (2026-12-11): fase 4 del compito 8, misure `base` e `reranker`
 
 - **Repo**: nessuna novità. PR #3–#6 aperte, 0 revisioni (l'unico commento, sulla #3, è dell'8/12); `main` a

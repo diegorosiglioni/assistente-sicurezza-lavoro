@@ -154,3 +154,10 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   per una soglia sui voti; perché D06 e D09-u non potevano migliorare; perché un peggioramento come D04-a (2→5) può
   essere innocuo; perché in `cerca_normativa` F02 darebbe `NESSUN_RISULTATO` anche se nella misura il reranker lo
   riordina; quanto costerebbe accendere il reranker per l'agente e chi dovrebbe lavorarci.
+- **query reali dell'agente** (trentunesima sessione): perché la query di `cerca_normativa` non deve contenere i
+  commi; chi scrive davvero la query e perché oggi niente garantisce che sia riformulata; perché la "forma agente"
+  dei casi è un'ipotesi e come la si verifica (campo `argomenti` di `strumenti` in `/chat`); perché il reranker
+  recupera solo D04-u e D07-u e non D06-u e D09-u; perché riordinare solo i primi 20 non salverebbe D07-u; perché
+  l'esempio nella descrizione del parametro non deve venire dai casi di prova; perché un errore dell'agente non
+  ferma la raccolta ma un errore della ricerca sì; perché una sola passata con un modello linguistico è un
+  campione e non una certezza.
