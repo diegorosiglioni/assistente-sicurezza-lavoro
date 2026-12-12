@@ -4,6 +4,53 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentaduesima sessione (2026-12-12): comando `query_reali`, issue #8 per Federica
+
+- **Repo** (`git fetch`): PR #3–#7 ancora senza revisioni; `main` a `930b065`; Federica ancora senza PR
+  (`docs/contratto-agente-strumenti` a `be8c2a2`, `agent/docker-casi-prova` a `15d95ed`); #7 di Gabriele a `c7ba1df`.
+- **Messaggio a Federica**: Gmail non collegabile e Claude in Chrome senza browser; Diego ha chiarito che con
+  Federica si scrivono tramite le notifiche di GitHub. Con il suo "sì" è stata aperta la **issue #8** ("Retrieval:
+  proposta sulla query di cerca_normativa e risposte alle domande", menzione a Federica; 0 commenti a fine
+  sessione). Da ora "manda l'email" = issue o commento GitHub via `gh`, con testo e destinazione confermati.
+- **Piano delle query reali**: Diego l'ha approvato chiedendo di scegliere io e procedere senza pause ("fai le prove
+  che vuoi per quanto tempo vuoi"). Executing-plans in sessione, TDD, ogni test di regressione rotto apposta:
+  - compito 1 `72a5b2b`: raccolta dall'agente (`estrai_chiamate`, `raccogli`, `agente_http`, JSON) — 331 passed;
+  - compito 2 `c7bf313`: misura e tabella (`misura_raccolte`, `tabella_query_reali`) — 345 passed;
+  - compito 3 `3010ce1`: comando `python -m retrieval.valutazione.query_reali --nome ...` (`--etichetta`,
+    `--agente`, `--da-file`) e README — 362 passed;
+  - revisione finale (revisore nuovo, opus, sola lettura): "With fixes", 0 critici, 2 importanti, 8 minori;
+    correzioni `c77433a` — 374 passed, 5 skipped.
+- **Prova vera** (Qdrant e LM Studio con `bge-m3` accesi da Claude, `--da-file` su un JSON scritto a mano, 8 s):
+  D07-u copiata dalla domanda → 37° (= forma utente), riformulata con il lessico del decreto → **1°**; D06-u con
+  filtro `titolo " iii "` → **2°** (forma utente: assente dai primi 50); codice sconosciuto → non misurato; errore
+  `TEMPO_ESAURITO` → "nessuna ricerca". Avvio vero con l'agente spento: si ferma in 4 s senza scrivere file.
+- **Ruling** (decisioni prese da Claude, con il costo se sbagliate):
+  - `Chiamata` ha in più `esito` (da `strumenti[].esito`): dice se all'agente sono arrivati passaggi — costo: nessuno.
+  - argomenti strani (query assente, filtri non stringa, `k` non intero o bool) accettati senza eccezioni — nessuno.
+  - filtri normalizzati e argomenti controllati come in `cerca_normativa` (`_normalizza_filtro`,
+    `_controlla_parametri`); se non validi la chiamata non si misura e la tabella dice perché — righe senza posizione.
+  - `misura_raccolte` riceve la funzione di misura (`main` passa `valuta._cerca_o_fermati`) — nessuno.
+  - colonne `esito` e `k` in tabella; domanda ed errore dell'agente solo nella prima riga del caso; nel riepilogo
+    casi con errore e tempo dell'agente per domanda — tabella più larga.
+  - ricerca di riscaldamento **prima** della raccolta (il piano la metteva dopo): LM Studio spento ferma subito.
+  - `--da-file` letto e controllato prima dei servizi; avanzamento "[i/12]" stampato da `main`; funzioni di
+    `valuta` usate attraverso il modulo (monkeypatch nei test) — nessuno.
+  - revisione: importante 1 (argomenti del modello persi se non JSON) e 2 (agente spento → misura di soli errori)
+    corretti con test rossi poi verdi: il JSON conserva `argomenti` grezzi ("argomenti non JSON" in tabella),
+    `GET /health` prima della raccolta, nessuna tabella se tutti i casi sono in errore. Minore 6 rivalutato
+    importante: README corretto ("Punteggio max" è il punteggio del 1° risultato, non dell'atteso).
+  - non corretti: query non stringa misurata con `str()` (lo chiede il piano); `k` non intero misurato come 5;
+    riepilogo "primi 5" fisso invece del `k` dell'agente (lo fissa il design); 50 candidati senza soglia, prompt non
+    registrato, un solo turno (limiti del design).
+- **Minori rimandati** (nell'HANDOFF): Ctrl+C perde la raccolta; `--da-file` accetta duplicati e lista vuota;
+  intestazione della raccolta assente nel `.md` con `--da-file` e `--agente` ignorato; esito "errore" contato nel
+  riepilogo; percorsi non testati e `NaN` in `secondi`; errore senza chiavi → "None: None"; colonna Filtri con gli
+  spazi grezzi.
+- **Incidente**: uno script in heredoc con `newline="\\n"` ha svuotato `test_query_reali.py`; ripristinato subito da
+  git (`3010ce1`), nessuna perdita (è l'errore già annotato in `CLAUDE.local.md`).
+- **Integrazione del branch**: proposto il push di `retrieval/indicizzazione`; Diego non ha ancora risposto.
+  Qdrant e LM Studio (`bge-m3`) lasciati accesi per domenica.
+
 ## Trentunesima sessione (2026-12-12): novità del gruppo, scadenza anticipata, design della misura delle query reali
 
 - **Repo** (`git fetch`): PR #3–#6 ancora senza revisioni; `main` a `930b065`. **Gabriele** ha aperto la **PR #7**

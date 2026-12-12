@@ -161,3 +161,14 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   l'esempio nella descrizione del parametro non deve venire dai casi di prova; perché un errore dell'agente non
   ferma la raccolta ma un errore della ricerca sì; perché una sola passata con un modello linguistico è un
   campione e non una certezza.
+- **comando delle query reali** (trentaduesima sessione): perché la raccolta salva il JSON prima di misurare e
+  perché con `--da-file` si rimisura senza richiamare l'agente; perché un errore dell'agente non ferma la raccolta
+  ma un errore della ricerca ferma la misura; perché i filtri dell'agente si normalizzano come in `cerca_normativa`
+  e perché un filtro non valido dà "non misurata" invece di una posizione; cosa vuol dire `esito` (`ok`, `vuoto`,
+  `errore`) e perché serve a leggere la tabella; perché il riepilogo usa la posizione **migliore** del caso; cos'è
+  l'MRR e come si calcola sui 4 casi di prova (0,375); perché la ricerca di riscaldamento va fatta **prima** delle
+  domande all'agente; perché si controlla `GET /health` e perché, se tutti i casi sono in errore, non si scrive la
+  tabella; perché il file si apre con la modalità `"x"`; perché D07-u copiata finisce al 37° e riformulata al 1°;
+  cosa sono gli argomenti `{"_testo": ...}`; perché i test sostituiscono `valuta.controlla_servizi` con monkeypatch
+  e cosa vuol dire chiamare le funzioni "attraverso il modulo"; perché "Punteggio max" non è il punteggio
+  dell'atteso.
