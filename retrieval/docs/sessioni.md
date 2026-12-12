@@ -4,6 +4,48 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentatreesima sessione (2026-12-12): push, minori 1 e 5 del compito 7, PR #9–#12, conflitto della #4
+
+- **Repo** (`git fetch` a inizio sessione): PR #3–#7 senza revisioni, issue #8 senza risposta, Federica ancora
+  senza PR; agente di Federica spento (`127.0.0.1:8002`), Qdrant e LM Studio (`bge-m3`) accesi.
+- **Push di `retrieval/indicizzazione`** (con il "sì, fai il push" di Diego) e **commento nella issue #8** a
+  `federicacanton25` (il branch con la ricerca vera è su GitHub). Nei commit di Federica compare l'account
+  `Federica06`, ma tra i collaboratori c'è `federicacanton25`: usato quello.
+- `docs/Lezioni_7-8_RAG_teoria.md` escluso da Git con `.git/info/exclude` (scelta di Diego).
+- **Minore 5 del compito 7** `4cd5b6e`: `test_main_controlla_le_variabili_prima_di_attendere_qdrant`, parametrico
+  sulle 3 variabili lette dopo `QDRANT_URL`, con `attendi_qdrant` che fallisce se chiamata. Passa subito
+  (regressione): rotto apposta spostando `attendi_qdrant` → 3 failed; ripristinato (diff vuoto) — 377 passed.
+- **Minore 1 del compito 7** `343a807`: `STOPSIGNAL SIGINT` nel `retrieval/Dockerfile`. Misura con un'immagine di
+  prova ferma in `attendi_qdrant` e `docker stop -t 10`: prima **10,4 s, codice 137** (SIGKILL), dopo **1,7 s,
+  codice 130** (SIGINT); costo fisso di `docker stop` 0,4 s. Nei log resta il traceback di `KeyboardInterrupt`
+  (lasciato: proposta di un messaggio pulito non accolta per ora). Immagine di prova cancellata.
+- **PR aperte** (con l'ok di Diego, testi mostrati prima): **#9** chunking (base `retrieval/parsing-normattiva`),
+  **#10** ricerca vera (base `retrieval/chunking`), **#11** campo `versione` del contratto (base `main`, revisori
+  Federica e Gabriele). `retrieval/chunking` e `docs/contratto-versione` pushati per la prima volta.
+- **Diego ha unito da sé** #11, #3, #5, #6, #9, #10 (16:19–16:21) senza revisioni. Conseguenze:
+  - #9 e #10 sono finite nei **branch di base** (`retrieval/parsing-normattiva` ← `d00aca0`, `retrieval/chunking`
+    ← `3cac1dd`) e **non in `main`**: GitHub sposta la base di una PR a pila solo se il branch della PR sotto
+    viene cancellato. Su `main` restavano il mock di `search.py` e nessun `chunk.py`/`index.py`.
+  - la **#4** è andata in conflitto con la #11 (la riga prevista nella tabella dei campi).
+- **Conflitto della #4 risolto** `0001afa` (merge di `origin/main` in `docs/contratto-frammenti`, pushato con l'ok
+  di Diego): tenute `fonte` e `url` della #4 più la riga `versione`; verificato che rispetto a `main` la #4 cambia
+  le stesse 10 righe di prima. GitHub: MERGEABLE CLEAN.
+- **PR #12** `retrieval/indicizzazione` → `main` ("sostituisce #9 e #10"): prova di merge con `git merge-tree`
+  (nessun conflitto, 51 file solo in `retrieval/` e `data/raw/`) e in un worktree temporaneo (377 passed,
+  5 skipped); revisore Federica; MERGEABLE CLEAN.
+- **Ruling** (decisioni prese da Claude, con il costo se sbagliate):
+  - "va bene" (risposta alla domanda precisa su push e PR 1–2) e "fai la cosa migliore" (domanda precisa sulla
+    #12) presi come sì — costo: una PR da chiudere.
+  - `STOPSIGNAL SIGINT` invece di `init: true` nel Compose (file di Gabriele), gestore di SIGTERM o `tini` — nessuno.
+  - testa della #12 = `retrieval/indicizzazione` e non `retrieval/chunking` (che contiene il merge della #10) —
+    nessuno, stesso contenuto.
+- **Scoperte**: in Git Bash `git show origin/main:percorso` viene convertito come un percorso Windows → serve
+  `MSYS_NO_PATHCONV=1`; `docker stop` di Docker 29.9 senza `-t` aspetta ~3 s (Compose 10 s); `bc` non c'è in Git
+  Bash (usare `$(( ))`); `gh issue view` non accetta insieme `--comments` e `--json`.
+- **Resta**: revisione di Federica su #4 e #12 (Diego ha chiesto se può già unire: tecnicamente sì, le regole 3 e 4
+  chiedono la revisione; proposto un commento a Federica, testo non ancora preparato); merge #4 poi #12; misura vera
+  delle query reali all'integrazione.
+
 ## Trentaduesima sessione (2026-12-12): comando `query_reali`, issue #8 per Federica
 
 - **Repo** (`git fetch`): PR #3–#7 ancora senza revisioni; `main` a `930b065`; Federica ancora senza PR

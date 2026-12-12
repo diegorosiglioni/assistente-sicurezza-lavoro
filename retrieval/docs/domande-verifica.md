@@ -172,3 +172,12 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   cosa sono gli argomenti `{"_testo": ...}`; perché i test sostituiscono `valuta.controlla_servizi` con monkeypatch
   e cosa vuol dire chiamare le funzioni "attraverso il modulo"; perché "Punteggio max" non è il punteggio
   dell'atteso.
+- **minori del compito 7, PR e merge** (trentatreesima sessione): perché Python come PID 1 in un container ignora
+  SIGTERM ma non SIGINT; cosa dicono i codici di uscita 137 e 130 (128 + numero del segnale); perché
+  `STOPSIGNAL SIGINT` e non `init: true` o un gestore di SIGTERM; perché il nuovo test sull'ordine delle variabili
+  passava subito e come si dimostra che sa fallire; perché `test_main_senza_variabili` non bastava; perché le PR
+  #9 e #10 sono finite nei branch di base e non in `main` (cosa fa GitHub con la base di una PR a pila); come si
+  risolve il conflitto della #4 e come si verifica che la soluzione non abbia perso niente (confronto delle righe
+  cambiate prima e dopo); cosa fa `git merge-tree` e perché la prova di merge si fa in un worktree temporaneo;
+  perché la #4 va unita prima della #12; perché GitHub permette il merge senza revisione e perché le regole 3 e 4
+  la chiedono lo stesso.

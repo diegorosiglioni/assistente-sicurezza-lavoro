@@ -1,6 +1,6 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-12**, trentaduesima sessione. Consegna ufficiale **16 dicembre 2026** (4 giorni),
+Ultimo aggiornamento: **2026-12-12**, trentatreesima sessione. Consegna ufficiale **16 dicembre 2026** (4 giorni),
 ma con Federica: **integrazione domenica 13/12, progetto finito lunedì 14/12**. Pesare la semplicità.
 
 Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni `/chiudi-sessione`. Altri file:
@@ -11,23 +11,25 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 
 ## Stato in breve
 
-- Branch di lavoro: **`retrieval/indicizzazione`** (locale, **mai pushato**). Per l'integrazione di domenica
-  Federica ha bisogno della ricerca vera: **il push è proposto e in attesa** del "sì, fai il push" di Diego.
-- Fatti: compiti 1–7, metadati, compito 8 fasi 1–4 (misure `base` e `reranker` del 2026-12-11 in
-  `retrieval/valutazione/risultati/`), **comando delle query reali** (`retrieval/valutazione/query_reali.py`,
-  piano eseguito e rivisto, uso nel README della cartella).
+- Branch di lavoro: **`retrieval/indicizzazione`**, su GitHub, testa della **PR #12** verso `main`. Il commit di
+  questo handoff è **solo locale**: se lo si pusha entra nella #12 (solo `retrieval/docs/`, nessun problema).
+- **Su `main` (`44e789f`)**: parser (#3), contratto con `versione` (#11), variabili dell'embedding (#5),
+  `extra_hosts` nel Compose (#6). **Non ancora**: chunking e ricerca vera (`search.py` su `main` è il mock).
+- **Da unire, dopo la revisione di Federica**: prima la **#4** (contratto: formati di `id`/`fonte`; conflitto con la
+  #11 risolto in `0001afa`), poi la **#12** (chunking + ricerca vera; sostituisce #9 e #10, che sono finite nei
+  branch di base e non in `main`). Entrambe MERGEABLE CLEAN. Il merge lo fa Diego a mano.
 - **Manca la misura vera** delle query reali: serve l'agente di Federica acceso (domenica). Poi la **decisione sul
   reranker**; la soglia 0,35 (provvisoria) non dipende da questo: Diego può fissarla subito.
 - Proposta a Federica sulla query di `cerca_normativa` (descrizione del parametro, regola 1 del prompt, avviso
-  D06) e risposte alle sue domande: inviate nella **issue #8** (nessuna risposta ancora).
-- Suite: **374 passed, 5 skipped** (`.venv/Scripts/python -m pytest retrieval/tests -q`).
+  D06): nella **issue #8**, con un commento del 12/12 sul push. Nessuna risposta ancora.
+- Suite: **377 passed, 5 skipped** (`.venv/Scripts/python -m pytest retrieval/tests -q`).
 - Accesi da Claude e lasciati accesi per domenica: Qdrant (`progetto_finale-qdrant-1`) e il server di LM Studio
   con `text-embedding-bge-m3` (contesto 2048).
 
 ### Perché misurare le query reali (riassunto)
 
 La query di `cerca_normativa` la scrive il modello liberamente; la "forma agente" dei casi è un'ipotesi. Forma
-utente, atteso nei primi 5: base **8/12**, reranker **10/12**. La prova a mano di oggi lo conferma: D07-u copiata
+utente, atteso nei primi 5: base **8/12**, reranker **10/12**. La prova a mano del 12/12 lo conferma: D07-u copiata
 dalla domanda → 37°, riformulata → 1°. Rimedi: istruire il modello (issue #8), reranker come piano B (~10 s a
 ricerca, `llama-server` sull'host). Scartati: riformulazione dentro il retrieval (+14–32 s), ricerca ibrida.
 
@@ -35,67 +37,59 @@ ricerca, `llama-server` sull'host). Scartati: riformulazione dentro il retrieval
 
 | Branch | Cosa contiene | Stato |
 |---|---|---|
-| `retrieval/parsing-normattiva` | parser `parse.py` (compito 3) e commi incollati | = `origin` (`97e7046`), **PR #3** |
-| `retrieval/chunking` | `chunk.py` (compito 4), da `97e7046` | locale (`e1df286`), pronto per la PR |
-| **`retrieval/indicizzazione`** | da `retrieval/chunking`: compiti 5–8, metadati, `query_reali` | locale (`c77433a` + handoff), **branch di lavoro** |
-| `docs/contratto-frammenti` | contratto: formati di lettere e parti | = `origin` (`9b8f527`), **PR #4** |
-| `docs/variabili-embedding` | `.env.example`: variabili dell'embedding | = `origin` (`f665ff9`), **PR #5** |
-| `app/compose-ingest` | Compose: `extra_hosts`, Qdrant v1.20.3, `.dockerignore` | = `origin` (`55a4e5a`), **PR #6** |
-| `docs/contratto-versione` | contratto: campo `versione` | **locale** (`d5ea125`), PR da aprire |
+| **`retrieval/indicizzazione`** | chunking, compiti 5–8, metadati, `query_reali`, minori 1 e 5 del compito 7 | = `origin` (`343a807`) + handoff locale, **PR #12** |
+| `docs/contratto-frammenti` | contratto: formati di lettere e parti, + merge di `main` | = `origin` (`0001afa`), **PR #4** |
+| `retrieval/chunking` | locale `e1df286`; su `origin` `3cac1dd` (merge della #10) | da cancellare dopo la #12 |
+| `retrieval/parsing-normattiva` | locale `97e7046`; su `origin` `d00aca0` (merge della #9) | da cancellare dopo la #12 |
+| `docs/contratto-versione`, `docs/variabili-embedding`, `app/compose-ingest` | unite (#11, #5, #6) | da cancellare quando si vuole |
 
 Attenzione:
 
-- **Il contratto e i file condivisi si leggono da `origin/main`** (`git show origin/main:docs/contratti.md`): i
-  nostri branch partono da `feb2918`, prima del merge della PR #1, e ne hanno una copia vecchia.
-- Il punto di partenza di `retrieval/chunking` è **`97e7046`**, non `git merge-base main HEAD` (`feb2918`): una PR
-  verso `main` aperta oggi mostrerebbe anche tutto il parser.
-- Su `retrieval/indicizzazione` `.env.example` è ancora quello vecchio (le variabili nuove arrivano con la PR #5;
-  anche `docs/contratto-agente-strumenti` di Federica cambia `.env.example`: possibile conflitto).
-- `docs/contratto-versione`: dopo il merge della #4 va in conflitto di una riga (tenere entrambe le righe); va
-  unita **con o dopo** la PR del retrieval (su `main` c'è il mock senza `versione`): scriverlo nella descrizione.
+- **Il contratto e i file condivisi si leggono da `origin/main`** (in Git Bash:
+  `MSYS_NO_PATHCONV=1 git show origin/main:docs/contratti.md`): `retrieval/indicizzazione` parte da `feb2918` e ne ha
+  una copia vecchia (il merge con `main` è pulito, verificato).
+- **PR a pila**: GitHub sposta la base su `main` solo se il branch della PR sotto viene **cancellato** dopo il
+  merge. Altrimenti la PR sopra viene unita nel branch di base (è successo con #9 e #10).
 
 ## PR, issue e branch degli altri
 
-- **#3** (parser), **#4** (contratto), **#5** (variabili), **#6** (Compose), **#7** (Gabriele): aperte, **nessuna
-  revisione** (controllo del 2026-12-12). `main` a `930b065`. Federica aveva scritto che rivede la #3 "entro
-  sabato 12/12".
-- **#7** di Gabriele (`app/mock-interfaccia`, ultimo `c7ba1df`): contiene anche il contenuto della nostra **#6** →
-  se la #7 viene unita, chiudere la #6 (o allinearla).
-- **Issue #8** (nostra, per Federica): proposta sulla query e risposte alle sue domande. Controllare i commenti.
+- **#4** (revisori Federica e Gabriele) e **#12** (revisore Federica): aperte, **nessuna revisione**. Diego ha
+  chiesto se può già unire: GitHub non blocca, ma le regole 3 e 4 di `docs/workflow-git.md` chiedono la revisione
+  (la #4 tocca il contratto). Consiglio dato: commento a Federica chiedendo la revisione entro domenica mattina; se
+  all'integrazione non c'è, unire comunque (#4 poi #12) con una riga "unita senza revisione per l'integrazione".
+  **Il testo del commento non è ancora stato preparato** (Diego non ha risposto).
+- **#7** di Gabriele (`app/mock-interfaccia`, `c7ba1df`): conteneva anche la nostra #6, ora unita → potrebbe avere
+  conflitti con `main` sul Compose (lavoro di Gabriele).
+- **Issue #8** (nostra, per Federica): controllare i commenti.
 - Federica (nessuna PR ancora): `agent/seed-registro` → `agent/server-mcp` → `agent/docker-casi-prova` (a pila,
   ultimo `15d95ed`) e `docs/contratto-agente-strumenti` (`be8c2a2`, contratto §2 e §3; §1 invariata).
   `mcp_server` importa `retrieval.search.cerca_normativa` e installa `retrieval/requirements.txt` se c'è.
-- GitHub non blocca il merge: la revisione la chiedono le regole 3 e 4 di `docs/workflow-git.md`.
-- Da aprire, **solo con l'ok esplicito di Diego**: PR di `chunk.py`, PR della ricerca vera, PR di
-  `docs/contratto-versione`. Nella descrizione della PR della ricerca vera copiare i minori rimandati di
-  `query_reali` (sezione qui sotto).
 
 ## Cose da fare, in ordine
 
-1. `git fetch`: revisioni delle PR? Commenti di Federica sulla issue #8? PR di Federica (contratto)? Novità #7?
-2. **Push di `retrieval/indicizzazione`** per l'integrazione: solo con il "sì, fai il push" di Diego. Poi le PR
-   (chunk, ricerca vera) nell'ordine che Diego decide (PR a pila con base `retrieval/parsing-normattiva` se la #3
-   non è unita). Prima della PR della ricerca vera, decidere con Diego se correggere i minori 1 e 5 del compito 7
-   (poco costosi). Se Federica chiede modifiche alla #4, cambiano `_id`/`_fonte` in `chunk.py` e i test.
-3. **Domenica, all'integrazione** (agente su `127.0.0.1:8002`, MCP, Qdrant, LM Studio accesi):
+1. `git fetch`: revisioni di #4 e #12? Commenti sulla issue #8? PR di Federica? Novità #7?
+2. Chiedere a Diego se preparare il **commento a Federica** su #4 e #12 (richiesta di revisione); testo e
+   destinazione da confermare prima di pubblicarlo.
+3. **Merge**: #4, poi #12 (Diego, a mano, dalla pagina della PR). Dopo la #12: con l'ok di Diego cancellare su
+   GitHub `retrieval/parsing-normattiva` e `retrieval/chunking`; in locale `git switch main && git pull`, cancellare
+   i branch locali uniti e ripartire da `main` per i compiti nuovi. Se si pusha l'handoff prima del merge, entra
+   nella #12.
+4. **Domenica, all'integrazione** (agente su `127.0.0.1:8002`, MCP, Qdrant, LM Studio accesi):
    `.venv/Scripts/python -m retrieval.valutazione.query_reali --nome prompt-attuale` (10–30 min); poi
    `--da-file <json> --etichetta reranker` con `llama-server` acceso; se Federica adotta la proposta,
    `--nome prompt-nuovo`. Provare anche la frase art. 37 di Federica. Poi **la scelta di Diego** sul reranker
    (con i dati) e sulla soglia.
-4. **Chiusura del compito 8**: scrivere nel commento `retrieval/docs/valutazione-ricerca.md` il confronto della
+5. **Chiusura del compito 8**: scrivere nel commento `retrieval/docs/valutazione-ricerca.md` il confronto della
    fase 4, la misura delle query reali, i limiti e la decisione; README (soglia non più "provvisoria", stato,
    tempi 672 ms); se la soglia cambia, `SOGLIA_PREDEFINITA` in `search.py` con i test. Le misure del 2026-12-11
    **non** si rifanno.
-5. Dopo il merge della PR #3: cancellare `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
-   `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`; poi
-   `git merge origin/main` in `retrieval/chunking`.
-6. PR #6 contro #7 di Gabriele (vedi sopra). Solleciti di revisione: solo con l'ok di Diego.
-7. `docs/Lezioni_7-8_RAG_teoria.md` (appunti di Diego, non versionato): chiedere se escluderlo da Git
-   (`.git/info/exclude`) o lasciarlo così.
-8. Branch piccolo per i rinvii a nota tra parentesi **singole** (`"... salute. (14)"`: 18 nei commi, 4 negli
+6. La #3 è unita: cancellare (con l'ok di Diego) `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
+   `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`.
+7. Branch piccolo per i rinvii a nota tra parentesi **singole** (`"... salute. (14)"`: 18 nei commi, 4 negli
    allegati), con prima l'analisi dei dati. Probabilmente fuori tempo.
-9. **Decisione aperta**: spuntare la riga 23 di `docs/requisiti.md` (file condiviso, PR a parte).
-10. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
+8. **Decisione aperta**: spuntare le righe 13, 23–25, 31, 60 di `docs/requisiti.md` (file condiviso, PR a parte)
+   dopo il merge della #12.
+9. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
 
 ## Confronto della fase 4 (2026-12-11, riassunto)
 
@@ -110,6 +104,8 @@ casi. Dettagli caso per caso: `sessioni.md`, trentesima sessione.
 
 ## Minori rimandati (aperti)
 
+Copiati anche nella descrizione della PR #12.
+
 - **Query reali** (`query_reali.py`): Ctrl+C durante la raccolta perde le domande già fatte (JSON scritto alla
   fine); `--da-file` accetta casi duplicati e lista vuota; con `--da-file` l'intestazione della raccolta non passa
   nel `.md` e `--agente` è ignorato in silenzio; le chiamate con esito "errore" contano nel riepilogo; percorsi
@@ -118,9 +114,9 @@ casi. Dettagli caso per caso: `sessioni.md`, trentesima sessione.
 - **Mock / ricerca**: la query viene restituita anche se non è serializzabile in JSON (minore 7).
 - **Indicizzazione e ricerca**: 3, `index.py` cancella la collezione prima di sapere se l'embedding funziona; 4,
   `embedding.py` non rileva indici ripetuti (`[0, 0]`); un `EMBEDDING_MODEL` sbagliato non viene segnalato.
-- **Compito 7**: 1, Python PID 1 ignora SIGTERM (`STOPSIGNAL SIGINT`); 2, `QDRANT_URL` senza `http://` → 30 s di
-  attesa; 5, nessun test che `main` legga le variabili prima di `attendi_qdrant`; 6, nel piano del compito 7
-  restano blocchi con `TENTATIVI_QDRANT`; 7, `retrieval/requirements.txt` non fissa le versioni.
+- **Compito 7**: 2, `QDRANT_URL` senza `http://` → 30 s di attesa; 6, nel piano del compito 7 restano blocchi con
+  `TENTATIVI_QDRANT`; 7, `retrieval/requirements.txt` non fissa le versioni; nuovo: fermando `ingest` nei log
+  resta il traceback di `KeyboardInterrupt` (codice 130, lasciato).
 - **Metadati**: 3, `conftest.py:105` senza `strip()`; 5, `collection_exists` + `get_collection` unibili.
 - **Valutazione**: 9, il client Qdrant di `controlla_servizi` non viene chiuso; frase dei "Limiti noti" del README
   sul client in cache da aggiornare.
@@ -129,9 +125,14 @@ casi. Dettagli caso per caso: `sessioni.md`, trentesima sessione.
 
 ## Scoperte utili
 
-- **Con Federica (e il gruppo) si comunica via GitHub**: issue o commenti con menzione, con `gh` da Bash (da
-  PowerShell `gh` con testo lungo fallisce: "accepts 1 arg(s)"), solo dopo l'ok di Diego su testo e destinazione.
-  Gmail non è collegabile; Claude in Chrome: elenco dei browser vuoto anche dopo `/chrome`.
+- **Con Federica (e il gruppo) si comunica via GitHub**: issue o commenti con menzione (`@federicacanton25`; nei
+  suoi commit compare `Federica06`), con `gh` da Bash (da PowerShell `gh` con testo lungo fallisce), solo dopo l'ok
+  di Diego su testo e destinazione. Testi lunghi: `--body-file` con un file nello scratchpad.
+- **Git Bash**: `origin/main:percorso` viene convertito come un percorso Windows → `MSYS_NO_PATHCONV=1`; manca
+  `bc` (usare `$(( ))`). `gh issue view` non accetta insieme `--comments` e `--json`.
+- **Prova di merge senza toccare niente**: `git merge-tree --write-tree origin/main <branch>` (uscita 0 = nessun
+  conflitto); per i test, `git worktree add --detach <scratchpad> origin/main` + merge, poi `git worktree remove`.
+- `docker stop` di Docker 29.9 senza `-t` aspetta ~3 s; Compose 10 s. Per le misure usare `-t 10`.
 - L'agente registra `{"_testo": ...}` come argomenti quando il modello scrive JSON non valido
   (`agent/grafo.py`); `GET /health` risponde `{"stato":"ok"}`.
 - Gli script `task-start`/`task-done` di executing-plans cercano "### Task N": con i nostri piani ("### Compito N")
@@ -155,7 +156,7 @@ casi. Dettagli caso per caso: `sessioni.md`, trentesima sessione.
   alla fine**.
 - Prima di scrivere codice che legge il file vero, **guardare i dati**. Test di regressione: **rompere apposta**.
 - **Contratto e file condivisi: leggerli da `origin/main`**. Push, PR, commenti, issue e messaggi **solo con l'ok
-  di Diego** ("sì, fai il push"; "si continua" non basta).
+  di Diego** ("sì, fai il push"; "si continua" non basta). Mostrare sempre il testo prima di pubblicarlo.
 - Comandi: `.venv/Scripts/python -m pytest retrieval/tests -q`; script fuori dalla repo con `PYTHONPATH="$PWD"`;
   per gli accenti `sys.stdout.reconfigure(encoding="utf-8")`. File con Write/Edit; script Python in un file `.py`
   con `newline="\n"`, **mai** in un heredoc (lì diventa `"\\n"` e `open("w")` svuota il file: successo due volte).
@@ -164,18 +165,17 @@ casi. Dettagli caso per caso: `sessioni.md`, trentesima sessione.
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
-(tutto: è corto). Siamo sul branch retrieval/indicizzazione (locale, mai pushato).
-Oggi o domani c'è l'integrazione con Federica e Gabriele (progetto finito lunedì 14/12).
-Fai git fetch e dimmi in breve le novità: revisioni delle PR #3-#7, commenti di Federica sulla issue #8,
-PR di Federica sul contratto.
+(tutto: è corto). Siamo sul branch retrieval/indicizzazione (testa della PR #12 verso main).
+Oggi c'è l'integrazione con Federica e Gabriele (progetto finito lunedì 14/12).
+Fai git fetch e dimmi in breve le novità: revisioni delle PR #4 e #12, commenti sulla issue #8, PR di Federica,
+novità della #7 di Gabriele.
 
-Il comando delle query reali è pronto (retrieval/valutazione/query_reali.py, uso nel README). Chiedimi il
-"sì, fai il push" di retrieval/indicizzazione, che serve a Federica per l'integrazione; poi decidiamo insieme
-l'ordine delle PR (chunk, ricerca vera) e se correggere prima i minori 1 e 5 del compito 7.
+Se Federica non ha ancora rivisto #4 e #12, preparami il testo di un commento per chiederle la revisione (lo
+pubblichi solo con il mio ok). Ricordami l'ordine del merge (prima la #4, poi la #12, lo faccio io a mano) e,
+dopo il merge della #12, aiutami a riallineare i branch (main locale, cancellazione dei branch uniti con il mio ok).
 Quando l'agente di Federica è acceso (127.0.0.1:8002), controlla che siano accesi anche Qdrant e LM Studio con
 bge-m3 (comandi nell'HANDOFF) e lancia la misura vera: query_reali --nome prompt-attuale; poi spiegami i
 risultati caso per caso e proponimi la decisione su reranker e soglia (la prendo io).
-Chiedimi anche cosa fare di docs/Lezioni_7-8_RAG_teoria.md.
 Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md, sessioni.md e CLAUDE.local.md.
