@@ -4,6 +4,22 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentaquattresima sessione (2026-12-12, sera): novità della repo e richiesta di revisione di #4 e #12
+
+- **Repo** (`git fetch`): #4 e #12 senza revisioni né commenti (MERGEABLE CLEAN); issue #8 con il solo commento
+  di Diego delle 16:07; Federica ancora senza PR (branch fermi all'11/12, ultimo `agent/docker-casi-prova`
+  `15d95ed`); #7 di Gabriele ferma a `c7ba1df`, GitHub "UNKNOWN" ma `git merge-tree origin/main
+  origin/app/mock-interfaccia` esce con 0: **nessun conflitto con `main`** (il dubbio sul Compose è chiarito).
+- **Servizi**: agente su `127.0.0.1:8002` spento; Qdrant acceso (collezione `dlgs81_2008`); LM Studio con
+  `text-embedding-bge-m3` caricato (contesto 2048, `lms ps`).
+- **Commento sulla PR #12** (testo mostrato prima, pubblicato con il "si va bene" di Diego, 17:17 UTC):
+  menziona `federicacanton25` e `gabrielefranz25-create` (per la #4), riassume #4 e #12, ordine del merge (#4 poi
+  #12, li fa Diego) e piano di riserva (unire domenica mattina con la nota "unite senza revisione").
+- Nessun commit di codice. Suite: 377 passed, 5 skipped.
+- **Ruling**: un solo commento sulla #12 invece di uno per PR (una sola notifica a Federica) — costo: nessuno.
+- **Resta**: merge di #4 e #12, misura vera domenica, soglia, pulizia delle cartelle `.superpowers/sdd/`, commento
+  del compito 8. Proposto a Diego di cominciare oggi da soglia, pulizia o commento del compito 8: nessuna scelta.
+
 ## Trentatreesima sessione (2026-12-12): push, minori 1 e 5 del compito 7, PR #9–#12, conflitto della #4
 
 - **Repo** (`git fetch` a inizio sessione): PR #3–#7 senza revisioni, issue #8 senza risposta, Federica ancora

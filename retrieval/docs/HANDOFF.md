@@ -1,6 +1,6 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-12**, trentatreesima sessione. Consegna ufficiale **16 dicembre 2026** (4 giorni),
+Ultimo aggiornamento: **2026-12-12** (sera), trentaquattresima sessione. Consegna ufficiale **16 dicembre 2026** (4 giorni),
 ma con Federica: **integrazione domenica 13/12, progetto finito lunedì 14/12**. Pesare la semplicità.
 
 Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni `/chiudi-sessione`. Altri file:
@@ -11,17 +11,19 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 
 ## Stato in breve
 
-- Branch di lavoro: **`retrieval/indicizzazione`**, su GitHub, testa della **PR #12** verso `main`. Il commit di
-  questo handoff è **solo locale**: se lo si pusha entra nella #12 (solo `retrieval/docs/`, nessun problema).
+- Branch di lavoro: **`retrieval/indicizzazione`**, su GitHub, testa della **PR #12** verso `main`. I commit degli
+  handoff (33ª e 34ª sessione) sono **solo locali**: se li si pusha entrano nella #12 (solo `retrieval/docs/`).
 - **Su `main` (`44e789f`)**: parser (#3), contratto con `versione` (#11), variabili dell'embedding (#5),
   `extra_hosts` nel Compose (#6). **Non ancora**: chunking e ricerca vera (`search.py` su `main` è il mock).
 - **Da unire, dopo la revisione di Federica**: prima la **#4** (contratto: formati di `id`/`fonte`; conflitto con la
   #11 risolto in `0001afa`), poi la **#12** (chunking + ricerca vera; sostituisce #9 e #10, che sono finite nei
-  branch di base e non in `main`). Entrambe MERGEABLE CLEAN. Il merge lo fa Diego a mano.
+  branch di base e non in `main`). Entrambe MERGEABLE CLEAN. Il merge lo fa Diego a mano. **Richiesta di
+  revisione pubblicata** (commento sulla #12 del 12/12 sera, menziona Federica e Gabriele): se domenica mattina
+  non c'è, Diego unisce comunque con la nota "unite senza revisione per l'integrazione".
 - **Manca la misura vera** delle query reali: serve l'agente di Federica acceso (domenica). Poi la **decisione sul
   reranker**; la soglia 0,35 (provvisoria) non dipende da questo: Diego può fissarla subito.
 - Proposta a Federica sulla query di `cerca_normativa` (descrizione del parametro, regola 1 del prompt, avviso
-  D06): nella **issue #8**, con un commento del 12/12 sul push. Nessuna risposta ancora.
+  D06): nella **issue #8**, con un commento del 12/12 sul push. Nessuna risposta ancora (12/12 sera).
 - Suite: **377 passed, 5 skipped** (`.venv/Scripts/python -m pytest retrieval/tests -q`).
 - Accesi da Claude e lasciati accesi per domenica: Qdrant (`progetto_finale-qdrant-1`) e il server di LM Studio
   con `text-embedding-bge-m3` (contesto 2048).
@@ -37,7 +39,7 @@ ricerca, `llama-server` sull'host). Scartati: riformulazione dentro il retrieval
 
 | Branch | Cosa contiene | Stato |
 |---|---|---|
-| **`retrieval/indicizzazione`** | chunking, compiti 5–8, metadati, `query_reali`, minori 1 e 5 del compito 7 | = `origin` (`343a807`) + handoff locale, **PR #12** |
+| **`retrieval/indicizzazione`** | chunking, compiti 5–8, metadati, `query_reali`, minori 1 e 5 del compito 7 | = `origin` (`343a807`) + 2 commit di handoff locali, **PR #12** |
 | `docs/contratto-frammenti` | contratto: formati di lettere e parti, + merge di `main` | = `origin` (`0001afa`), **PR #4** |
 | `retrieval/chunking` | locale `e1df286`; su `origin` `3cac1dd` (merge della #10) | da cancellare dopo la #12 |
 | `retrieval/parsing-normattiva` | locale `97e7046`; su `origin` `d00aca0` (merge della #9) | da cancellare dopo la #12 |
@@ -53,13 +55,12 @@ Attenzione:
 
 ## PR, issue e branch degli altri
 
-- **#4** (revisori Federica e Gabriele) e **#12** (revisore Federica): aperte, **nessuna revisione**. Diego ha
-  chiesto se può già unire: GitHub non blocca, ma le regole 3 e 4 di `docs/workflow-git.md` chiedono la revisione
-  (la #4 tocca il contratto). Consiglio dato: commento a Federica chiedendo la revisione entro domenica mattina; se
-  all'integrazione non c'è, unire comunque (#4 poi #12) con una riga "unita senza revisione per l'integrazione".
-  **Il testo del commento non è ancora stato preparato** (Diego non ha risposto).
-- **#7** di Gabriele (`app/mock-interfaccia`, `c7ba1df`): conteneva anche la nostra #6, ora unita → potrebbe avere
-  conflitti con `main` sul Compose (lavoro di Gabriele).
+- **#4** (revisori Federica e Gabriele) e **#12** (revisore Federica): aperte, **nessuna revisione** al 12/12
+  sera. GitHub non blocca il merge, ma le regole 3 e 4 di `docs/workflow-git.md` chiedono la revisione (la #4
+  tocca il contratto). Commento con la richiesta **pubblicato sulla #12**; piano di riserva scritto lì: domenica
+  mattina unire comunque (#4 poi #12) con la nota "unita senza revisione per l'integrazione".
+- **#7** di Gabriele (`app/mock-interfaccia`, `c7ba1df`): **nessun conflitto con `main`** (verificato con
+  `git merge-tree`, 12/12 sera); GitHub segnava "UNKNOWN".
 - **Issue #8** (nostra, per Federica): controllare i commenti.
 - Federica (nessuna PR ancora): `agent/seed-registro` → `agent/server-mcp` → `agent/docker-casi-prova` (a pila,
   ultimo `15d95ed`) e `docs/contratto-agente-strumenti` (`be8c2a2`, contratto §2 e §3; §1 invariata).
@@ -67,9 +68,11 @@ Attenzione:
 
 ## Cose da fare, in ordine
 
-1. `git fetch`: revisioni di #4 e #12? Commenti sulla issue #8? PR di Federica? Novità #7?
-2. Chiedere a Diego se preparare il **commento a Federica** su #4 e #12 (richiesta di revisione); testo e
-   destinazione da confermare prima di pubblicarlo.
+1. `git fetch`: revisioni di #4 e #12 (o risposte al commento sulla #12)? Commenti sulla issue #8? PR di
+   Federica? Novità #7?
+2. Se oggi non c'è ancora l'agente: lavoro che non dipende dagli altri, a scelta di Diego (proposto il 12/12, non
+   ancora scelto): **soglia** (rispiegare i dati, decide Diego), **pulizia** del punto 6, **commento del
+   compito 8** (parte sulla fase 4, spazio per la misura vera).
 3. **Merge**: #4, poi #12 (Diego, a mano, dalla pagina della PR). Dopo la #12: con l'ok di Diego cancellare su
    GitHub `retrieval/parsing-normattiva` e `retrieval/chunking`; in locale `git switch main && git pull`, cancellare
    i branch locali uniti e ripartire da `main` per i compiti nuovi. Se si pusha l'handoff prima del merge, entra
@@ -166,13 +169,15 @@ Copiati anche nella descrizione della PR #12.
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
 (tutto: è corto). Siamo sul branch retrieval/indicizzazione (testa della PR #12 verso main).
-Oggi c'è l'integrazione con Federica e Gabriele (progetto finito lunedì 14/12).
-Fai git fetch e dimmi in breve le novità: revisioni delle PR #4 e #12, commenti sulla issue #8, PR di Federica,
-novità della #7 di Gabriele.
+Domenica 13/12 c'è l'integrazione con Federica e Gabriele (progetto finito lunedì 14/12).
+Fai git fetch e dimmi in breve le novità: revisioni delle PR #4 e #12 (o risposte al mio commento sulla #12 che
+chiede la revisione), commenti sulla issue #8, PR di Federica, novità della #7 di Gabriele.
 
-Se Federica non ha ancora rivisto #4 e #12, preparami il testo di un commento per chiederle la revisione (lo
-pubblichi solo con il mio ok). Ricordami l'ordine del merge (prima la #4, poi la #12, lo faccio io a mano) e,
-dopo il merge della #12, aiutami a riallineare i branch (main locale, cancellazione dei branch uniti con il mio ok).
+Ricordami l'ordine del merge (prima la #4, poi la #12, lo faccio io a mano; se la revisione non c'è, unisco
+comunque con la nota "unita senza revisione per l'integrazione") e, dopo il merge della #12, aiutami a
+riallineare i branch (main locale, cancellazione dei branch uniti con il mio ok).
+Se l'agente non è ancora acceso, proponimi di nuovo il lavoro che non dipende dagli altri (soglia, pulizia delle
+cartelle .superpowers/sdd/, commento del compito 8) e lascia scegliere a me.
 Quando l'agente di Federica è acceso (127.0.0.1:8002), controlla che siano accesi anche Qdrant e LM Studio con
 bge-m3 (comandi nell'HANDOFF) e lancia la misura vera: query_reali --nome prompt-attuale; poi spiegami i
 risultati caso per caso e proponimi la decisione su reranker e soglia (la prendo io).

@@ -181,3 +181,7 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   cambiate prima e dopo); cosa fa `git merge-tree` e perché la prova di merge si fa in un worktree temporaneo;
   perché la #4 va unita prima della #12; perché GitHub permette il merge senza revisione e perché le regole 3 e 4
   la chiedono lo stesso.
+- **stato delle PR e richiesta di revisione** (trentaquattresima sessione): cosa vuol dire "mergeable UNKNOWN" su
+  GitHub e come si verifica in locale che una PR (la #7) non ha conflitti con `main`; perché il commento con la
+  richiesta di revisione va su una sola PR e cita anche la #4; perché il piano di riserva ("unite senza
+  revisione") va scritto prima e non dopo il merge.
