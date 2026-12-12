@@ -91,3 +91,19 @@ def test_report_markdown_e_csv(tmp_path):
 
 def test_main_controlla_la_data(capsys):
     assert ec.main(["--url", "http://x", "--data-riferimento", "14/12/2026"]) == 2
+
+
+def test_report_salvato_dopo_ogni_turno(tmp_path):
+    salvati = []
+    ec.esegui_casi(agente_ideale, ec.CASI[:2], dopo_ogni_turno=lambda parziali: salvati.append(len(parziali)))
+    assert salvati == [1, 2]
+
+
+def test_chiarimento_senza_punto_interrogativo_va_bene():
+    def senza_domanda(corpo):
+        r = agente_ideale(corpo)
+        if "Rossi" in corpo["messaggi"][-1]["contenuto"]:
+            r = {**r, "risposta": "Ci sono Luca Rossi e Paolo Rossi: specifica quale intendi." + AVV}
+        return r
+    caso6 = [c for c in ec.CASI if c.numero == 6]
+    assert ec.esegui_casi(senza_domanda, caso6)[0].esito == "✅"

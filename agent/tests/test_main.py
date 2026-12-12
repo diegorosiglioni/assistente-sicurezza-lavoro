@@ -27,8 +27,11 @@ def test_chat_formato_del_contratto(imp, apri_strumenti):
     corpo = r.json()
     assert set(corpo) == {"risposta", "fonti", "strumenti", "errore"}
     assert corpo["errore"] is None and corpo["fonti"] == []
-    assert corpo["strumenti"] == [{"nome": "registro_formazione", "argomenti": {"dipendente": "Verdi"},
-                                   "esito": "ok", "durata_ms": corpo["strumenti"][0]["durata_ms"]}]
+    assert corpo["strumenti"][0] == {"nome": "registro_formazione", "argomenti": {"dipendente": "Verdi"},
+                                     "esito": "ok", "durata_ms": corpo["strumenti"][0]["durata_ms"]}
+    # Le due scadenze di Anna Verdi (specifica e primo soccorso) sono calcolate dal codice.
+    assert [x["nome"] for x in corpo["strumenti"][1:]] == ["calcola_scadenza", "calcola_scadenza"]
+    assert set(corpo["strumenti"][1]) == {"nome", "argomenti", "esito", "durata_ms"}
     assert "scaduta" in corpo["risposta"]
 
 

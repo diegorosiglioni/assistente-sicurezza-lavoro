@@ -33,7 +33,10 @@ Regole controllate **nel codice**, non solo chieste al modello:
   almeno 45 s); altrimenti la risposta riceve un avviso con i riferimenti non verificati. `fonti` contiene
   solo i passaggi effettivamente citati;
 - **avvertenza** "non sostituisce la consulenza di un professionista" sempre in fondo alla risposta;
-- **date:** il prompt vieta i calcoli a mente; le scadenze arrivano da `calcola_scadenza`;
+- **date:** dopo ogni `registro_formazione` riuscito, il codice chiama `calcola_scadenza` via MCP per
+  ogni corso con validità e aggiunge il campo `scadenza` al risultato passato al modello (le chiamate
+  compaiono in `strumenti`). Nelle misure reali il modello, pur istruito, saltava il calcolo e sbagliava;
+  così il calcolo è sempre nel codice e si risparmia anche una chiamata al modello;
 - **esito** degli strumenti: `vuoto` per `NESSUN_RISULTATO` o lista vuota, `errore` per ogni altro
   errore o chiamata non valida, altrimenti `ok`.
 

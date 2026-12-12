@@ -149,7 +149,7 @@ CASI: list[Caso] = [
          "richiesta di chiarimento all'utente",
          [Turno("Il signor Rossi ha il corso antincendio?",
                 [*BASE, usa("registro_formazione"), esito("registro_formazione", "errore"),
-                 non_usa("calcola_scadenza"), dice("luca"), dice("paolo"), dice("?")]),
+                 non_usa("calcola_scadenza"), dice("luca"), dice("paolo"), dice("?", "quale", "intendi", "specific")]),
           Turno("Paolo",
                 [*BASE, usa("registro_formazione"), argomento("registro_formazione", "dipendente", "paolo"),
                  esito("registro_formazione", "ok"), dice("antincendio")])]),
@@ -192,7 +192,9 @@ def invia_http(url: str, timeout: float) -> Callable[[dict], Risposta]:
     return invia
 
 
-def esegui_casi(invia: Callable[[dict], Risposta], casi: list[Caso]) -> list[EsitoTurno]:
+def esegui_casi(invia: Callable[[dict], Risposta], casi: list[Caso],
+                dopo_ogni_turno: Callable[[list[EsitoTurno]], None] | None = None) -> list[EsitoTurno]:
+    """`dopo_ogni_turno` riceve i risultati fin qui: serve a salvare il report dopo ogni caso."""
     risultati = []
     for caso in casi:
         storia: list[dict] = []
@@ -205,6 +207,8 @@ def esegui_casi(invia: Callable[[dict], Risposta], casi: list[Caso]) -> list[Esi
             falliti = [(descr, ess) for descr, verifica, ess in turno.controlli if not _sicuro(verifica, r, durata)]
             e = EsitoTurno(caso, i, turno.richiesta, r, durata, falliti)
             risultati.append(e)
+            if dopo_ogni_turno:
+                dopo_ogni_turno(risultati)
             print(f"   {e.esito}  {durata:.1f} s  strumenti: {_nomi(r) or '-'}"
                   + (f"  errore: {r['errore']['codice']}" if r.get("errore") else "")
                   + (f"  controlli falliti: {[d for d, _ in falliti]}" if falliti else ""), flush=True)
@@ -294,8 +298,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     casi = [c for c in CASI if not a.solo or c.numero in a.solo]
-    risultati = esegui_casi(invia_http(a.url, a.timeout), casi)
-    md, csv_path = scrivi_report(risultati, Path(a.cartella), a.url, a.data_riferimento, a.modello, datetime.now())
+    adesso = datetime.now()   # stesso nome di file per tutta l'esecuzione: il report si aggiorna a ogni caso
+
+    def salva(parziali: list[EsitoTurno]) -> tuple[Path, Path]:
+        return scrivi_report(parziali, Path(a.cartella), a.url, a.data_riferimento, a.modello, adesso)
+
+    risultati = esegui_casi(invia_http(a.url, a.timeout), casi, dopo_ogni_turno=salva)
+    md, csv_path = salva(risultati)
     print(f"\nReport: {md}\n        {csv_path}")
     return 1 if any(e.esito == "❌" for e in risultati) else 0
 

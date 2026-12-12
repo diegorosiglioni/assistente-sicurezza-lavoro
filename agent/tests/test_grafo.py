@@ -28,37 +28,48 @@ def esegui_sync(messaggi, modello, apri, imp):
 
 
 def test_caso_combinato_bianchi(apri_strumenti, imp):
-    def dopo_registro(messaggi):
-        scheda = risultati_strumenti(messaggi)[-1]["dipendente"]
-        corso = next(c for c in scheda["corsi"] if c["tipo"] == "Formazione carrello elevatore")
-        return strumento(chiamata("calcola_scadenza", data_corso=corso["data_svolgimento"],
-                                  validita_anni=corso["validita_anni"], data_riferimento=DATA_RIF.isoformat()))
-
     def risposta_finale(messaggi):
-        ultimo = risultati_strumenti(messaggi)[-1]
-        fonti = [r["fonte"] for r in ultimo["risultati"]]
-        assert "D.Lgs. 81/2008, art. 73, comma 4" in fonti
+        registro, normativa = risultati_strumenti(messaggi)[-2:]
+        carrello = next(c for c in registro["dipendente"]["corsi"] if c["tipo"] == "Formazione carrello elevatore")
+        # La scadenza arriva al modello già calcolata dal codice (calcola_scadenza via MCP), non da lui.
+        assert carrello["scadenza"]["stato"] == "scaduto" and carrello["scadenza"]["giorni_residui"] < 0
+        generale = next(c for c in registro["dipendente"]["corsi"] if c["tipo"] == "Formazione generale")
+        assert "scadenza" not in generale                      # validita_anni null: nessun calcolo
+        assert "D.Lgs. 81/2008, art. 73, comma 4" in [r["fonte"] for r in normativa["risultati"]]
         return finale("**No**: il corso carrello elevatore di Mario Bianchi è **scaduto**.\n\n"
-                     "La norma (art. 73, comma 4) richiede una formazione adeguata e specifica.")
+                      "La norma (art. 73, comma 4) richiede una formazione adeguata e specifica.")
 
-    def dopo_scadenza(messaggi):
-        assert risultati_strumenti(messaggi)[-1]["stato"] == "scaduto"   # calcolato dal codice, non dal modello
-        return strumento(chiamata("cerca_normativa", query="formazione carrello elevatore"))
-
-    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Bianchi")),
-                           dopo_registro, dopo_scadenza, risposta_finale)
+    # Regola 8 del prompt: registro e normativa nella stessa risposta del modello.
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Bianchi"),
+                                     chiamata("cerca_normativa", query="formazione carrello elevatore")),
+                           risposta_finale)
     r = esegui_sync(chat(DOMANDA_BIANCHI), modello, apri_strumenti, imp)
 
     assert r["errore"] is None
-    assert [s["nome"] for s in r["strumenti"]] == ["registro_formazione", "calcola_scadenza", "cerca_normativa"]
+    assert [s["nome"] for s in r["strumenti"]] == ["registro_formazione", "calcola_scadenza", "calcola_scadenza",
+                                                   "cerca_normativa"]
     assert all(s["esito"] == "ok" and s["durata_ms"] >= 0 for s in r["strumenti"])
     assert r["strumenti"][0]["argomenti"] == {"dipendente": "Bianchi"}
+    assert {s["argomenti"]["validita_anni"] for s in r["strumenti"][1:3]} == {5}
+    assert len(modello.ricevuti) == 2                          # due sole chiamate al modello
     assert [(f["documento"], f["sezione"]) for f in r["fonti"]] == [("D.Lgs. 81/2008", "art. 73, comma 4")]
     assert r["fonti"][0]["url"].startswith("https://www.normattiva.it/")
     assert r["risposta"].endswith(AVVERTENZA) and "scaduto" in r["risposta"]
     # Il modello riceve istruzioni con la data e la domanda dell'utente.
     assert modello.ricevuti[0][0]["role"] == "system" and DATA_RIF.isoformat() in modello.ricevuti[0][0]["content"]
     assert modello.ricevuti[0][-1] == {"role": "user", "content": DOMANDA_BIANCHI}
+
+
+def test_scadenze_non_calcolate_se_il_registro_da_errore(apri_strumenti, imp):
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Rossi")), finale("Quale Rossi?"))
+    r = esegui_sync(chat("Rossi?"), modello, apri_strumenti, imp)
+    assert [s["nome"] for s in r["strumenti"]] == ["registro_formazione"]
+
+
+def test_solo_formazione_generale_nessun_calcolo(apri_strumenti, imp):
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Marino")), finale("Solo generale."))
+    r = esegui_sync(chat("Davide Marino?"), modello, apri_strumenti, imp)
+    assert [s["nome"] for s in r["strumenti"]] == ["registro_formazione"]
 
 
 def test_nome_ambiguo_chiede_chiarimento(apri_strumenti, imp):
@@ -140,7 +151,8 @@ def test_iterazioni_esaurite(apri_strumenti, imp):
     sempre = [strumento(chiamata("registro_formazione", dipendente="Bianchi"))] * imp.max_iterazioni
     r = esegui_sync(chat("Bianchi?"), ModelloFinto(*sempre), apri_strumenti, imp)
     assert r["errore"]["codice"] == "ITERAZIONI_ESAURITE" and r["risposta"] is None
-    assert len(r["strumenti"]) == imp.max_iterazioni   # gli strumenti già chiamati restano nel registro
+    # Gli strumenti già chiamati restano nel registro (registro_formazione più le scadenze calcolate dal codice).
+    assert [x["nome"] for x in r["strumenti"]].count("registro_formazione") == imp.max_iterazioni
 
 
 def test_tempo_esaurito(apri_strumenti, imp):

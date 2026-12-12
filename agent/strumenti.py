@@ -14,8 +14,9 @@ from mcp import Client
 
 from agent.errori import MCP_NON_DISPONIBILE, ErroreAgente
 
-# Lunghezza massima del testo di ogni passaggio di cerca_normativa passato al modello.
-MAX_CARATTERI_PASSAGGIO = 1200
+# Lunghezza massima del testo di ogni passaggio di cerca_normativa passato al modello: meno token da
+# elaborare a ogni chiamata (sul PC di prova il prompt si elabora a 15-70 token/s).
+MAX_CARATTERI_PASSAGGIO = 700
 
 
 class Strumenti(Protocol):

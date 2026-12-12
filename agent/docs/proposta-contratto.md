@@ -109,3 +109,27 @@ Servono per il Task 4; vanno in una PR `docs/` a parte, oppure nella stessa se F
 +AGENT_MAX_ITERAZIONI=6
 +AGENT_SCADENZA_SECONDI=150
 ```
+
+## Proposta successiva (11/12): nome del modello in `.env.example`
+
+In LM Studio il modello scaricato si chiama `qwen2.5-7b-instruct-1m` (letto da `GET /v1/models`); con
+`qwen2.5-7b-instruct` LM Studio risponde 400 o carica un altro modello. Da portare in `.env.example` con
+una PR `docs/` (file condiviso, dopo il via libera):
+
+```diff
+-LLM_MODEL=qwen2.5-7b-instruct
++# Nome ESATTO come compare in GET http://localhost:1234/v1/models (contesto da caricare: 8192)
++LLM_MODEL=qwen2.5-7b-instruct-1m
+```
+
+## Proposta successiva (12/12): `LLM_TIMEOUT_SECONDI` a 120 (approvata da Federica)
+
+Da applicare sul branch `docs/contratto-agente-strumenti` (`.env.example` e, per coerenza, il testo di
+`TEMPO_ESAURITO`/`MODELLO_NON_DISPONIBILE` non cambia). Motivo: sul PC di prova (CPU, 2,6-4,4 token/s) la
+chiamata finale al modello dura da sola 60-100 s; con 60 s finisce in `MODELLO_NON_DISPONIBILE`. Il limite
+complessivo resta `AGENT_SCADENZA_SECONDI=150`, sotto i 180 s dell'app.
+
+```diff
+-LLM_TIMEOUT_SECONDI=60
++LLM_TIMEOUT_SECONDI=120
+```

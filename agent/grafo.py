@@ -113,6 +113,32 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
             "durate_modello_ms": [*stato.get("durate_modello_ms", []), r.durata_ms],
         }
 
+    async def aggiungi_scadenze(risultato: dict, registro: list[dict]) -> dict:
+        """Calcola nel codice, con calcola_scadenza via MCP, la scadenza di ogni corso con validità.
+
+        Le misure reali hanno mostrato che il modello, pur istruito, a volte salta calcola_scadenza e
+        "calcola" a mente (sbagliando). Così il calcolo è sempre deterministico e si risparmia anche una
+        chiamata al modello. Le chiamate compaiono nel registro degli strumenti come le altre.
+        """
+        if "calcola_scadenza" not in nomi_validi:
+            return risultato
+        dipendente = dict(risultato["dipendente"])
+        corsi = []
+        for corso in dipendente["corsi"]:
+            corso = dict(corso)
+            if corso.get("validita_anni") is not None:
+                argomenti = {"data_corso": corso["data_svolgimento"], "validita_anni": corso["validita_anni"]}
+                inizio = time.monotonic()
+                calcolo = await strumenti.chiama("calcola_scadenza", argomenti, timeout=tempo_residuo())
+                registro.append({"nome": "calcola_scadenza", "argomenti": argomenti,
+                                 "esito": esito("calcola_scadenza", calcolo),
+                                 "durata_ms": int((time.monotonic() - inizio) * 1000)})
+                corso["scadenza"] = calcolo if calcolo.get("errore") else {
+                    k: calcolo.get(k) for k in ("data_scadenza", "stato", "giorni_residui")}
+            corsi.append(corso)
+        dipendente["corsi"] = corsi
+        return {**risultato, "dipendente": dipendente}
+
     async def nodo_strumenti(stato: Stato) -> Stato:
         messaggi = list(stato["messaggi"])
         registro = list(stato.get("registro", []))
@@ -137,6 +163,8 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
             durata = int((time.monotonic() - inizio) * 1000)
             registro.append({"nome": c["nome"], "argomenti": argomenti, "esito": esito(c["nome"], risultato),
                              "durata_ms": durata})
+            if c["nome"] == "registro_formazione" and (risultato.get("dipendente") or {}).get("corsi"):
+                risultato = await aggiungi_scadenze(risultato, registro)
             if c["nome"] == "cerca_normativa":
                 passaggi.extend(risultato.get("risultati") or [])
             messaggi.append({"role": "tool", "tool_call_id": c["id"], "content": per_il_modello(c["nome"], risultato)})

@@ -16,8 +16,9 @@ import openai
 
 from agent.errori import MODELLO_NON_DISPONIBILE, ErroreAgente
 
-# Token massimi della risposta: con un contesto di 8192 token ne restano abbastanza per prompt e risultati.
-MAX_TOKEN_RISPOSTA = 1024
+# Token massimi della risposta. Sul PC di prova il modello genera 2-4 token/s: il limite, insieme alla richiesta
+# di ~120 parole nel prompt, serve a tenere la richiesta entro AGENT_SCADENZA_SECONDI.
+MAX_TOKEN_RISPOSTA = 400
 
 
 @dataclass

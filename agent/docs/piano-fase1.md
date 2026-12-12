@@ -100,3 +100,21 @@ Ci si ferma a fine gruppo, con test verdi e un riepilogo di cosa è stato fatto 
 
 **Priorità assolute:** calcoli nel codice, controllo delle citazioni, errori gestiti,
 `docker compose up` funzionante, 7 casi di prova registrati.
+
+## Misure reali e piano B (11-12/12)
+
+PC di prova: Intel i7-1355U, 16 GB di RAM, grafica integrata, nessuna GPU dedicata. Velocità misurate con
+`agent/strumenti_dev/velocita_modello.py`; prova del tool calling con `agent/strumenti_dev/prova_tool_calling.py`
+(script del Task 0, invariato).
+
+| Modello (LM Studio, Q4_K_M, contesto 8192) | Prompt (tok/s) | Generazione (tok/s) | Una tool call | Task 0 | Note |
+|---|---|---|---|---|---|
+| qwen2.5-7b-instruct-1m, offload automatico | 72 | 2,4-2,6 | ~12 s | 24/24 | caso Bianchi (prima delle correzioni): 3 chiamate, 243 s |
+| qwen2.5-7b-instruct-1m, GPU offload 0 | 15 | 3,7-4,4 | – | (24/24) | prompt lungo da 2129 token: 173 s invece di 72 s |
+| gemma-4-e2b-it, ragionamento attivo | 101 | 6,7-9,2 | 16-65 s | 24/24 | 110-480 token di "ragionamento" nascosto a ogni chiamata |
+| gemma-4-e2b-it, `reasoning_effort: none` | 101 | 6,7-9,2 | 4-10 s | 22/24 | rifiuta "Paolo Rossi ha fatto il corso antincendio?"; titolo e allegato insieme; titolo sbagliato per il carrello |
+| qwen2.5-3b-instruct | 23-28 | 6,3-8,6 | 6-12 s | 20/24 | sotto soglia: dimentica data_riferimento, scambia allegato VI con titolo VIII |
+
+Correzioni applicate (branch `agent/tempi-e-scadenze`): scadenze calcolate dal codice dopo
+`registro_formazione`, risposte di al massimo ~120 parole (400 token), passaggi di 700 caratteri, registro e
+normativa chiamati insieme, report dei casi salvato dopo ogni caso, controllo del chiarimento meno rigido.
