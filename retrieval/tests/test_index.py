@@ -172,6 +172,22 @@ def test_main_senza_variabili():
         main([])
 
 
+@pytest.mark.parametrize("mancante", ["QDRANT_COLLECTION", "EMBEDDING_BASE_URL", "EMBEDDING_MODEL"])
+def test_main_controlla_le_variabili_prima_di_attendere_qdrant(mancante, monkeypatch):
+    # Guasto che questo test cattura: attendi_qdrant spostato prima della lettura di tutte le
+    # variabili. Un .env incompleto si scoprirebbe solo dopo ~30 s di attesa (o mai, con Qdrant
+    # spento). test_main_senza_variabili non basta: lì manca già QDRANT_URL, la prima letta.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.delenv(mancante)
+
+    def attesa_vietata(url):
+        raise AssertionError("attendi_qdrant chiamata prima di aver controllato tutte le variabili")
+
+    monkeypatch.setattr(index, "attendi_qdrant", attesa_vietata)
+    with pytest.raises(SystemExit, match=mancante):
+        main([])
+
+
 @pytest.mark.parametrize("guasto", [
     # Qdrant spento (o non ancora pronto): è l'eccezione vista davvero con una porta chiusa.
     ResponseHandlingException(httpx.ConnectError("connessione rifiutata")),
