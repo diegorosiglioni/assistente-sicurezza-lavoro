@@ -17,5 +17,11 @@ COPY data/raw/dlgs81_2008_akn.xml ./data/raw/
 # Messaggi di avanzamento subito visibili in "docker compose logs".
 ENV PYTHONUNBUFFERED=1
 
+# Python qui è il processo con PID 1: Linux non applica l'azione predefinita dei segnali al PID 1, e
+# Python gestisce SIGINT (KeyboardInterrupt) ma non SIGTERM, che "docker stop" manda di solito.
+# Senza questa riga lo stop viene ignorato e il container è ucciso con SIGKILL dopo l'attesa (10 s).
+# Interrompere a metà non fa danni: collezione_completa se ne accorge e il giro dopo la ricrea.
+STOPSIGNAL SIGINT
+
 # ENTRYPOINT e non CMD: gli argomenti si aggiungono in coda (docker compose run --rm ingest --ricrea).
 ENTRYPOINT ["python", "-m", "retrieval.ingest.index"]
