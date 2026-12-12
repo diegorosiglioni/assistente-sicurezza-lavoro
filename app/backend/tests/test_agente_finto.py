@@ -14,7 +14,8 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "strumenti_dev"))
 import agente_finto  # noqa: E402
 
-CODICI = {"MODELLO_NON_DISPONIBILE", "MCP_NON_DISPONIBILE", "ITERAZIONI_ESAURITE", "ERRORE_INTERNO"}
+CODICI = {"MODELLO_NON_DISPONIBILE", "MCP_NON_DISPONIBILE", "ITERAZIONI_ESAURITE", "ERRORE_INTERNO",
+          "TEMPO_ESAURITO"}
 ESITI = {"ok", "errore", "vuoto"}
 SCENARI_JSON = [s for s in agente_finto.SCENARI if "speciale" not in s]
 
@@ -90,7 +91,7 @@ DOMANDE_DI_PROVA = [
     ("Quando scade il corso di primo soccorso di Paolo Neri?", "errore_strumento"),
     ("Cerca nel titolo XX del decreto le norme sui cantieri", None),
     ("Il signor Rossi ha il corso antincendio?", "ambigua"),
-    ("Mario", None),
+    ("Paolo", None),
     ("Mi dai una ricetta per la carbonara?", "fuori_ambito"),
     ("Chi ha vinto il campionato di calcio?", "fuori_ambito"),
     ("Che meteo fa domani a Venezia?", "fuori_ambito"),
@@ -175,7 +176,8 @@ def test_integrazione_fonte_di_allegato_senza_url(app_con_agente_finto):
     assert fonti[-1] == {"documento": "D.Lgs. 81/2008", "sezione": "Allegato VIII, punto 3", "url": None}
 
 
-@pytest.mark.parametrize("testo", ["errore modello", "errore mcp", "iterazioni", "errore interno"])
+@pytest.mark.parametrize("testo", ["errore modello", "errore mcp", "iterazioni", "errore interno",
+                                   "tempo esaurito"])
 def test_integrazione_errori_gestiti(app_con_agente_finto, testo):
     risposta = invia(app_con_agente_finto, nuova(app_con_agente_finto), testo)
     assert risposta["ruolo"] == "errore"

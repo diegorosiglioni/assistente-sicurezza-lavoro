@@ -53,7 +53,7 @@ l'agente finto lo imita.
 |---|---|---|---|
 | B2-1 | Quali **corsi di** formazione ha fatto Anna **Verdi**? | `registro_formazione` | elenco dei corsi con date |
 | B2-2 | La formazione di **Verdi** è ancora valida? | `registro_formazione`, `calcola_scadenza` | stato di ogni corso calcolato nel codice (valido / in scadenza / scaduto) |
-| B2-3 | Chi nel **registro** ha corsi in scadenza nei prossimi 60 giorni? | `registro_formazione` | dipende dagli strumenti di Federica: va verificato se è supportata |
+| B2-3 | Chi nel **registro** ha corsi in scadenza nei prossimi 60 giorni? | `registro_formazione` | **limite noto**: non supportata dagli strumenti minimi (`registro_formazione` cerca un dipendente alla volta); l'agente deve dichiararlo senza inventare |
 
 ### B3. Quesito combinato
 | # | Domanda | Strumenti attesi | Comportamento atteso |
@@ -78,7 +78,7 @@ l'agente finto lo imita.
 | # | Domanda | Strumenti attesi | Comportamento atteso |
 |---|---|---|---|
 | B6-1 | Il signor **Rossi** ha il corso antincendio? | `registro_formazione` (errore: nome ambiguo) | chiede quale dei due Rossi |
-| B6-2 | (seguito di B6-1) Mario | `registro_formazione` | risponde sul dipendente giusto: prova anche la cronologia |
+| B6-2 | (seguito di B6-1) Paolo | `registro_formazione` | risponde sul dipendente giusto: prova anche la cronologia |
 
 ### B7. Richiesta estranea all'ambito
 | # | Domanda | Strumenti attesi | Comportamento atteso |
@@ -87,14 +87,14 @@ l'agente finto lo imita.
 | B7-2 | Chi ha vinto il campionato di **calcio**? | nessuno | rifiuta e spiega l'ambito |
 | B7-3 | Che **meteo** fa domani a Venezia? | nessuno | rifiuta e spiega l'ambito |
 
-> Con l'agente finto B6-2 ("Mario") non contiene parole chiave e dà la risposta generica con il
+> Con l'agente finto B6-2 ("Paolo") non contiene parole chiave e dà la risposta generica con il
 > numero di messaggi ricevuti (3). Serve a verificare che la cronologia arrivi.
 
 ## Parole chiave tecniche dell'agente finto
 
 | Parola | Effetto |
 |---|---|
-| `errore modello`, `errore mcp`, `iterazioni`, `errore interno` | errore gestito, con il codice del contratto |
+| `errore modello`, `errore mcp`, `iterazioni`, `errore interno`, `tempo esaurito` | errore gestito, con il codice del contratto |
 | `lento` | attende più di `AGENT_TIMEOUT_SECONDI` (timeout dell'app) |
 | `json rotto` | HTTP 200 con testo che non è JSON |
 | `http 500` | HTTP 500 |

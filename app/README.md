@@ -91,5 +91,7 @@ lui, senza rete.
 - [x] persistenza conversazioni
 - [x] rendering Markdown, fonti, indicatore di attesa, invio con tasto Invio, pannello strumenti
 - [x] gestione errori (agente spento, timeout, errore gestito dall'agente)
-- [ ] prova completa con il mock di `agent` (Federica) e poi con l'agente reale
-- [ ] docker-compose completo (dipende dai Dockerfile reali degli altri servizi)
+- [x] prova completa con l'agente reale (11/12, branch `agent/docker-casi-prova`): risposte, strumenti,
+      errori gestiti (`TEMPO_ESAURITO`, modello spento) e conversazioni conservate dopo `down`/`up`
+- [x] `docker-compose.yml` con healthcheck: `app` parte solo quando `agent` risponde a `/health`
+- [ ] docker-compose completo: manca solo il Dockerfile reale di `ingest` (Diego)

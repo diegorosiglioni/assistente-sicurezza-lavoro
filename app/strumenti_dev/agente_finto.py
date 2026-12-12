@@ -70,6 +70,8 @@ SCENARI: list[dict] = [
      "risposta": errore("ITERAZIONI_ESAURITE", "Raggiunto il numero massimo di iterazioni (agente finto).")},
     {"nome": "errore_interno", "parole": ["errore interno"],
      "risposta": errore("ERRORE_INTERNO", "Errore imprevisto (agente finto).")},
+    {"nome": "tempo_esaurito", "parole": ["tempo esaurito"],
+     "risposta": errore("TEMPO_ESAURITO", "Superato il tempo massimo della richiesta (agente finto).")},
     {"nome": "lento", "parole": ["lento"], "speciale": "lento"},
     {"nome": "json_rotto", "parole": ["json rotto"], "speciale": "json_rotto"},
     {"nome": "http_500", "parole": ["http 500"], "speciale": "http_500"},
@@ -96,7 +98,7 @@ SCENARI: list[dict] = [
     {"nome": "ambigua", "parole": ["rossi"],
      "risposta": risposta(
          "Nel registro ci sono **due dipendenti** con cognome Rossi:\n\n"
-         "- Mario Rossi (magazzino)\n- Luca Rossi (manutenzione)\n\n"
+         "- Paolo Rossi (saldatore, D003)\n- Luca Rossi (manutentore, D002)\n\n"
          "A quale ti riferisci?",
          strumenti=[strumento("registro_formazione", {"dipendente": "Rossi"}, esito="errore", durata_ms=9)])},
     {"nome": "errore_strumento", "parole": ["neri"],

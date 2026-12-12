@@ -2,8 +2,9 @@
 # Avvio dell'intero sistema:  docker compose up --build
 # LM Studio NON è un servizio: gira sul PC host (vedi LLM_BASE_URL in .env).
 #
-# STATO: scheletro. I Dockerfile dei servizi sono segnaposto che stampano un messaggio ed escono;
-# ogni proprietario li sostituisce con quello reale.
+# Ordine di avvio: qdrant -> mcp_server (sano) -> agent (sano) -> app. "Sano" = GET /health risponde;
+# il controllo usa python (le immagini non hanno curl). /health dell'agente risponde anche con
+# LM Studio spento: l'app parte comunque e mostra l'errore nella conversazione.
 
 services:
   # --- Diego: database vettoriale ---
@@ -41,7 +42,14 @@ services:
     volumes:
       - registro_data:/data/registro
     depends_on:
-      - qdrant
+      qdrant:
+        condition: service_started   # l'immagine di Qdrant non ha curl: niente healthcheck
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
 
   # --- Federica: agente ---
   agent:
@@ -54,7 +62,14 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"   # necessario su Linux per raggiungere LM Studio
     depends_on:
-      - mcp_server
+      mcp_server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
 
   # --- Gabriele: interfaccia web + DB conversazioni ---
   app:
@@ -67,7 +82,8 @@ services:
     volumes:
       - app_data:/data/app
     depends_on:
-      - agent
+      agent:
+        condition: service_healthy
 
 volumes:
   qdrant_data:
