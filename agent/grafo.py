@@ -34,7 +34,7 @@ from agent.config import Impostazioni
 from agent.errori import (ERRORE_INTERNO, ITERAZIONI_ESAURITE, MODELLO_NON_DISPONIBILE, TEMPO_ESAURITO,
                           ErroreAgente)
 from agent.modello import Modello
-from agent.strumenti import Strumenti, esito, per_il_modello
+from agent.strumenti import Strumenti, esito, per_il_modello, tabella_registro
 
 log = logging.getLogger("agent")
 
@@ -52,6 +52,7 @@ class Stato(TypedDict, total=False):
     testo: str | None             # testo dell'ultima risposta del modello
     registro: list[dict]          # strumenti invocati, per il campo "strumenti" di /chat
     passaggi: list[dict]          # passaggi restituiti da cerca_normativa in questa richiesta
+    schede: list[dict]            # dipendenti trovati da registro_formazione, con le scadenze calcolate
     iterazioni: int               # chiamate al modello fatte
     correzioni: int               # correzioni delle citazioni chieste al modello
     da_correggere: bool
@@ -143,6 +144,7 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
         messaggi = list(stato["messaggi"])
         registro = list(stato.get("registro", []))
         passaggi = list(stato.get("passaggi", []))
+        schede = list(stato.get("schede", []))
         for c in stato["chiamate"]:
             inizio = time.monotonic()
             try:
@@ -165,10 +167,12 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                              "durata_ms": durata})
             if c["nome"] == "registro_formazione" and (risultato.get("dipendente") or {}).get("corsi"):
                 risultato = await aggiungi_scadenze(risultato, registro)
+                if all(s.get("id") != risultato["dipendente"].get("id") for s in schede):
+                    schede.append(risultato["dipendente"])
             if c["nome"] == "cerca_normativa":
                 passaggi.extend(risultato.get("risultati") or [])
             messaggi.append({"role": "tool", "tool_call_id": c["id"], "content": per_il_modello(c["nome"], risultato)})
-        return {"messaggi": messaggi, "registro": registro, "passaggi": passaggi, "chiamate": []}
+        return {"messaggi": messaggi, "registro": registro, "passaggi": passaggi, "schede": schede, "chiamate": []}
 
     async def nodo_verifica(stato: Stato) -> Stato:
         testo = (stato.get("testo") or "").strip() or "Non sono riuscito a formulare una risposta."
@@ -177,11 +181,14 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
         if non_verificate and correzioni == 0 and stato.get("iterazioni", 0) < imp.max_iterazioni \
                 and scadenza - time.monotonic() > MARGINE_CORREZIONE_SECONDI:
             log.info("citazioni non verificate, chiedo una correzione: %s", non_verificate)
-            richiesta = prompt.CORREZIONE_CITAZIONI.format(elenco=", ".join(map(str, non_verificate)))
+            modello_testo = prompt.CORREZIONE_CITAZIONI if stato.get("passaggi") else prompt.CORREZIONE_SENZA_RICERCA
+            richiesta = modello_testo.format(elenco=", ".join(map(str, non_verificate)))
             return {"messaggi": [*stato["messaggi"], {"role": "user", "content": richiesta}],
                     "correzioni": correzioni + 1, "da_correggere": True}
         if non_verificate:
             testo = f"{testo}\n\n{citazioni.nota_citazioni_non_verificate(non_verificate)}"
+        for scheda in stato.get("schede", []):
+            testo = f"{testo}\n\n{tabella_registro(scheda)}"
         return {"risposta": citazioni.con_avvertenza(testo), "fonti": fonti, "da_correggere": False}
 
     grafo = StateGraph(Stato)

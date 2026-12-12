@@ -33,6 +33,8 @@ class RispostaModello:
     testo: str | None
     chiamate: list[ChiamataStrumento] = field(default_factory=list)
     durata_ms: int = 0
+    token_prompt: int | None = None     # dall'usage di LM Studio, per le misure
+    token_risposta: int | None = None
 
     def come_messaggio(self) -> dict[str, Any]:
         """Messaggio "assistant" da rimettere nella cronologia, nel formato OpenAI."""
@@ -103,4 +105,7 @@ class ModelloOpenAI:
             chiamate = recupera_chiamate_dal_testo(testo)
             if chiamate:
                 testo = _TOOL_CALL_NEL_TESTO.sub("", testo).strip() or None
-        return RispostaModello(testo=testo, chiamate=chiamate, durata_ms=durata)
+        uso = getattr(r, "usage", None)
+        return RispostaModello(testo=testo, chiamate=chiamate, durata_ms=durata,
+                               token_prompt=getattr(uso, "prompt_tokens", None),
+                               token_risposta=getattr(uso, "completion_tokens", None))

@@ -40,10 +40,12 @@ class ModelloFinto:
     def __init__(self, *risposte: RispostaModello | Callable[[list[dict]], RispostaModello], attesa: float = 0):
         self.risposte = list(risposte)
         self.ricevuti: list[list[dict]] = []
+        self.strumenti_ricevuti: list[list[dict]] = []
         self.attesa = attesa
 
     async def completa(self, messaggi: list[dict], strumenti: list[dict], timeout: float) -> RispostaModello:
         self.ricevuti.append([dict(m) for m in messaggi])
+        self.strumenti_ricevuti.append(strumenti)
         if self.attesa:
             await asyncio.sleep(self.attesa)
         if not self.risposte:

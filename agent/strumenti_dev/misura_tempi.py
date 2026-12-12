@@ -41,8 +41,8 @@ class ModelloCronometrato(ModelloOpenAI):
     async def completa(self, messaggi, strumenti, timeout) -> RispostaModello:
         r = await super().completa(messaggi, strumenti, timeout)
         self.durate.append(r.durata_ms)
-        print(f"  chiamata {len(self.durate)}: {r.durata_ms / 1000:.1f} s, tool call: "
-              f"{[c.nome for c in r.chiamate] or '-'}", flush=True)
+        print(f"  chiamata {len(self.durate)}: {r.durata_ms / 1000:.1f} s, token prompt {r.token_prompt}, "
+              f"token risposta {r.token_risposta}, tool call: {[c.nome for c in r.chiamate] or '-'}", flush=True)
         return r
 
 

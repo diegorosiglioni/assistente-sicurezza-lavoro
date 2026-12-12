@@ -40,22 +40,20 @@ DESCRIZIONE_CERCA = (
     "titolo o allegato (numeri romani, es. \"III\", \"X-bis\") per restringere la ricerca. Citare solo "
     "articoli presenti nei risultati."
 )
+# Descrizioni brevi di proposito: vengono rielaborate dal modello a ogni richiesta e sul PC di prova (solo CPU)
+# ogni 100 token di prompt costano da 1,5 a 7 secondi. Quella di cerca_normativa è fissata dal contratto.
 DESCRIZIONE_REGISTRO = (
-    "Restituisce dal registro aziendale mansione, attrezzature e corsi di formazione (tipo, data di "
-    "svolgimento, validità in anni; null = corso senza scadenza) di un dipendente, e le attrezzature usate "
-    "senza il corso richiesto (attrezzature_senza_corso). Errori: DIPENDENTE_INESISTENTE, NOME_AMBIGUO "
-    "(con l'elenco dei candidati: chiedere all'utente quale intende)."
+    "Mansione, attrezzature e corsi di un dipendente dal registro della formazione. "
+    "Errori: DIPENDENTE_INESISTENTE, NOME_AMBIGUO (con i candidati)."
 )
 DESCRIZIONE_SCADENZA = (
-    "Calcola in modo deterministico la data di scadenza di un corso, lo stato (valido / in_scadenza entro "
-    "60 giorni / scaduto) e i giorni residui. Usarlo sempre invece di calcolare le date a mente; non usarlo "
-    "per i corsi con validita_anni null. Errore: DATA_NON_VALIDA."
+    "Scadenza, stato (valido/in_scadenza/scaduto) e giorni residui di un corso. Errore: DATA_NON_VALIDA."
 )
 
 
 @server.tool(description=DESCRIZIONE_REGISTRO)
 def registro_formazione(
-    dipendente: Annotated[str, Field(description="Nome, cognome, 'nome cognome' o identificativo (es. 'Bianchi', 'D007').")],
+    dipendente: Annotated[str, Field(description="Nome, cognome o ID (es. 'Bianchi', 'D007').")],
 ) -> dict[str, Any]:
     try:
         return registro.registro_formazione(dipendente)
@@ -66,9 +64,9 @@ def registro_formazione(
 
 @server.tool(description=DESCRIZIONE_SCADENZA)
 def calcola_scadenza(
-    data_corso: Annotated[str, Field(description="Data di svolgimento del corso, formato YYYY-MM-DD.")],
-    validita_anni: Annotated[int, Field(description="Anni di validità del corso (intero positivo).")],
-    data_riferimento: Annotated[str | None, Field(description="Facoltativa, formato YYYY-MM-DD; predefinita: oggi.")] = None,
+    data_corso: Annotated[str, Field(description="YYYY-MM-DD")],
+    validita_anni: Annotated[int, Field(description="Anni di validità")],
+    data_riferimento: Annotated[str | None, Field(description="YYYY-MM-DD, predefinita oggi")] = None,
 ) -> dict[str, Any]:
     try:
         return scadenze.calcola_scadenza(data_corso, validita_anni, data_riferimento)
@@ -80,10 +78,10 @@ def calcola_scadenza(
 
 @server.tool(description=DESCRIZIONE_CERCA)
 def cerca_normativa(
-    query: Annotated[str, Field(description="Testo della ricerca.")],
-    titolo: Annotated[str | None, Field(description="Facoltativo: titolo del decreto in numeri romani (es. \"III\").")] = None,
-    allegato: Annotated[str | None, Field(description="Facoltativo: allegato del decreto (es. \"VI\"). Non insieme a titolo.")] = None,
-    k: Annotated[int, Field(description="Numero di risultati, 1..20 (predefinito 5).")] = 5,
+    query: Annotated[str, Field(description="Testo da cercare")],
+    titolo: Annotated[str | None, Field(description="Titolo in numeri romani, es. III")] = None,
+    allegato: Annotated[str | None, Field(description="Allegato, es. VI (non insieme a titolo)")] = None,
+    k: Annotated[int, Field(description="Numero di risultati, 1-20")] = 5,
 ) -> dict[str, Any]:
     try:
         # Import qui dentro: se il retrieval non si carica (dipendenza mancante, Qdrant giù all'avvio)

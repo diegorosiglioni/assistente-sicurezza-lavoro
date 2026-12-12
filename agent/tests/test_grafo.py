@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
 
 import pytest
@@ -32,10 +33,11 @@ def test_caso_combinato_bianchi(apri_strumenti, imp):
         registro, normativa = risultati_strumenti(messaggi)[-2:]
         carrello = next(c for c in registro["dipendente"]["corsi"] if c["tipo"] == "Formazione carrello elevatore")
         # La scadenza arriva al modello già calcolata dal codice (calcola_scadenza via MCP), non da lui.
-        assert carrello["scadenza"]["stato"] == "scaduto" and carrello["scadenza"]["giorni_residui"] < 0
+        assert carrello["scadenza"].startswith("SCADUTO il ")
+        assert registro["dipendente"]["esito_attrezzature"]["carrello elevatore"].startswith("NON in regola")
         generale = next(c for c in registro["dipendente"]["corsi"] if c["tipo"] == "Formazione generale")
-        assert "scadenza" not in generale                      # validita_anni null: nessun calcolo
-        assert "D.Lgs. 81/2008, art. 73, comma 4" in [r["fonte"] for r in normativa["risultati"]]
+        assert generale["scadenza"] == "nessuna (non scade)"   # validita_anni null: nessun calcolo
+        assert "art. 73, comma 4" in [r["fonte"] for r in normativa["risultati"]]
         return finale("**No**: il corso carrello elevatore di Mario Bianchi è **scaduto**.\n\n"
                       "La norma (art. 73, comma 4) richiede una formazione adeguata e specifica.")
 
@@ -55,6 +57,9 @@ def test_caso_combinato_bianchi(apri_strumenti, imp):
     assert [(f["documento"], f["sezione"]) for f in r["fonti"]] == [("D.Lgs. 81/2008", "art. 73, comma 4")]
     assert r["fonti"][0]["url"].startswith("https://www.normattiva.it/")
     assert r["risposta"].endswith(AVVERTENZA) and "scaduto" in r["risposta"]
+    # Tabella del registro aggiunta dal codice, prima dell'avvertenza.
+    assert "Mario Bianchi (D007)" in r["risposta"] and "❌ SCADUTO il " in r["risposta"]
+    assert r["risposta"].index("Dal registro") < r["risposta"].index(AVVERTENZA)
     # Il modello riceve istruzioni con la data e la domanda dell'utente.
     assert modello.ricevuti[0][0]["role"] == "system" and DATA_RIF.isoformat() in modello.ricevuti[0][0]["content"]
     assert modello.ricevuti[0][-1] == {"role": "user", "content": DOMANDA_BIANCHI}
@@ -212,3 +217,39 @@ def test_strumenti_paralleli_nella_stessa_risposta(apri_strumenti, imp, n):
 @asynccontextmanager
 async def _non_usato():
     yield None
+
+
+def test_prefisso_del_prompt_identico_a_ogni_chiamata(apri_strumenti, imp):
+    """Istruzioni e definizioni degli strumenti non cambiano tra le chiamate: LM Studio ne riusa la cache."""
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Bianchi"),
+                                     chiamata("cerca_normativa", query="carrello elevatore")), finale("ok"))
+    esegui_sync(chat(DOMANDA_BIANCHI), modello, apri_strumenti, imp)
+    secondo = ModelloFinto(finale("ok"))
+    esegui_sync(chat("Altra domanda"), secondo, apri_strumenti, imp)
+    sistemi = [m[0] for m in modello.ricevuti + secondo.ricevuti]
+    strumenti = modello.strumenti_ricevuti + secondo.strumenti_ricevuti
+    assert all(s == sistemi[0] for s in sistemi) and all(t == strumenti[0] for t in strumenti)
+    assert [t["function"]["name"] for t in strumenti[0]] == sorted(t["function"]["name"] for t in strumenti[0])
+    # La seconda chiamata della stessa richiesta estende la prima: stesso inizio dei messaggi.
+    assert modello.ricevuti[1][:len(modello.ricevuti[0])] == modello.ricevuti[0]
+
+
+def test_definizioni_compatte(apri_strumenti, imp):
+    modello = ModelloFinto(finale("ok"))
+    esegui_sync(chat("Ciao"), modello, apri_strumenti, imp)
+    testo = json.dumps(modello.strumenti_ricevuti[0])
+    assert '"title"' not in testo and '"anyOf"' not in testo
+    scadenza = next(t for t in modello.strumenti_ricevuti[0] if t["function"]["name"] == "calcola_scadenza")
+    assert scadenza["function"]["parameters"]["properties"]["data_riferimento"]["type"] == "string"
+    assert scadenza["function"]["parameters"]["required"] == ["data_corso", "validita_anni"]
+
+
+def test_citazione_senza_ricerca_chiede_di_cercare(apri_strumenti, imp):
+    def dopo_correzione(messaggi):
+        assert "Chiama cerca_normativa" in messaggi[-1]["content"]
+        return strumento(chiamata("cerca_normativa", query="formazione carrello elevatore"))
+    modello = ModelloFinto(finale("Lo dice l'art. 36, comma 4."), dopo_correzione,
+                           finale("Serve formazione specifica (art. 73, comma 4)."))
+    r = esegui_sync(chat("Obblighi per il carrello?"), modello, apri_strumenti, imp)
+    assert [s["nome"] for s in r["strumenti"]] == ["cerca_normativa"]
+    assert [f["sezione"] for f in r["fonti"]] == ["art. 73, comma 4"] and "Attenzione" not in r["risposta"]
