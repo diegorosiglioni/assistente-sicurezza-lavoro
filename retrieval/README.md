@@ -15,7 +15,8 @@ retrieval/
 ├── requirements-dev.txt   dipendenze solo per lo sviluppo (pytest)
 ├── docs/                  design, piani e handoff del lavoro su retrieval
 ├── ingest/
-│   ├── parse.py           testo Normattiva → Titolo / Capo / Articolo / Comma / Allegato
+│   ├── testo.py           pulizia del testo: marcatori, note, apostrofi → accenti
+│   ├── parse.py           XML Normattiva → Titolo / Capo / Sezione / Articolo / Comma / Lettera / Allegato
 │   ├── chunk.py           frammenti con metadati
 │   └── index.py           embedding + scrittura in Qdrant (idempotente)
 ├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (ora: MOCK, vedi sotto)
@@ -81,6 +82,53 @@ l'embedding farà per significato.
 | `cerca_normativa("Quanti giorni di ferie spettano?")`: domanda pertinente ma non coperta dal decreto | `NESSUN_RISULTATO` |
 | `RETRIEVAL_MOCK_GUASTO=1`, poi `cerca_normativa("formazione carrello elevatore")` | `SERVIZIO_NON_DISPONIBILE` |
 
+## Ingestion
+
+### Parsing (`ingest/testo.py`, `ingest/parse.py`)
+
+`leggi_decreto(percorso)` legge `data/raw/dlgs81_2008_akn.xml` e restituisce il decreto come oggetti
+Python (`dataclass`): 321 articoli, ognuno con Titolo, Capo e Sezione (numero e nome), rubrica, commi e
+lettere separate, più i 55 allegati. Niente file intermedi: `chunk.py` importerà direttamente il risultato.
+Design: [`docs/2026-12-01-parse-design.md`](docs/2026-12-01-parse-design.md); piano:
+[`docs/2026-12-01-parse-piano.md`](docs/2026-12-01-parse-piano.md).
+
+Comando di controllo (statistiche, avvisi e un articolo completo):
+
+```bash
+.venv/Scripts/python -m retrieval.ingest.parse --articolo 37
+```
+
+Decisioni principali:
+
+- **Pulizia** (`testo.py`): via i marcatori di modifica `((` `))` e le note `---- AGGIORNAMENTO (n) ...`
+  (sempre in fondo al testo: si taglia fino alla fine). Un numero tra doppie parentesi `((15))` si toglie
+  solo se l'articolo o l'allegato ha la nota `AGGIORNAMENTO (15)` (è un rinvio); altrimenti è un valore
+  modificato e resta: art. 138 c.2 "non superiore a ((20)) centimetri" → "20 centimetri".
+- **Accenti**: nel file le lettere accentate sono scritte con l'apostrofo (`e'`, `attivita'`, `perche'`).
+  Vocale + apostrofo a fine parola diventa accento: acuto per `-ché`, `né`, `sé`, grave negli altri casi
+  (anche dopo un'elisione: `l'attivita'` → `l'attività`, `c'e'` → `c'è`). Restano come sono `po'` e i
+  refusi dell'originale `gru'`, `autogru'`, `occorrere'`, e le virgolette (`'raccomandato'`).
+- **Titoli, capi e sezioni**: nell'XML i `<chapter>` sono piatti e uno può aprire due livelli
+  ("Titolo I PRINCIPI COMUNI Capo I ..."): si scorrono in ordine ricordando la posizione corrente.
+  Nomi in maiuscolo resi leggibili (`PRINCIPI COMUNI` → `Principi comuni`).
+- **Commi irregolari**: numero dentro il testo (`((4-bis. ...`), lettere in paragrafi separati (artt. 208,
+  212: riattaccate al comma precedente), 6 articoli abrogati.
+- **Commi "incollati"**: negli artt. 18, 29, 99 e 211 l'XML lascia alcuni commi dentro il comma precedente
+  (es. art. 29: i commi 5–7 sono nel testo del comma 4). Su Normattiva sono commi veri: si separano con
+  l'elenco fisso `COMMI_INCOLLATI` (non con una regola automatica, che sbaglierebbe sugli artt. 139 e 300).
+  Il comma senza numero dell'art. 211 diventa il comma "1". In tutto **1.114 commi**, tutti con un numero.
+  Design: [`docs/2026-12-08-commi-incollati-design.md`](docs/2026-12-08-commi-incollati-design.md).
+- **Allegati**: numero nella forma del contratto (`I-bis`, `3A`, `XLIII-ter`), testo intero con gli a capo
+  (la divisione in punti è di `chunk.py`; la prima riga "ALLEGATO X" si toglie solo dopo averla controllata,
+  altrimenti resta e va negli avvisi), nome dalla prima riga con 4 correzioni a mano (XXII, XXVIII,
+  XLIII-ter, XLIX). `solo_immagini` sugli allegati elencati nel contratto, `abrogato` su XXXIX.
+- **Avvisi**: ciò che non si interpreta con certezza va in `Decreto.avvisi`, mai scartato in silenzio. Oggi
+  ci sono 3 avvisi, tutti verificati e corretti: nel Titolo IX, Capo II l'XML apre la Sezione II senza una
+  Sezione I (gli artt. 233–234 restano senza sezione); `((20))` nell'art. 138 e `((5))` nell'Allegato I-bis
+  sono tenuti come valori perché non hanno una nota (vedi "Pulizia"). Un avviso nuovo va guardato a mano.
+- **Da sapere per il chunking**: alcune lettere sono scritte dentro il testo del comma, senza struttura
+  nell'XML (es. art. 37, comma 11: "contenuti minimi:a) ... b) ..."); restano nel testo del comma.
+
 ## Query per la valutazione
 
 Domande **pertinenti ma non coperte** dal D.Lgs. 81/2008: il sistema deve rispondere che il decreto non
@@ -102,7 +150,9 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       della struttura (note in [`data/raw/README.md`](../data/raw/README.md))
 - [x] mock di `cerca_normativa` (47 test verdi;
       piano: [`docs/2026-11-30-mock-cerca-normativa-piano.md`](docs/2026-11-30-mock-cerca-normativa-piano.md))
-- [ ] parsing
+- [x] parsing (`ingest/parse.py`, 140 test verdi in tutto; piani:
+      [`docs/2026-12-01-parse-piano.md`](docs/2026-12-01-parse-piano.md),
+      [`docs/2026-12-08-commi-incollati-piano.md`](docs/2026-12-08-commi-incollati-piano.md))
 - [ ] chunking e metadati
 - [ ] embedding e indicizzazione
 - [ ] ricerca con filtri, soglia ed errori

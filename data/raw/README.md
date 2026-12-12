@@ -34,10 +34,13 @@ Annotazioni per chi scrive il parser (`retrieval/ingest/parse.py`):
   - 136 segnaposto `((` / `))` che racchiudono il testo modificato: da **scartare**;
   - note redazionali `--- AGGIORNAMENTO (N) ...`: da **scartare**;
   - pochi commi veri con il numero dentro il testo (es. art. 14-bis, `((1. Entro il ...`).
+  - (scoperto il 2026-12-08) in 4 articoli alcuni commi sono **dentro il testo del comma precedente**, senza
+    un paragrafo proprio: artt. 18, 29, 99, 211. Il parser li separa (`COMMI_INCOLLATI` in `parse.py`).
 - **Lettere** `a)`, `b)`: `<point>` dentro `<list>` del comma, con un `<intro>` iniziale.
 - `<section>` dentro 9 articoli = "Note all'art. N" redazionali: da **scartare**.
 - **Accenti come apostrofi** (`e'`, `affinche'`, `responsabilita'`) e marcatori di modifica `(( ... ))`,
-  `((15))` (rinvio a nota) dentro il testo.
+  `((15))` dentro il testo: di solito rinvio alla nota `AGGIORNAMENTO (15)`, ma 2 volte su 21 è un valore
+  modificato senza nota (art. 138 c.2 `((20))` centimetri; Allegato I-bis, fattispecie 21, `((5))` crediti).
 - **55 allegati** (non 51): esistono `I-bis`, `XLIII-bis`, `XLIII-ter`; l'allegato III è diviso in `3A` e `3B`.
   - Ogni allegato è **un unico blocco di testo** con a capo, numerato internamente (`1`, `1.1`, `1.0.1`, `1.3.1`...):
     la divisione in punti va fatta sul testo.
