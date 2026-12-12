@@ -9,17 +9,22 @@ import json
 import httpx
 import pytest
 
-from retrieval.valutazione.casi import CASI
+from retrieval.valutazione.casi import CASI, Caso
 from retrieval.valutazione.query_reali import (
     Chiamata,
     Raccolta,
+    RigaQuery,
     agente_http,
     casi_utente,
+    copiata,
     estrai_chiamate,
+    misura_raccolte,
     raccogli,
     raccolte_da_json,
     raccolte_in_json,
+    tabella_query_reali,
 )
+from retrieval.valutazione.valuta import CANDIDATI, Misura
 
 
 def _risposta(*strumenti: dict, errore: dict | None = None) -> dict:
@@ -233,3 +238,182 @@ def test_json_andata_e_ritorno():
 def test_json_non_valido(testo):
     with pytest.raises(ValueError):
         raccolte_da_json(testo)
+
+
+# --- Misura (compito 2) ---------------------------------------------------------------------------
+
+
+def test_copiata():
+    domanda = "Chi deve nominare il medico competente?"
+    assert copiata("chi deve nominare il medico competente", domanda)
+    assert copiata("  Chi deve nominare il medico competente?  ", domanda)
+    assert copiata("Chi deve nominare il medico competente.", domanda)
+    assert not copiata("nomina del medico competente", domanda)
+    assert not copiata("", domanda)
+
+
+class RicercaFinta:
+    """Ricerca finta: registra gli argomenti ricevuti e restituisce i risultati scritti a mano per query."""
+
+    def __init__(self, risultati: dict[str, list[tuple[str, float]]] | None = None):
+        self.risultati = risultati or {}
+        self.chiamate: list[tuple] = []
+
+    def __call__(self, query, titolo, allegato, n):
+        self.chiamate.append((query, titolo, allegato, n))
+        return self.risultati.get(query, [])
+
+
+def _caso(codice: str) -> Caso:
+    return next(c for c in CASI if c.codice == codice)
+
+
+def test_misura_raccolte_una_riga_per_ricerca():
+    d07u, d07a = _caso("D07-u"), _caso("D07-a")
+    ricerca = RicercaFinta({
+        "medico competente nomina": [("art41_c1", 0.7), ("art18_c1_a", 0.6)],
+        d07u.domanda: [("art18_c1_a", 0.5)],
+    })
+    raccolta = Raccolta("D07-u", d07u.domanda, (
+        Chiamata("medico competente nomina", "I", None, 5, esito="ok"),
+        Chiamata("obblighi del datore", None, None, None, esito="vuoto"),
+    ), None, 3.0)
+
+    righe = misura_raccolte([raccolta], ricerca)
+
+    assert len(righe) == 2
+    assert [r.chiamata for r in righe] == list(raccolta.chiamate)
+    assert righe[0].misura.caso.domanda == "medico competente nomina"
+    assert righe[0].misura.posizione == 2
+    assert righe[0].misura.caso.attesi == d07u.attesi  # stessi attesi del caso
+    assert righe[1].misura.posizione is None
+    assert righe[0].utente.caso.codice == "D07-u" and righe[0].utente.posizione == 1
+    assert righe[0].agente.caso.codice == "D07-a"
+    assert righe[1].utente is righe[0].utente  # forme del caso misurate una volta sola
+    # Le ricerche dell'agente con i SUOI filtri e i candidati della valutazione; poi utente e agente.
+    assert ("medico competente nomina", "I", None, CANDIDATI) in ricerca.chiamate
+    assert ("obblighi del datore", None, None, CANDIDATI) in ricerca.chiamate
+    assert (d07a.domanda, d07a.titolo, d07a.allegato, CANDIDATI) in ricerca.chiamate
+    assert len(ricerca.chiamate) == 4
+
+
+def test_misura_raccolte_normalizza_i_filtri():
+    # Come cerca_normativa: " iii " vale "III", "" vale nessun filtro.
+    ricerca = RicercaFinta()
+    raccolta = Raccolta("D01-u", "d", (Chiamata("q", " iii ", "", 5),), None, 1.0)
+    misura_raccolte([raccolta], ricerca)
+    assert ricerca.chiamate[0] == ("q", "III", None, CANDIDATI)
+
+
+@pytest.mark.parametrize("chiamata, motivo", [
+    (Chiamata("", None, None, None), "query"),
+    (Chiamata("   ", None, None, None), "query"),
+    (Chiamata("q", "XXX", None, None), "titolo"),
+    (Chiamata("q", None, "III", None), "allegato"),
+    (Chiamata("q", "I", "IV", None), "un solo filtro"),
+])
+def test_misura_raccolte_argomenti_non_validi(chiamata, motivo):
+    # cerca_normativa avrebbe risposto con un errore: l'agente non ha ricevuto passaggi, non si misura.
+    ricerca = RicercaFinta()
+    (riga,) = misura_raccolte([Raccolta("D01-u", "d", (chiamata,), None, 1.0)], ricerca)
+    assert riga.chiamata == chiamata
+    assert riga.misura is None
+    assert motivo in riga.non_misurata
+    assert all(c[0] != chiamata.query for c in ricerca.chiamate)  # solo le forme utente e agente
+
+
+def test_misura_raccolte_senza_ricerche():
+    (riga,) = misura_raccolte([Raccolta("D02-u", "d", (), "TEMPO_ESAURITO: oltre 150 s", 150.0)], RicercaFinta())
+    assert riga.chiamata is None
+    assert riga.misura is None
+    assert riga.utente.caso.codice == "D02-u"
+
+
+def test_misura_raccolte_codice_sconosciuto():
+    with pytest.raises(ValueError, match="X99-u"):
+        misura_raccolte([Raccolta("X99-u", "d", (), None, 1.0)], RicercaFinta())
+
+
+def test_misura_raccolte_usa_la_funzione_di_misura_data():
+    # main passa _cerca_o_fermati di valuta.py: un errore della ricerca ferma tutto nominando il caso.
+    misurati = []
+
+    def misura(caso, ricerca):
+        misurati.append(caso.codice)
+        return Misura(caso, None, None, 0.0, None, 1.0)
+
+    misura_raccolte([Raccolta("D03-u", "d", (Chiamata("q", None, None, 5),), None, 1.0)], RicercaFinta(),
+                    misura=misura)
+    assert misurati == ["D03-u", "D03-u", "D03-a"]  # la query vera (con il codice del caso), utente, agente
+
+
+# --- Tabella (compito 2) -------------------------------------------------------------------------
+
+
+def _misura(caso: Caso, pos: int | None, massimo: float = 0.5, primo: str = "art1") -> Misura:
+    return Misura(caso, pos, "atteso" if pos else None, massimo, primo, 100.0)
+
+
+def _righe_della_tabella() -> list[RigaQuery]:
+    """Quattro casi: A due ricerche (7 e 2), B errore senza ricerche, C atteso al 1°, D argomenti non validi."""
+    a_u, a_a = _caso("D01-u"), _caso("D01-a")
+    b_u, b_a = _caso("D02-u"), _caso("D02-a")
+    c_u, c_a = _caso("D03-u"), _caso("D03-a")
+    d_u, d_a = _caso("D04-u"), _caso("D04-a")
+    ra = Raccolta("D01-u", a_u.domanda, (Chiamata(a_u.domanda, None, None, 5, "ok"),
+                                         Chiamata("obblighi | datore", "I", None, None, "ok")), None, 10.0)
+    rb = Raccolta("D02-u", b_u.domanda, (), "TEMPO_ESAURITO: oltre 150 s", 150.0)
+    rc = Raccolta("D03-u", c_u.domanda, (Chiamata("dpi uso", None, None, 5, "ok"),), None, 8.0)
+    rd = Raccolta("D04-u", d_u.domanda, (Chiamata("carrello", "XXX", None, 5, "errore"),), None, 9.0)
+    ua, aa = _misura(a_u, 3), _misura(a_a, 1)
+    ub, ab = _misura(b_u, None), _misura(b_a, 2)
+    uc, ac = _misura(c_u, 1), _misura(c_a, 1)
+    ud, ad = _misura(d_u, 20), _misura(d_a, None)
+    return [
+        RigaQuery(ra, ra.chiamate[0], _misura(a_u, 7, 0.61, "art18_c1"), ua, aa),
+        RigaQuery(ra, ra.chiamate[1], _misura(a_u, 2), ua, aa),
+        RigaQuery(rb, None, None, ub, ab),
+        RigaQuery(rc, rc.chiamate[0], _misura(c_u, 1), uc, ac),
+        RigaQuery(rd, rd.chiamate[0], None, ud, ad, non_misurata="titolo non valido: 'XXX'"),
+    ]
+
+
+def _sezione(testo: str, titolo: str) -> str:
+    """Il testo della sezione "### <titolo>" fino alla sezione successiva."""
+    return testo.split(f"### {titolo}")[1].split("###")[0]
+
+
+def test_tabella_query_reali_righe():
+    testo = tabella_query_reali({"nome": "prova", "etichetta": "base"}, _righe_della_tabella())
+    assert "- **nome**: prova" in testo
+    righe = [r for r in testo.splitlines() if r.startswith("| D0")]
+    assert len(righe) == 5  # una per ricerca, una per il caso senza ricerche
+    assert "| D01-u |" in righe[0] and "| sì |" in righe[0] and "| 7 |" in righe[0] and "| 0.61 |" in righe[0]
+    assert "obblighi / datore" in righe[1] and "| no |" in righe[1] and "titolo I" in righe[1]
+    assert "| 2 |" in righe[1]
+    assert "nessuna ricerca" in righe[2] and "errore agente: TEMPO_ESAURITO: oltre 150 s" in righe[2]
+    assert "non misurata: titolo non valido" in righe[4] and "| errore |" in righe[4]
+    # La | dentro la query non aggiunge colonne.
+    assert righe[1].count("|") == righe[0].count("|") == righe[2].count("|")
+
+
+def test_tabella_query_reali_riepilogo_sulla_posizione_migliore():
+    testo = tabella_query_reali({"nome": "prova"}, _righe_della_tabella())
+    reali = _sezione(testo, "Query dell'agente")
+    # Posizioni migliori per caso: A 2 (non 7), B assente, C 1, D non misurata → al 1° 1, nei 5 2, MRR 1.5/4.
+    assert "atteso al 1° posto: 1, nei primi 5: 2 (su 4 casi)" in reali
+    assert "MRR: 0.375" in reali
+    utente = _sezione(testo, "Forma utente (stessa ricerca)")
+    assert "atteso al 1° posto: 1, nei primi 5: 2 (su 4 casi)" in utente  # 3, —, 1, 20
+    assert "MRR: 0.346" in utente
+    agente = _sezione(testo, "Forma agente (stessa ricerca)")
+    assert "atteso al 1° posto: 2, nei primi 5: 3 (su 4 casi)" in agente  # 1, 2, 1, —
+    assert "MRR: 0.625" in agente
+
+
+def test_tabella_query_reali_conteggi():
+    altro = _sezione(tabella_query_reali({}, _righe_della_tabella()), "Comportamento dell'agente")
+    assert "casi senza ricerche: 1 (di cui con errore dell'agente: 1)" in altro
+    assert "ricerche: 4 (in media 1.0 per caso)" in altro  # 4 ricerche su 4 casi
+    assert "query copiate dalla domanda: 1 su 4" in altro
+    assert "ricerche non misurate (argomenti non validi): 1" in altro

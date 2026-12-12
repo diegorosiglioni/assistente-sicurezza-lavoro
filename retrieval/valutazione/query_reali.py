@@ -17,11 +17,14 @@ import json
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from statistics import mean
 
 import httpx
 
+from retrieval import search
 from retrieval.valutazione.casi import CASI, Caso
+from retrieval.valutazione.valuta import Misura, Ricerca, misura_caso
 
 # domanda dell'utente -> corpo JSON della risposta di POST /chat (contratto §3).
 Agente = Callable[[str], dict]
@@ -203,3 +206,200 @@ def raccolte_da_json(testo: str) -> list[Raccolta]:
         raccolte.append(Raccolta(caso["codice"], caso["domanda"], chiamate, caso.get("errore"),
                                  float(caso["secondi"])))
     return raccolte
+
+
+# --- Misura delle query raccolte (compito 2) ------------------------------------------------------
+
+
+def copiata(query: str, domanda: str) -> bool:
+    """True se la query è la domanda dell'utente copiata: uguale ignorando maiuscole, spazi agli estremi e
+    punteggiatura finale ("Chi nomina il medico?" e "chi nomina il medico" sono la stessa cosa).
+
+    È il dato che dice se all'agente serve l'istruzione di riformulare (proposta a Federica, issue #8).
+    """
+    def pulita(testo: str) -> str:
+        return testo.strip().rstrip(".?!;:").strip().lower()
+
+    return bool(pulita(query)) and pulita(query) == pulita(domanda)
+
+
+@dataclass(frozen=True)
+class RigaQuery:
+    """Una riga della tabella: una ricerca dell'agente con la sua misura, accanto alle forme del caso.
+
+    `chiamata` None: l'agente non ha cercato (o ha dato errore prima). `misura` None: niente ricerca da
+    misurare, oppure argomenti che cerca_normativa avrebbe rifiutato (il motivo è in `non_misurata`).
+    `utente` e `agente` sono le forme del caso in casi.py, misurate con la STESSA ricerca nella stessa
+    esecuzione: i tre numeri si confrontano tra loro.
+    """
+
+    raccolta: Raccolta
+    chiamata: Chiamata | None
+    misura: Misura | None
+    utente: Misura
+    agente: Misura | None  # None se il caso non ha la forma agente in CASI
+    non_misurata: str | None = None
+
+
+def _filtri_validi(chiamata: Chiamata) -> tuple[str | None, str | None, str | None]:
+    """(titolo, allegato, None) in forma canonica, oppure (None, None, motivo) se cerca_normativa avrebbe
+    risposto con un errore invece che con dei passaggi.
+
+    Stesse funzioni e stesso ordine di cerca_normativa (search.py): prima i parametri, poi i filtri. Senza
+    normalizzare, un titolo scritto " iii " cercherebbe un valore che in Qdrant non esiste.
+    """
+    titolo, titolo_valido = search._normalizza_filtro(chiamata.titolo, search.TITOLI_VALIDI)
+    allegato, allegato_valido = search._normalizza_filtro(chiamata.allegato, search.ALLEGATI_VALIDI)
+    k = chiamata.k if chiamata.k is not None else 5  # 5 è il k predefinito del contratto
+    messaggio = search._controlla_parametri(chiamata.query, titolo, allegato, k)
+    if messaggio is not None:
+        return None, None, messaggio
+    if not titolo_valido:
+        return None, None, f"titolo non valido: {chiamata.titolo!r}"
+    if not allegato_valido:
+        return None, None, f"allegato non valido: {chiamata.allegato!r}"
+    return titolo, allegato, None  # type: ignore[return-value] - qui sono forme canoniche (str) o None
+
+
+def misura_raccolte(
+    raccolte: list[Raccolta], ricerca: Ricerca, misura: Callable[[Caso, Ricerca], Misura] = misura_caso
+) -> list[RigaQuery]:
+    """Una RigaQuery per ogni ricerca dell'agente (una sola, senza chiamata, per i casi senza ricerche).
+
+    La query vera si misura come un caso: lo stesso Caso con la domanda sostituita dalla query e i filtri
+    dell'agente (stessi attesi, 50 candidati, niente soglia). `misura` è un parametro perché main passa la
+    versione che ferma tutto dicendo il caso (_cerca_o_fermati di valuta.py). ValueError se un codice non è
+    un caso coperto in forma utente: il JSON non è una raccolta di questa valutazione.
+    """
+    per_codice = {c.codice: c for c in CASI}
+    righe = []
+    for raccolta in raccolte:
+        caso = per_codice.get(raccolta.codice)
+        if caso is None or caso.tipo != "coperta" or caso.forma != "utente":
+            raise ValueError(
+                f"{raccolta.codice!r} non è un caso coperto in forma utente di casi.py: la raccolta non è "
+                "di questa valutazione"
+            )
+        # Prima le query dell'agente, poi le due forme del caso (una volta sola, anche con più ricerche).
+        misurate = []
+        for chiamata in raccolta.chiamate:
+            titolo, allegato, motivo = _filtri_validi(chiamata)
+            if motivo is not None:
+                misurate.append((chiamata, None, motivo))
+            else:
+                reale = replace(caso, domanda=chiamata.query, titolo=titolo, allegato=allegato)
+                misurate.append((chiamata, misura(reale, ricerca), None))
+        utente = misura(caso, ricerca)
+        forma_agente = per_codice.get(raccolta.codice.removesuffix("-u") + "-a")
+        agente = misura(forma_agente, ricerca) if forma_agente is not None else None
+        if not misurate:
+            righe.append(RigaQuery(raccolta, None, None, utente, agente))
+        righe += [RigaQuery(raccolta, c, m, utente, agente, non_misurata=motivo) for c, m, motivo in misurate]
+    return righe
+
+
+# --- Tabella dei risultati -----------------------------------------------------------------------
+
+
+def _cella(testo: str) -> str:
+    """Testo sicuro per una cella Markdown: una "|" dentro la query aprirebbe una colonna in più."""
+    return testo.replace("|", "/").replace("\n", " ").strip()
+
+
+def _posizione(m: Misura | None) -> str:
+    return str(m.posizione) if m is not None and m.posizione is not None else "—"
+
+
+def _filtri(chiamata: Chiamata) -> str:
+    filtri = [f"{nome} {valore}" for nome, valore in (("titolo", chiamata.titolo), ("allegato", chiamata.allegato))
+              if valore]
+    return _cella(", ".join(filtri)) or "—"
+
+
+def _riga(riga: RigaQuery, prima_del_caso: bool) -> str:
+    """Una riga della tabella. La domanda e l'errore dell'agente compaiono solo nella prima riga del caso."""
+    r, c, m = riga.raccolta, riga.chiamata, riga.misura
+    note = []
+    if prima_del_caso and r.errore:
+        note.append(f"errore agente: {r.errore}")
+    if riga.non_misurata:
+        note.append(f"non misurata: {riga.non_misurata}")
+    if c is None:
+        query, copia, filtri, k, esito = "nessuna ricerca", "—", "—", "—", "—"
+    else:
+        query = _cella(c.query) or "(vuota)"
+        copia = "sì" if copiata(c.query, r.domanda) else "no"
+        filtri, k, esito = _filtri(c), str(c.k) if c.k is not None else "—", c.esito or "—"
+    celle = [
+        r.codice, _cella(r.domanda) if prima_del_caso else "", query, copia, filtri, k, esito,
+        _posizione(m), (m.primo or "—") if m else "—", f"{m.punteggio_max:.2f}" if m else "—",
+        _posizione(riga.utente), _posizione(riga.agente), _cella("; ".join(note)),
+    ]
+    return "| " + " | ".join(celle) + " |"
+
+
+def _righe_riepilogo(posizioni: list[int | None]) -> list[str]:
+    """Al 1° posto, nei primi 5 (quello che vede l'agente con k=5) e MRR, come riepilogo_forma di valuta.py."""
+    def entro(n: int) -> int:
+        return sum(1 for p in posizioni if p is not None and p <= n)
+
+    mrr = mean(1 / p if p is not None else 0.0 for p in posizioni) if posizioni else 0.0
+    return [
+        f"- atteso al 1° posto: {entro(1)}, nei primi 5: {entro(5)} (su {len(posizioni)} casi)",
+        f"- MRR: {mrr:.3f}",
+    ]
+
+
+def tabella_query_reali(intestazione: dict[str, str], righe: list[RigaQuery]) -> str:
+    """Il documento dei risultati: intestazione, una riga per ricerca, riepiloghi e comportamento dell'agente.
+
+    Il riepilogo delle query reali usa, per ogni caso, la posizione MIGLIORE tra le sue ricerche: all'agente
+    basta che l'atteso arrivi in una di esse. Casi senza ricerche o con ricerche non misurate contano come
+    "atteso assente".
+    """
+    testo = ["# Query reali dell'agente", ""]
+    testo += [f"- **{chiave}**: {valore}" for chiave, valore in intestazione.items()]
+    testo += [
+        "",
+        "## Ricerche",
+        "",
+        "| Caso | Domanda | Query dell'agente | Copiata | Filtri | k | Esito | Posizione | Primo | Punteggio max "
+        "| Utente | Agente | Note |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    per_caso: dict[str, list[RigaQuery]] = {}
+    for riga in righe:
+        per_caso.setdefault(riga.raccolta.codice, []).append(riga)
+    for righe_caso in per_caso.values():
+        testo += [_riga(riga, prima_del_caso=i == 0) for i, riga in enumerate(righe_caso)]
+
+    def migliore(righe_caso: list[RigaQuery]) -> int | None:
+        return min((r.misura.posizione for r in righe_caso if r.misura and r.misura.posizione is not None),
+                   default=None)
+
+    gruppi = list(per_caso.values())
+    raccolte = [g[0].raccolta for g in gruppi]
+    chiamate = [(r, c) for r in raccolte for c in r.chiamate]
+    senza = [r for r in raccolte if not r.chiamate]
+    secondi = [r.secondi for r in raccolte]
+    testo += ["", "## Riepilogo", "", "### Query dell'agente", ""]
+    testo += _righe_riepilogo([migliore(g) for g in gruppi])
+    testo += ["", "### Forma utente (stessa ricerca)", ""]
+    testo += _righe_riepilogo([g[0].utente.posizione for g in gruppi])
+    testo += ["", "### Forma agente (stessa ricerca)", ""]
+    testo += _righe_riepilogo([g[0].agente.posizione if g[0].agente else None for g in gruppi])
+    testo += [
+        "",
+        "### Comportamento dell'agente",
+        "",
+        f"- casi senza ricerche: {len(senza)} (di cui con errore dell'agente: {sum(1 for r in senza if r.errore)})",
+        f"- casi con errore dell'agente: {sum(1 for r in raccolte if r.errore)}",
+        f"- ricerche: {len(chiamate)} (in media {len(chiamate) / len(raccolte) if raccolte else 0:.1f} per caso)",
+        f"- query copiate dalla domanda: {sum(1 for r, c in chiamate if copiata(c.query, r.domanda))} "
+        f"su {len(chiamate)}",
+        f"- ricerche non misurate (argomenti non validi): {sum(1 for r in righe if r.non_misurata)}",
+        f"- tempo dell'agente per domanda: medio {mean(secondi):.0f} s, massimo {max(secondi):.0f} s"
+        if secondi else "- tempo dell'agente per domanda: nessuna domanda",
+        "",
+    ]
+    return "\n".join(testo)
