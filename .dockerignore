@@ -1,0 +1,9 @@
+# File che non vanno mandati a Docker durante le build (contesto = radice della repo).
+# Ambiente virtuale, storia di git e segreti non servono a nessuna immagine.
+.venv/
+.git/
+.env
+# File generati da Python, pytest e dagli strumenti di sviluppo.
+**/__pycache__/
+.pytest_cache/
+.superpowers/
