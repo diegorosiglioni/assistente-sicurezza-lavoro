@@ -26,6 +26,7 @@ retrieval/
 ├── valutazione/
 │   ├── casi.py            i 31 casi fissi della valutazione della ricerca (domande e frammenti attesi)
 │   ├── valuta.py          misura la ricerca sui casi e scrive una tabella Markdown (--etichetta base)
+│   ├── query_reali.py     chiede all'agente vero le domande utente e misura le query che passa alla ricerca
 │   └── risultati/         un file per misura (AAAA-MM-GG-<etichetta>.md), mai sovrascritto
 └── tests/                 test pytest (conftest.py azzera le variabili del retrieval prima di ogni test)
 ```
@@ -473,6 +474,46 @@ poco pertinenti e deve accorgersene l'agente.
 dell'agente è citare l'art. 73, comma 5 (la durata la stabilisce la Conferenza Stato-Regioni) e dire che il numero
 di ore non è nel decreto. Per farlo la ricerca deve trovare `art73_c5`, e oggi non lo trova tra i primi 50
 (`docs/valutazione-ricerca.md`, §3.2).
+
+### Query reali dell'agente (`valutazione/query_reali.py`)
+
+La forma **agente** dei casi è un'ipotesi su come l'agente riformula la domanda. Questo comando la sostituisce con
+il dato vero: fa all'agente le 12 domande coperte **in forma utente** (una conversazione nuova per ognuna,
+`POST /chat`, contratto §3), legge dalla risposta gli `argomenti` delle chiamate a `cerca_normativa` e misura
+dove finisce l'atteso con **quelle** query e **quei** filtri (stessa ricerca della valutazione: 50 candidati,
+niente soglia). Nella stessa esecuzione misura anche le forme utente e agente del caso, per il confronto. Design:
+[`docs/2026-12-12-query-reali-design.md`](docs/2026-12-12-query-reali-design.md).
+
+Con agente, Qdrant e LM Studio accesi e le variabili di "Prova sul sistema vero":
+
+```bash
+.venv/Scripts/python -m retrieval.valutazione.query_reali --nome prompt-attuale
+# stesse query, misurate con il reranker (senza richiamare l'agente):
+.venv/Scripts/python -m retrieval.valutazione.query_reali --nome prompt-attuale --etichetta reranker \
+    --da-file retrieval/valutazione/risultati/AAAA-MM-GG-query-reali-prompt-attuale.json
+```
+
+Opzioni: `--nome` (obbligatorio: minuscole, cifre e trattini), `--etichetta` (`base` predefinita, oppure
+`reranker`), `--agente` (predefinito `http://127.0.0.1:8002`, la porta dell'agente dall'host), `--da-file`.
+
+Scrive due file in `valutazione/risultati/`, mai sovrascritti:
+
+- `AAAA-MM-GG-query-reali-<nome>.json`: la **raccolta** (domanda, ricerche con argomenti ed esito, errore, secondi
+  per caso). Si scrive subito dopo le domande, prima delle misure: se una ricerca fallisce, si riparte con
+  `--da-file` senza rifare le domande (ognuna può costare fino a 150 s).
+- `AAAA-MM-GG-query-reali-<nome>-<etichetta>.md`: una riga per ricerca (query, se è **copiata** dalla domanda,
+  filtri, `k`, esito per l'agente, posizione dell'atteso e accanto le posizioni delle forme utente e agente) e un
+  riepilogo: atteso al 1° posto, nei primi 5, MRR (sulla posizione **migliore** del caso, se l'agente ha cercato
+  più volte), casi senza ricerche, query copiate, tempi dell'agente.
+
+Un errore dell'agente (`TEMPO_ESAURITO`, connessione rifiutata, HTTP 500) **non** ferma la raccolta: il caso
+compare con l'errore. Un errore della ricerca invece ferma tutto, come in `valuta.py`. Le ricerche con argomenti
+che `cerca_normativa` avrebbe rifiutato (filtro inesistente, due filtri, query vuota) non si misurano: la tabella
+dice perché.
+
+Limiti: il modello non risponde sempre allo stesso modo, quindi **una passata è un campione**, non una certezza;
+l'agente usa soglia e `k`, quindi un atteso in posizione ≤ k ma con punteggio sotto soglia non gli arriverebbe
+(per questo c'è la colonna del punteggio massimo); solo domande a un turno.
 
 ## Metadati minimi per frammento (traccia §2.2)
 

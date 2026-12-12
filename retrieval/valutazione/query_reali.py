@@ -11,20 +11,30 @@ Due fasi separate, perché costano in modo molto diverso:
 2. MISURA (secondi: solo ricerche) → rifattibile dal JSON con --da-file, anche con il reranker.
 
 L'agente è un PARAMETRO (tipo `Agente`): i test passano una funzione finta, il comando usa `agente_http`.
+
+Comando (dall'host, con agente, Qdrant e LM Studio accesi):
+    python -m retrieval.valutazione.query_reali --nome prompt-attuale [--etichetta base|reranker]
+                                                [--agente URL] [--da-file JSON]
 """
 
+import argparse
 import json
+import re
+import sys
 import time
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
+from datetime import date
+from pathlib import Path
 from statistics import mean
 
 import httpx
 
 from retrieval import search
+from retrieval.valutazione import valuta
 from retrieval.valutazione.casi import CASI, Caso
-from retrieval.valutazione.valuta import Misura, Ricerca, misura_caso
+from retrieval.valutazione.valuta import CANDIDATI, CARTELLA_RISULTATI, Misura, Ricerca, misura_caso
 
 # domanda dell'utente -> corpo JSON della risposta di POST /chat (contratto §3).
 Agente = Callable[[str], dict]
@@ -403,3 +413,133 @@ def tabella_query_reali(intestazione: dict[str, str], righe: list[RigaQuery]) ->
         "",
     ]
     return "\n".join(testo)
+
+
+# --- Il comando (compito 3) -----------------------------------------------------------------------
+
+# Dall'host: 127.0.0.1 e non localhost (su Windows localhost prova prima IPv6: ~2 s in più a richiesta).
+AGENTE_PREDEFINITO: str = "http://127.0.0.1:8002"
+
+# Il nome finisce nei nomi dei file: solo minuscole, cifre e trattini interni (niente "../", spazi, "_").
+_NOME_VALIDO = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+
+
+def _nome(valore: str) -> str:
+    """Tipo argparse per --nome: un valore non valido ferma il comando con un messaggio (SystemExit)."""
+    if not _NOME_VALIDO.fullmatch(valore):
+        raise argparse.ArgumentTypeError(
+            f"{valore!r} non valido: solo lettere minuscole, cifre e trattini (es. prompt-attuale)"
+        )
+    return valore
+
+
+def _leggi_da_file(percorso: Path) -> list[Raccolta]:
+    """La raccolta salvata da un'esecuzione precedente. SystemExit chiaro se il file non va bene.
+
+    Si controllano anche i codici dei casi: un JSON che non è di questa valutazione deve fermare il comando
+    PRIMA di qualunque ricerca (punto 4 di revisione del piano).
+    """
+    try:
+        raccolte = raccolte_da_json(percorso.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:  # file inesistente/illeggibile, JSON non valido o non una raccolta
+        raise SystemExit(f"Errore: --da-file {percorso}: {e}") from e
+    validi = {c.codice for c in casi_utente()}
+    sconosciuti = [r.codice for r in raccolte if r.codice not in validi]
+    if sconosciuti:
+        raise SystemExit(
+            f"Errore: --da-file {percorso}: casi che non sono coperti in forma utente: {', '.join(sconosciuti)}"
+        )
+    return raccolte
+
+
+def _con_avanzamento(agente: Agente, casi: list[Caso]) -> Agente:
+    """Lo stesso agente, ma stampa "[3/12] D03-u ..." prima di ogni domanda: la raccolta dura minuti."""
+    numeri = {c.domanda: (i, c.codice) for i, c in enumerate(casi, start=1)}
+
+    def chiedi(domanda: str) -> dict:
+        numero, codice = numeri.get(domanda, (0, "?"))
+        print(f"[{numero}/{len(casi)}] {codice}: domanda all'agente...", flush=True)
+        return agente(domanda)
+
+    return chiedi
+
+
+def _scrivi(percorso: Path, testo: str) -> None:
+    """"x": crea il file e fallisce se esiste (regola 4, anche se due misure partono insieme).
+    newline="\n": su Windows niente CRLF nei file versionati."""
+    percorso.parent.mkdir(parents=True, exist_ok=True)
+    with open(percorso, "x", encoding="utf-8", newline="\n") as f:
+        f.write(testo)
+
+
+def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, oggi: date | None = None,
+         agente: Agente | None = None) -> Path:
+    """Raccoglie le query dell'agente (o le rilegge con --da-file), le misura e scrive i risultati.
+
+    `cartella`, `oggi` e `agente` servono ai test (agente None = l'agente vero all'indirizzo di --agente).
+    Restituisce il percorso del .md scritto. L'ordine conta: tutto quello che può fallire in fretta (argomenti,
+    file, servizi, file già esistenti, prima ricerca) si controlla PRIMA delle domande all'agente, che
+    costano minuti; la raccolta si salva PRIMA delle misure, così un errore della ricerca non la perde.
+    """
+    parser = argparse.ArgumentParser(description="Misura delle query reali dell'agente (design 2026-12-12).")
+    parser.add_argument("--nome", required=True, type=_nome, help="nome della misura, es. prompt-attuale")
+    parser.add_argument("--etichetta", default="base", choices=valuta.RICERCHE, help="quale ricerca misurare")
+    parser.add_argument("--agente", default=AGENTE_PREDEFINITO, help="indirizzo dell'agente (POST /chat)")
+    parser.add_argument("--da-file", type=Path, help="rilegge una raccolta JSON invece di chiamare l'agente")
+    argomenti = parser.parse_args(argv)
+    ricerca = valuta.RICERCHE[argomenti.etichetta]
+    punteggio = valuta.PUNTEGGI[argomenti.etichetta]
+    oggi = oggi or date.today()
+    sys.stdout.reconfigure(encoding="utf-8")  # console di Windows: "—", "°", "sì"
+
+    raccolte = _leggi_da_file(argomenti.da_file) if argomenti.da_file else None
+    servizi = valuta.controlla_servizi(argomenti.etichetta)
+
+    prefisso = f"{oggi.isoformat()}-query-reali-{argomenti.nome}"
+    percorso_json = cartella / f"{prefisso}.json"
+    percorso_md = cartella / f"{prefisso}-{argomenti.etichetta}.md"
+    # PRIMA di qualunque domanda o ricerca: regola 4, mai sovrascrivere una misura. Con --da-file il .json
+    # non si scrive, quindi non conta.
+    da_scrivere = [percorso_md] if raccolte is not None else [percorso_json, percorso_md]
+    for percorso in da_scrivere:
+        if percorso.exists():
+            raise SystemExit(f"Errore: {percorso} esiste già: le misure non si sovrascrivono (regola 4).")
+
+    # Riscaldamento PRIMA dell'agente: se embedding o reranker non rispondono ci si ferma ora, non dopo la
+    # raccolta. Il primo embedding di LM Studio può essere lento: questa ricerca non entra nelle misure.
+    valuta._cerca_o_fermati(casi_utente()[0], ricerca, riscaldamento=True)
+
+    if raccolte is None:
+        casi = casi_utente()
+        indirizzo = argomenti.agente
+        raccolte = raccogli(casi, _con_avanzamento(agente or agente_http(indirizzo), casi))
+        intestazione_json = {"data": oggi.isoformat(), "commit": valuta._commit(), "nome": argomenti.nome,
+                             "agente": indirizzo}
+        _scrivi(percorso_json, raccolte_in_json(raccolte, intestazione_json))
+        print(f"Scritto {percorso_json}")
+        origine = str(percorso_json)
+    else:
+        indirizzo = "— (raccolta letta da file)"
+        origine = str(argomenti.da_file)
+
+    righe = misura_raccolte(raccolte, ricerca, misura=valuta._cerca_o_fermati)
+    intestazione = {
+        "data": oggi.isoformat(),
+        "commit": valuta._commit(),
+        "nome": argomenti.nome,
+        "etichetta": argomenti.etichetta,
+        "punteggio": punteggio,
+        "agente": indirizzo,
+        "raccolta": origine,
+        **servizi,
+        "candidati": str(CANDIDATI),
+    }
+    testo = tabella_query_reali(intestazione, righe)
+    _scrivi(percorso_md, testo)
+    print(testo)
+    print(f"Scritto {percorso_md}")
+    return percorso_md
+
+
+if __name__ == "__main__":
+    main()

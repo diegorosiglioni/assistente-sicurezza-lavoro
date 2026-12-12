@@ -5,6 +5,7 @@ L'agente è un parametro: qui è una funzione finta che restituisce risposte di 
 """
 
 import json
+from datetime import date
 
 import httpx
 import pytest
@@ -22,8 +23,10 @@ from retrieval.valutazione.query_reali import (
     raccogli,
     raccolte_da_json,
     raccolte_in_json,
+    main,
     tabella_query_reali,
 )
+from retrieval.valutazione import valuta
 from retrieval.valutazione.valuta import CANDIDATI, Misura
 
 
@@ -417,3 +420,146 @@ def test_tabella_query_reali_conteggi():
     assert "ricerche: 4 (in media 1.0 per caso)" in altro  # 4 ricerche su 4 casi
     assert "query copiate dalla domanda: 1 su 4" in altro
     assert "ricerche non misurate (argomenti non validi): 1" in altro
+
+
+# --- Comando (compito 3) --------------------------------------------------------------------------
+
+OGGI = date(2026, 12, 13)
+
+
+class AgenteFinto:
+    """Agente finto: per ogni domanda una ricerca con la domanda in minuscolo (cioè copiata)."""
+
+    def __init__(self):
+        self.domande: list[str] = []
+
+    def __call__(self, domanda: str) -> dict:
+        self.domande.append(domanda)
+        return _risposta(_strumento("cerca_normativa", query=domanda.lower(), k=5))
+
+
+@pytest.fixture
+def servizi_finti(monkeypatch):
+    """Niente Qdrant, LM Studio né git: servizi, commit e ricerca "base" finti."""
+    ricerca = RicercaFinta()
+    monkeypatch.setattr(valuta, "controlla_servizi", lambda etichetta: {"collezione": "finta", "punti": "3"})
+    monkeypatch.setattr(valuta, "_commit", lambda: "abc1234")
+    monkeypatch.setitem(valuta.RICERCHE, "base", ricerca)
+    return ricerca
+
+
+def test_main_scrive_json_e_tabella(servizi_finti, tmp_path):
+    agente = AgenteFinto()
+    percorso = main(["--nome", "prova"], cartella=tmp_path, oggi=OGGI, agente=agente)
+
+    assert percorso == tmp_path / "2026-12-13-query-reali-prova-base.md"
+    assert len(agente.domande) == 12
+    raccolte = raccolte_da_json((tmp_path / "2026-12-13-query-reali-prova.json").read_text(encoding="utf-8"))
+    assert [r.codice for r in raccolte] == [c.codice for c in casi_utente()]
+    testo = percorso.read_text(encoding="utf-8")
+    for chiave in ("nome", "etichetta", "agente", "commit", "candidati", "raccolta", "collezione"):
+        assert f"- **{chiave}**:" in testo
+    assert "- **commit**: abc1234" in testo
+    assert "query copiate dalla domanda: 12 su 12" in testo
+    # Riscaldamento (1) + per caso: query reale, forma utente, forma agente.
+    assert len(servizi_finti.chiamate) == 1 + 12 * 3
+
+
+def test_main_non_sovrascrive_il_json(servizi_finti, tmp_path):
+    (tmp_path / "2026-12-13-query-reali-prova.json").write_text("{}", encoding="utf-8")
+    agente = AgenteFinto()
+    with pytest.raises(SystemExit, match="esiste già"):
+        main(["--nome", "prova"], cartella=tmp_path, oggi=OGGI, agente=agente)
+    assert agente.domande == []
+    assert servizi_finti.chiamate == []
+
+
+def test_main_non_sovrascrive_la_tabella(servizi_finti, tmp_path):
+    (tmp_path / "2026-12-13-query-reali-prova-base.md").write_text("", encoding="utf-8")
+    agente = AgenteFinto()
+    with pytest.raises(SystemExit, match="esiste già"):
+        main(["--nome", "prova"], cartella=tmp_path, oggi=OGGI, agente=agente)
+    assert agente.domande == []
+    assert not (tmp_path / "2026-12-13-query-reali-prova.json").exists()
+
+
+def test_main_da_file(servizi_finti, tmp_path):
+    raccolte = [Raccolta("D07-u", _caso("D07-u").domanda, (Chiamata("nomina medico", None, None, 5, "ok"),),
+                         None, 12.0)]
+    sorgente = tmp_path / "raccolta.json"
+    sorgente.write_text(raccolte_in_json(raccolte, {"nome": "vecchia"}), encoding="utf-8")
+    agente = AgenteFinto()
+
+    percorso = main(["--nome", "prova", "--da-file", str(sorgente)], cartella=tmp_path, oggi=OGGI, agente=agente)
+
+    assert agente.domande == []  # l'agente non si chiama
+    assert not (tmp_path / "2026-12-13-query-reali-prova.json").exists()  # nessuna nuova raccolta
+    testo = percorso.read_text(encoding="utf-8")
+    assert "nomina medico" in testo
+    assert str(sorgente) in testo  # l'intestazione dice da quale raccolta viene la misura
+
+
+def test_main_da_file_non_sovrascrive_ma_ignora_il_json(servizi_finti, tmp_path):
+    # Con --da-file il .json del giorno non si scrive: se esiste già non è un problema.
+    sorgente = tmp_path / "2026-12-13-query-reali-prova.json"
+    sorgente.write_text(raccolte_in_json([], {}), encoding="utf-8")
+    percorso = main(["--nome", "prova", "--da-file", str(sorgente)], cartella=tmp_path, oggi=OGGI,
+                    agente=AgenteFinto())
+    assert percorso.exists()
+
+
+@pytest.mark.parametrize("contenuto", [None, "non json", '{"casi": [{"codice": "X99-u", "domanda": "d", '
+                                                        '"chiamate": [], "errore": null, "secondi": 1}]}'])
+def test_main_da_file_non_valido(servizi_finti, tmp_path, contenuto):
+    sorgente = tmp_path / "raccolta.json"
+    if contenuto is not None:  # None: file inesistente
+        sorgente.write_text(contenuto, encoding="utf-8")
+    with pytest.raises(SystemExit, match="da-file"):
+        main(["--nome", "prova", "--da-file", str(sorgente)], cartella=tmp_path, oggi=OGGI, agente=AgenteFinto())
+    assert servizi_finti.chiamate == []  # fermo prima di qualunque ricerca
+
+
+@pytest.mark.parametrize("nome", ["../x", "Prova", "", "a b", "a_b", "-a"])
+def test_main_nome_non_valido(servizi_finti, tmp_path, nome):
+    with pytest.raises(SystemExit):
+        main(["--nome", nome], cartella=tmp_path, oggi=OGGI, agente=AgenteFinto())
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_main_servizi_spenti_prima_dell_agente(monkeypatch, tmp_path):
+    def spenti(etichetta):
+        raise SystemExit("Errore: Qdrant non raggiungibile")
+
+    monkeypatch.setattr(valuta, "controlla_servizi", spenti)
+    agente = AgenteFinto()
+    with pytest.raises(SystemExit, match="Qdrant"):
+        main(["--nome", "prova"], cartella=tmp_path, oggi=OGGI, agente=agente)
+    assert agente.domande == []
+
+
+def test_main_riscaldamento_prima_dell_agente(servizi_finti, monkeypatch, tmp_path):
+    # LM Studio spento: la prima ricerca fallisce e ci si ferma PRIMA di minuti di domande all'agente.
+    def spenta(query, titolo, allegato, n):
+        raise ConnectionError("LM Studio spento")
+
+    monkeypatch.setitem(valuta.RICERCHE, "base", spenta)
+    agente = AgenteFinto()
+    with pytest.raises(SystemExit, match="riscaldamento"):
+        main(["--nome", "prova"], cartella=tmp_path, oggi=OGGI, agente=agente)
+    assert agente.domande == []
+
+
+def test_main_errore_ricerca_ferma(servizi_finti, monkeypatch, tmp_path):
+    domanda_d02 = _caso("D02-u").domanda
+
+    def ricerca(query, titolo, allegato, n):
+        if query == domanda_d02.lower():  # la query "reale" del caso D02-u
+            raise RuntimeError("Qdrant caduto")
+        return []
+
+    monkeypatch.setitem(valuta.RICERCHE, "base", ricerca)
+    with pytest.raises(SystemExit, match="D02-u"):
+        main(["--nome", "prova"], cartella=tmp_path, oggi=OGGI, agente=AgenteFinto())
+    # La raccolta (minuti di agente) resta salvata: si riparte con --da-file. La tabella no.
+    assert (tmp_path / "2026-12-13-query-reali-prova.json").exists()
+    assert not (tmp_path / "2026-12-13-query-reali-prova-base.md").exists()
