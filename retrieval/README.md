@@ -12,7 +12,7 @@ strumento di ricerca `cerca_normativa` (contratto: [`docs/contratti.md`](../docs
 ```
 retrieval/
 ├── Dockerfile             immagine del servizio "ingest" (python -m retrieval.ingest.index)
-├── requirements.txt       dipendenze di ingest e del server MCP (qdrant-client >= 1.16, httpx)
+├── requirements.txt       dipendenze di ingest e del server MCP (versioni fissate: qdrant-client 1.20.1, httpx 0.29.0)
 ├── requirements-dev.txt   dipendenze solo per lo sviluppo (pytest)
 ├── configurazione.py      variabili d'ambiente obbligatorie (errore chiaro se mancano)
 ├── embedding.py           calcola_embedding: POST /v1/embeddings di LM Studio (bge-m3)
