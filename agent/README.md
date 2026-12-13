@@ -45,9 +45,9 @@ Regole controllate **nel codice**, non solo chieste al modello:
 | Variabile | Uso |
 |---|---|
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | LM Studio sull'host |
-| `LLM_TIMEOUT_SECONDI` | limite di una chiamata al modello (60) |
+| `LLM_TIMEOUT_SECONDI` | limite di una chiamata al modello (120) |
 | `AGENT_MAX_ITERAZIONI` | chiamate al modello per richiesta (6) → `ITERAZIONI_ESAURITE` |
-| `AGENT_SCADENZA_SECONDI` | limite complessivo di una richiesta (150, sotto i 180 s dell'app) → `TEMPO_ESAURITO` |
+| `AGENT_SCADENZA_SECONDI` | limite complessivo di una richiesta (240, sotto i 300 s dell'app) → `TEMPO_ESAURITO` |
 | `MCP_URL` | server MCP, es. `http://mcp_server:8001/mcp` |
 | `AGENT_PORT` | porta HTTP (8002) |
 
@@ -106,7 +106,7 @@ python agent/casi_di_prova/esegui_casi.py --url http://localhost:8002 --data-rif
 
 Esito: ✅ controlli superati, ⚠️ falliti solo controlli sul testo (da rivedere a mano), ❌ fallito un
 controllo essenziale (errore, strumento sbagliato, fonte mancante). In ogni caso si controllano anche
-l'assenza di errori, l'avvertenza e la durata entro 150 s.
+l'assenza di errori, l'avvertenza e la durata entro 240 s.
 
 ## Stato
 
