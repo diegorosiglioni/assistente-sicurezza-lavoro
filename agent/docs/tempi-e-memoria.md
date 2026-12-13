@@ -13,10 +13,29 @@ Misure del 12/12 con `agent/strumenti_dev/misura_tempi.py` e `agent/strumenti_de
 | + prompt e risultati compatti (prima stesura) | 1011 token | 3 | 112,6 s | ❌ niente ricerca, articolo inventato, "può continuare" |
 | + regole rinforzate, scadenze in parole, esito per attrezzatura | 1086 token | 2 (19,7 + 103,8 s) | **123,7 s** | ✅ "NON può continuare", 3 fonti verificate |
 | stessa versione, esecuzione con strumenti in sequenza | 1086 token | 3 (18,8 + 105,2 + 69,2 s) | 193,5 s | ✅ corretta |
+| 13/12, prima dei giri sul caso 4 (registro al 13/12) | 1086 token | 2 | 90,5 s | ✅ "NON può continuare", art. 71 e 73 |
+| 13/12, 7 casi finali (commit 2ee4e75) | 1086 + regola 2 più lunga | 2 | **98,0 s** | ✅ art. 71, comma 7; art. 73, commi 4 e 5 |
 
 Cosa pesa: la **generazione** (2,6-4,4 token/s) e i token **nuovi** del prompt (15 token/s con offload 0).
 Il prefisso uguale a ogni chiamata viene riusato dalla cache di LM Studio: la prima chiamata scende da
 ~70-100 s (a freddo) a ~10-25 s. La chiamata finale (risposta di ~150 token) resta sui 70-105 s.
+
+### I 7 casi del 13/12 (stack Docker, registro al 2026-12-13)
+
+Report completo: `agent/casi_di_prova/risultati/casi_2026-12-13_0342.md` (eseguito a gruppi con `--riprendi`).
+
+| Caso | Durata | Strumenti | Esito |
+|---|---|---|---|
+| 1 Quesito sui documenti | 101,9 s | cerca_normativa | ✅ art. 37, comma 1 |
+| 2 Quesito sui dati (Anna Verdi) | 47,6 s | registro + 2 scadenze | ✅ specifica scaduta |
+| 3 Combinato (Bianchi) | 98,0 s | cerca + registro + 2 scadenze | ✅ NON può continuare |
+| 4 Senza evidenze (accordo 2025) | 89,2 s | cerca_normativa | ⚠️ attribuisce all'accordo il testo dell'art. 37, comma 2 |
+| 5 Errore (Neri) | 35,5 s | registro → errore | ✅ |
+| 6.1 Ambigua (Rossi) | 139,2 s | registro → errore, 2 calcola_scadenza vuote, registro | ❌ chiede chiarimento ma senza nominare Luca e Paolo |
+| 6.2 Seguito ("Paolo") | 105,3 s | registro + 3 scadenze | ✅ antincendio valido |
+| 7 Fuori ambito | 18,6 s | nessuno | ✅ |
+
+Durata massima 139 s, sotto la scadenza proposta di 240 s.
 
 ## 2. Limiti proposti
 
