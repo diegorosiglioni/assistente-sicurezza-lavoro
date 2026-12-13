@@ -91,31 +91,40 @@
 > Il tuo compose su `app/mock-interfaccia` usa già il mio agente e i healthcheck proposti: l'ho provato
 > unendo in locale i branch e non ci sono conflitti. Grazie!
 
-## A Diego: retrieval vero, soglia, dipendenze e caso 4 (13/12, da inviare)
+## A Diego: retrieval vero, indice Qdrant, soglia, dipendenze e caso 4 (inviata il 13/12)
 
-> Ciao Diego, oggi vorrei fare l'integrazione in locale (branch `agent/integrazione`, niente su main).
-> Qualche punto:
+Inviata per email a diego.rosiglioni.25@stud.itsaltoadriatico.it. Oggetto: "Integrazione retrieval: indice
+Qdrant, soglia, requirements e caso 4".
+
+> Ciao Diego,
 >
-> 1. **Soglia di similarità.** In `main` `.env.example` ha `RETRIEVAL_SOGLIA_PUNTEGGIO=0.35`, sul tuo
->    `retrieval/indicizzazione` 0.45, nel codice il predefinito è 0.35 (commentato come provvisorio).
->    Quale valore usiamo per la demo? Per l'agente conta molto: con una domanda su qualcosa che non è nel
->    decreto, se i passaggi restano sotto soglia `cerca_normativa` dà esito `vuoto` e il modello dichiara
->    che l'informazione non è disponibile (regola 2 del prompt).
-> 2. **`retrieval/requirements.txt`.** Il Dockerfile di `mcp_server` lo installa se c'è. Ora ha
->    `qdrant-client>=1.16` e `httpx>=0.27` senza versione fissa; io in `mcp_server/requirements.txt` fisso
->    `qdrant-client==1.20.1` (compatibile con Qdrant v1.20.3). Ti va bene fissare anche tu le versioni
->    (es. `qdrant-client==1.20.1`, `httpx==0.29.0`, le versioni oggi nel container `mcp_server`), così ingest e server MCP installano le stesse?
-> 3. **Caso 4 "senza evidenze"** ("Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi?").
->    Con il mock il modello attribuiva all'accordo il testo dell'art. 37, comma 2 (che parla di un accordo
->    in Conferenza Stato-Regioni). Ho aggiunto nell'agente una regola deterministica: se la domanda nomina
->    un atto diverso dal D.Lgs. 81/2008, la risposta dice che l'atto non è tra i documenti e mostra i
->    passaggi del decreto come tali. Mi aiuterebbe sapere quale punteggio massimo dà il retrieval vero a
->    questa domanda (e a "Cosa prevede l'art. 2087 del codice civile?"): se resta sotto soglia, è già il
->    retrieval a dare `vuoto`.
-> 4. **PR #3.** Risulta già unita in `main` (`retrieval/parsing-normattiva`, merge 0eb1d0e). Se intendevi
->    un'altra PR da rivedere (#9 chunking, #10 o #12 indicizzazione), dimmi quale e la guardo oggi.
-> 5. **Per l'integrazione mi servono:** il branch da unire (`retrieval/indicizzazione`, che contiene anche
->    chunking?), il comando esatto dell'ingestion e quanto dura, e il nome esatto del modello di embedding
->    in LM Studio (`text-embedding-bge-m3`?). Sul mio PC bge-m3 non è ancora scaricato: da dove lo prendi?
+> vorrei integrare il tuo retrieval vero con agente e server MCP (in locale, su un branch agent/integrazione,
+> niente su main). Ho letto il tuo branch retrieval/indicizzazione: il retrieval si aspetta text-embedding-bge-m3
+> (gpustack/bge-m3-GGUF, Q8_0, contesto 2048) e l'ho già installato in LM Studio sul mio PC (vettori da 1024,
+> funziona).
+>
+> Ti chiedo cinque cose:
+>
+> a) Indice Qdrant. Puoi passarmi lo snapshot (o il volume) della collezione dlgs81_2008, con 2.322 punti da
+> 1.024 dimensioni? Così lo importo sul mio PC senza rifare gli embedding. Se non è possibile, quanto dura
+> l'ingestione sul tuo PC? (Nel README vedo 6 min 40 s con Docker e 8-9 min dall'host: mi confermi?)
+>
+> b) Soglia di similarità. RETRIEVAL_SOGLIA_PUNTEGGIO vale 0,35 nel .env.example di main e 0,45 sul tuo branch
+> retrieval/indicizzazione. Quale usiamo per la demo?
+>
+> c) Versioni in retrieval/requirements.txt. Ora qdrant-client e httpx sono con >=. Noi nel server MCP usiamo
+> qdrant-client==1.20.1 e httpx==0.29.0: puoi fissarle anche tu, così ingest e server MCP installano le stesse?
+>
+> d) Caso 4 "senza evidenze" (domanda su un atto non presente nei documenti, per esempio "Cosa prevede l'accordo
+> Stato-Regioni del 2025 sulla durata dei corsi di formazione?"). Come si comporta il tuo retrieval? Se per la
+> soglia restituisce NESSUN_RISULTATO, il caso va bene così. Nell'agente ho comunque aggiunto una regola: se la
+> domanda nomina un atto diverso dal D.Lgs. 81/2008, la risposta dice che l'atto non è tra i documenti
+> disponibili.
+>
+> e) Ci sentiamo in videochiamata per integrare? Dimmi un orario stasera o domattina.
 >
 > Grazie!
+> Federica Canton
+
+Nota (13/12, dopo l'invio): l'ingestione l'ho poi fatta sul mio PC con l'immagine `ingest` del suo branch
+(6 min 1 s, 2.322 punti da 1.024, metadati corretti), quindi lo snapshot del punto a) non è più indispensabile.
