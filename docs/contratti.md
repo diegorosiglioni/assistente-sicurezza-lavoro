@@ -245,7 +245,7 @@ L'app invia **solo la cronologia della conversazione selezionata** (requisito 5.
 | Codice | Quando |
 |---|---|
 | `MODELLO_NON_DISPONIBILE` | LM Studio spento, nessun modello caricato, o una **singola** chiamata al modello oltre `LLM_TIMEOUT_SECONDI` |
-| `TEMPO_ESAURITO` | superata la scadenza **complessiva** della richiesta (`AGENT_SCADENZA_SECONDI`, predefinita 150 s), inferiore a `AGENT_TIMEOUT_SECONDI` dell'app (180 s), così l'app riceve sempre una risposta gestita |
+| `TEMPO_ESAURITO` | superata la scadenza **complessiva** della richiesta (`AGENT_SCADENZA_SECONDI`, predefinita 240 s), inferiore a `AGENT_TIMEOUT_SECONDI` dell'app (300 s), così l'app riceve sempre una risposta gestita |
 | `MCP_NON_DISPONIBILE` | server MCP non raggiungibile |
 | `ITERAZIONI_ESAURITE` | raggiunto `AGENT_MAX_ITERAZIONI` senza risposta finale |
 | `ERRORE_INTERNO` | qualsiasi altra eccezione |
