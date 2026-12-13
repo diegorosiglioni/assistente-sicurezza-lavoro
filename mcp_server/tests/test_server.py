@@ -60,7 +60,7 @@ def test_argomenti_di_tipo_sbagliato_diventano_errore_mcp():
     assert errore
 
 
-def test_cerca_normativa_con_il_mock_di_diego(monkeypatch):
+def test_cerca_normativa_con_il_retrieval_finto(monkeypatch):
     monkeypatch.delenv("RETRIEVAL_MOCK_GUASTO", raising=False)
     errore, r = chiama("cerca_normativa", {"query": "formazione carrello elevatore", "k": 3})
     assert not errore and r["errore"] is None and r["risultati"]
@@ -109,3 +109,25 @@ def test_nessuna_eccezione_anche_se_l_implementazione_esplode(monkeypatch, nome)
                  "cerca_normativa": {"query": "x"}}[nome]
     errore, r = chiama(nome, argomenti)
     assert not errore and r["errore"]["codice"] and "guasto imprevisto" in r["errore"]["messaggio"]
+
+
+VARIABILI_RETRIEVAL = ("QDRANT_URL", "QDRANT_COLLECTION", "EMBEDDING_BASE_URL", "EMBEDDING_MODEL", "RERANK_BASE_URL")
+
+
+@pytest.mark.retrieval_vero
+def test_retrieval_vero_senza_servizi_da_errore_del_contratto(monkeypatch):
+    """Retrieval vero di Diego senza Qdrant né LM Studio: SERVIZIO_NON_DISPONIBILE nel formato del contratto."""
+    for v in VARIABILI_RETRIEVAL:
+        monkeypatch.delenv(v, raising=False)
+    errore, r = chiama("cerca_normativa", {"query": "formazione carrello elevatore", "k": 3})
+    assert not errore and r["errore"]["codice"] == "SERVIZIO_NON_DISPONIBILE"
+    assert r["risultati"] == [] and r["query"] == "formazione carrello elevatore"
+    assert r["filtri"] == {"titolo": None, "allegato": None}
+
+
+@pytest.mark.retrieval_vero
+def test_retrieval_vero_controlla_i_filtri_prima_del_servizio(monkeypatch):
+    for v in VARIABILI_RETRIEVAL:
+        monkeypatch.delenv(v, raising=False)
+    _, r = chiama("cerca_normativa", {"query": "cantieri", "titolo": "XX"})
+    assert r["errore"]["codice"] == "FILTRO_NON_VALIDO"

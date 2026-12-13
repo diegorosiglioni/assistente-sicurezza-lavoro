@@ -22,3 +22,22 @@ def db_registro(tmp_path_factory) -> Path:
     )
     assert esito.returncode == 0, esito.stderr
     return db
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "retrieval_vero: usa retrieval/search.py vero, senza il retrieval finto")
+
+
+@pytest.fixture(autouse=True)
+def retrieval_finto(request, monkeypatch):
+    """Sostituisce cerca_normativa vera (Qdrant + LM Studio) con quella finta di mcp_server/tests/retrieval_finto.py.
+
+    Il server MCP la importa a ogni chiamata (`from retrieval.search import cerca_normativa`), quindi vede la
+    sostituzione. I test marcati `retrieval_vero` usano invece il codice vero di Diego.
+    """
+    if request.node.get_closest_marker("retrieval_vero"):
+        return
+    import retrieval.search
+
+    from mcp_server.tests import retrieval_finto
+    monkeypatch.setattr(retrieval.search, "cerca_normativa", retrieval_finto.cerca_normativa)
