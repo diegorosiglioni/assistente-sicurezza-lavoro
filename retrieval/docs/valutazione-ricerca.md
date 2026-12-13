@@ -162,7 +162,8 @@ Effetto: misura più severa per questi casi, uguale per la misura base e per que
 
 ## 5. Soglia
 
-Oggi la soglia è **0,35** (provvisoria, `SOGLIA_PREDEFINITA` in `search.py`).
+La soglia è **0,35** (`SOGLIA_PREDEFINITA` in `search.py`): provvisoria dal 2026-12-10, **definitiva dal
+2026-12-13** (decisione in fondo a questa sezione).
 
 - **Forma utente**: nessuna soglia separa. Il coperto con il punteggio più basso è D05-u (0,44, atteso al 5°);
   l'estraneo più alto è N02 (0,58).
@@ -176,6 +177,36 @@ avrà una scala di punteggi diversa (una soglia regolata oggi andrebbe rifatta);
 tema, che l'agente non dovrebbe nemmeno cercare, e rischierebbe di perdere risposte giuste (0,42 lascerebbe 2
 centesimi di margine su D05-u). Scartate: 0,42 (margine troppo piccolo) e 0,40 (scarta 2 fuori tema su 4, guadagno
 piccolo). Nessuna modifica a `search.py`, al README né a `.env.example`.
+
+**Due domande su atti esterni** (2026-12-13, chieste da Federica per il suo caso di prova 4). Misurate con
+`cerca_normativa` vera, soglia 0 e reranker spento, nella forma dell'utente e in una forma "agente" scritta da noi:
+
+| Domanda | utente | agente | Primi risultati |
+|---|---|---|---|
+| "Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi?" | 0,58 | 0,66 | art. 37 c.2, Allegato XXI |
+| "Cosa prevede l'art. 2087 del codice civile?" | 0,44 | 0,47 | art. 21 c.1, art. 87, art. 60 |
+
+La prima somiglia davvero al decreto: l'Allegato XXI è un "Accordo Stato, regioni e province autonome sui corsi di
+formazione" e l'art. 37 c.2 rimanda a un accordo in Conferenza. Solo l'anno, che un embedding non pesa, la rende
+estranea. La seconda si avvicina per le parole ("codice civile" negli artt. 21 e 60, "87"). Tutte e due restano
+sopra 0,35 e la prima, a parità di forma, supera 5 coperti su 12 in forma utente (0,58) e 3 su 12 in forma agente
+(0,66): **la soglia non le può scartare**. Le gestisce
+l'agente, con la regola deterministica di Federica sugli atti diversi dal D.Lgs. 81/2008.
+
+**Decisione** (Diego, 2026-12-13): la soglia **0,35 è definitiva**. Motivi:
+
+- nella demo il reranker è spento, e comunque la soglia si applica al coseno prima del riordino: la scala è quella
+  misurata qui, quindi non c'è più motivo di aspettare;
+- le domande pertinenti ma assenti dal decreto (N01–N03 e le due qui sopra, fino a 0,66) non si separano dalle
+  coperte con nessuna soglia: il problema vero non si risolve qui;
+- alzarla scarterebbe solo i fuori tema (0,33–0,41), con 2 centesimi di margine sulla coperta più bassa (D05-u,
+  0,44), e le query che il modello scrive davvero non sono ancora misurate: perdere un passaggio giusto costa più
+  che passare all'agente un passaggio debole da ignorare.
+
+Scartate di nuovo 0,42 e 0,40, per gli stessi motivi del 2026-12-10. Si riapre solo se la misura delle query reali
+lo smentisce. Cambiano solo commento e testi (`search.py`, README, questa sezione); `.env.example` su `main` ha già
+0,35 (lo 0,45 sul branch `retrieval/indicizzazione` è la copia vecchia del file condiviso, che il merge con `main`
+sostituisce).
 
 **Attesi di D07 e D09** (Diego, 2026-12-10): **restano come sono**. Aggiungere `art2_c1_h` dopo aver visto i
 risultati sarebbe un ritocco guardando la misura (regola 1); per il confronto con il reranker non cambia nulla.

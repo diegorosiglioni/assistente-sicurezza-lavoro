@@ -88,7 +88,7 @@ imprevisti in `SERVIZIO_NON_DISPONIBILE`.
 |---|---|---|
 | `QDRANT_URL`, `QDRANT_COLLECTION` | dove sono i frammenti (scritti da `ingest/index.py`) | nessuno: se manca, `SERVIZIO_NON_DISPONIBILE` che la nomina |
 | `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL` | LM Studio e modello (`text-embedding-bge-m3`): **gli stessi** dell'ingestion. `EMBEDDING_MODEL` si confronta (testo esatto) con il modello registrato nella collezione | nessuno: come sopra |
-| `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa il predefinito | `0.35` (**provvisoria**: vedi sotto) |
+| `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa il predefinito | `0.35` (definitiva: vedi sotto) |
 | `RERANK_BASE_URL` | indirizzo di `llama-server` con il reranker (es. `http://127.0.0.1:8081/v1`): se c'è, i candidati vengono riordinati, vedi "Reranker (esperimento)" | nessuno: **reranker spento** (anche vuota o di soli spazi) |
 
 La soglia 0,35 viene da una prova su 9 frammenti (design §7). Ricontrollata su tutto il decreto (§7.1): nessuna
@@ -96,9 +96,10 @@ soglia separa le domande pertinenti da quelle fuori tema ("quanti giorni di feri
 "patentino del muletto", pertinente, solo a 0,42). Quindi 0,35 scarta solo il palesemente estraneo ("chi ha vinto
 il campionato di calcio", 0,32) e **decidere se i risultati c'entrano tocca all'agente**: `NESSUN_RISULTATO`
 arriva di rado. La prima misura del compito 8 (31 casi, 2026-12-10) lo conferma: nella forma utente nessuna soglia
-separa coperti ed estranei (coperto più basso 0,44, estraneo più alto 0,58). Decisione di Diego: **0,35 resta**,
-provvisoria fino alla prova del reranker (fase 4), che avrà una scala di punteggi diversa. Numeri e motivi in
-[`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §5.
+separa coperti ed estranei (coperto più basso 0,44, estraneo più alto 0,58). Il 2026-12-13 due domande su atti
+diversi dal decreto (accordo Stato-Regioni del 2025, art. 2087 del codice civile) sono arrivate a 0,66 e 0,47.
+Decisione di Diego (2026-12-13): **0,35 definitiva**, con il reranker spento (la soglia si applica comunque al
+coseno, prima dell'eventuale riordino). Numeri e motivi in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §5.
 
 ### Un esempio per ogni codice di errore
 
@@ -558,7 +559,7 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       - [x] fase 1, misura della ricerca di oggi (`valutazione/`; piano:
             [`docs/2026-12-10-valutazione-ricerca-piano.md`](docs/2026-12-10-valutazione-ricerca-piano.md)):
             prima misura il 2026-12-10, commento in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md),
-            soglia 0,35 confermata come provvisoria
+            soglia 0,35 confermata come provvisoria (definitiva dal 2026-12-13)
       - [x] fase 2, scelta del reranker: `bge-reranker-v2-m3` su `llama-server` (LM Studio non fa reranking)
       - [x] fase 3, riordino in `retrieval/` acceso da `RERANK_BASE_URL` (`rerank.py`, `search.py`, etichetta
             `reranker` nella valutazione; design:

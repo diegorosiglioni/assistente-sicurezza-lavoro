@@ -59,10 +59,11 @@ ALLEGATI_VALIDI: list[str] = [
 ]
 
 # Soglia minima di punteggio (coseno di bge-m3): i passaggi sotto non sono restituiti.
-# PROVVISORIA. Ricontrollata su tutto il decreto (design §7.1): nessuna soglia separa le domande
-# pertinenti da quelle fuori tema ("patentino del muletto" arriva al massimo a 0,42, "quanti giorni
-# di ferie spettano?" a 0,50). 0,35 scarta solo il palesemente estraneo: la pertinenza la giudica
-# l'agente. Da fissare con le query di prova (compito 8).
+# DEFINITIVA (Diego, 2026-12-13; numeri in docs/valutazione-ricerca.md, §5). Nessuna soglia separa le
+# domande coperte dal decreto da quelle non coperte: la coperta più bassa arriva a 0,44, le non coperte
+# fino a 0,66 ("accordo Stato-Regioni del 2025"). Alzarla scarterebbe solo i fuori tema (0,33–0,41),
+# con 2 centesimi di margine sulle coperte. 0,35 scarta solo il palesemente estraneo: la pertinenza la
+# giudica l'agente.
 SOGLIA_PREDEFINITA: float = 0.35
 
 
