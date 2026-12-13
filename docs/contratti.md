@@ -136,17 +136,30 @@ Responsabile: **Federica**. Riportati qui perché l'agente e l'app ne mostrano i
     "mansione": "Magazziniere",
     "attrezzature": ["carrello elevatore"],
     "corsi": [
+      { "tipo": "Formazione generale", "data_svolgimento": "2020-04-01", "validita_anni": null },
       { "tipo": "Formazione carrello elevatore", "data_svolgimento": "2021-03-15", "validita_anni": 5 }
-    ]
+    ],
+    "attrezzature_senza_corso": []
   },
   "errore": null
 }
 ```
 
+- `validita_anni`: intero positivo, oppure `null` se il corso **non ha scadenza** (es. formazione
+  generale). Con `null` l'agente non chiama `calcola_scadenza`.
+- `attrezzature_senza_corso`: lista di `{attrezzatura, corso_richiesto}`, calcolata **dal codice** con
+  una tabella fissa attrezzatura → tipo di corso (carrello elevatore, piattaforma di lavoro elevabile,
+  gru per autocarro). Contiene le attrezzature usate dal dipendente per cui nel registro **non c'è
+  nessun corso** del tipo richiesto. Un corso presente ma scaduto non compare qui: la scadenza si
+  verifica con `calcola_scadenza`. Esempio:
+  `[{"attrezzatura": "carrello elevatore", "corso_richiesto": "Formazione carrello elevatore"}]`.
+- In caso di errore `dipendente` è `null`.
+
 | Codice | Quando |
 |---|---|
 | `DIPENDENTE_INESISTENTE` | nessuna corrispondenza |
-| `NOME_AMBIGUO` | più corrispondenze. Aggiunge `candidati`: lista di `{id, nome, cognome, mansione}`; l'agente deve chiedere chiarimento |
+| `NOME_AMBIGUO` | più corrispondenze. Aggiunge a `errore` il campo `candidati`: lista di `{id, nome, cognome, mansione}` (es. `{"codice": "NOME_AMBIGUO", "messaggio": "...", "candidati": [...]}`); l'agente deve chiedere chiarimento |
+| `REGISTRO_NON_DISPONIBILE` | file del registro (`REGISTRO_DB_PATH`) assente o illeggibile |
 
 ### `calcola_scadenza(data_corso: str, validita_anni: int, data_riferimento: str | None = None)`
 
@@ -211,9 +224,19 @@ L'app invia **solo la cronologia della conversazione selezionata** (requisito 5.
 ```
 
 - `risposta`: Markdown (elenchi, grassetto, tabelle).
-- `fonti`: **solo** fonti presenti nei risultati di `cerca_normativa` effettivamente citate
-  (requisito 5). Costruite dall'agente a partire dal campo `fonte`/`url` dei risultati.
-- `strumenti`: strumenti invocati, in ordine; `esito` ∈ `"ok"` | `"errore"` | `"vuoto"`.
+- `fonti`: **solo** fonti presenti nei risultati di `cerca_normativa` effettivamente citate nella
+  risposta (requisito 5). Per ogni risultato citato l'agente costruisce
+  `{"documento": "D.Lgs. 81/2008", "sezione": ..., "url": ...}` dove:
+  - `sezione` = campo `fonte` del risultato senza il prefisso `"D.Lgs. 81/2008, "`
+    (es. `"art. 73, comma 4"`, `"Allegato VI, punto 1.3"`);
+  - `url` = campo `url` del risultato (può essere `null`);
+  - nessun duplicato (stessa `sezione`), nell'ordine di prima citazione.
+- `strumenti`: strumenti invocati, in ordine, con `esito` calcolato dal codice:
+  - `"vuoto"`: lo strumento ha funzionato ma non ha trovato nulla (`cerca_normativa` con
+    `NESSUN_RISULTATO`, oppure `errore` nullo e lista `risultati` vuota);
+  - `"errore"`: qualsiasi altro `errore` non nullo (es. `DIPENDENTE_INESISTENTE`, `NOME_AMBIGUO`,
+    `FILTRO_NON_VALIDO`, `DATA_NON_VALIDA`), oppure chiamata MCP fallita;
+  - `"ok"`: in tutti gli altri casi.
 
 ### Risposta in caso di errore gestito (HTTP 200)
 
@@ -223,7 +246,8 @@ L'app invia **solo la cronologia della conversazione selezionata** (requisito 5.
 
 | Codice | Quando |
 |---|---|
-| `MODELLO_NON_DISPONIBILE` | LM Studio spento, nessun modello caricato o timeout |
+| `MODELLO_NON_DISPONIBILE` | LM Studio spento, nessun modello caricato, o una **singola** chiamata al modello oltre `LLM_TIMEOUT_SECONDI` |
+| `TEMPO_ESAURITO` | superata la scadenza **complessiva** della richiesta (`AGENT_SCADENZA_SECONDI`, predefinita 240 s), inferiore a `AGENT_TIMEOUT_SECONDI` dell'app (300 s), così l'app riceve sempre una risposta gestita |
 | `MCP_NON_DISPONIBILE` | server MCP non raggiungibile |
 | `ITERAZIONI_ESAURITE` | raggiunto `AGENT_MAX_ITERAZIONI` senza risposta finale |
 | `ERRORE_INTERNO` | qualsiasi altra eccezione |
