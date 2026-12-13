@@ -56,9 +56,24 @@ PAROLE_NORMATIVA = re.compile(
     r"legg[ei]|accord[oi]|prescri\w*|sanzion\w*|requisit\w*|allegat[oi])", re.IGNORECASE)
 MAX_CARATTERI_RICERCA_FORZATA = 300
 
+# Domande combinate (un dipendente e la norma, caso 3): misure del 13/12 con il retrieval vero su 5 domande
+# (carrello, PLE, preposto, DPI, gru). Con la domanda intera la parte sul dipendente ("Bianchi può continuare a
+# usare il carrello?") porta in cima l'Allegato V; con la sola frase normativa e k=5 l'art. 73 entra nei risultati
+# per carrello (4 passaggi pertinenti su 5) e PLE (3 su 5), senza peggiorare preposto, DPI e gru.
+K_DOMANDE_COMBINATE = 5
+_FINE_FRASE = re.compile(r"(?<=[?.!:;])\s+")
+
 
 def domanda_di_normativa(testo: str) -> bool:
     return bool(PAROLE_NORMATIVA.search(testo or ""))
+
+
+def parte_normativa(testo: str) -> str:
+    """Solo le frasi con parole di normativa ("Bianchi può usare il carrello? Cosa prevede la norma per questa
+    attrezzatura?" → "Cosa prevede la norma per questa attrezzatura?"). Se nessuna o tutte: il testo intero."""
+    frasi = [f.strip() for f in _FINE_FRASE.split(testo or "") if f.strip()]
+    normative = [f for f in frasi if domanda_di_normativa(f)]
+    return " ".join(normative) if normative else (testo or "")
 
 
 class Stato(TypedDict, total=False):
@@ -191,11 +206,14 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
         utente = stato.get("messaggi_utente") or [m["content"] for m in stato["messaggi"] if m["role"] == "user"][-1:]
         return domande.testo_domanda(utente)
 
+    def dipendente_in_gioco(stato: Stato, registro: list[dict]) -> bool:
+        """registro_formazione chiamato in questa richiesta, prima o nella stessa risposta del modello."""
+        return any(x["nome"] == "registro_formazione" for x in registro) \
+            or any(c["nome"] == "registro_formazione" for c in stato.get("chiamate", []))
+
     def ricerca_non_pertinente(stato: Stato, domanda: str, registro: list[dict]) -> bool:
         """Domanda solo sul registro (caso 6.2): nessuna parola di normativa e la richiesta riguarda un dipendente."""
-        dipendente = any(x["nome"] == "registro_formazione" for x in registro) \
-            or any(c["nome"] == "registro_formazione" for c in stato.get("chiamate", []))
-        return dipendente and not domanda_di_normativa(domanda)
+        return dipendente_in_gioco(stato, registro) and not domanda_di_normativa(domanda)
 
     async def nodo_strumenti(stato: Stato) -> Stato:
         messaggi = list(stato["messaggi"])
@@ -230,9 +248,14 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                 else:
                     if c["nome"] == "cerca_normativa" and domanda:
                         # (a) La query è la domanda dell'utente; i filtri e k scelti dal modello restano.
-                        if argomenti.get("query") != domanda[:MAX_CARATTERI_RICERCA_FORZATA]:
-                            log.info("query del modello %r sostituita con la domanda dell'utente", argomenti.get("query"))
-                        argomenti = {**argomenti, "query": domanda[:MAX_CARATTERI_RICERCA_FORZATA]}
+                        # Domanda combinata (dipendente + norma, caso 3): solo la parte normativa e k=5.
+                        query, k = domanda, argomenti.get("k")
+                        if dipendente_in_gioco(stato, registro) and domanda_di_normativa(domanda):
+                            query, k = parte_normativa(domanda), K_DOMANDE_COMBINATE
+                        query = query[:MAX_CARATTERI_RICERCA_FORZATA]
+                        if argomenti.get("query") != query:
+                            log.info("query del modello %r sostituita con %r", argomenti.get("query"), query)
+                        argomenti = {**argomenti, "query": query, **({"k": k} if k is not None else {})}
                     risultato = await strumenti.chiama(c["nome"], argomenti, timeout=tempo_residuo())
             durata = int((time.monotonic() - inizio) * 1000)
             registro.append({"nome": c["nome"], "argomenti": argomenti, "esito": esito(c["nome"], risultato),

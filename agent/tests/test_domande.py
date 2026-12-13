@@ -67,3 +67,16 @@ def test_nome_nella_conversazione():
     assert not nome("Doe John", ["Chi usa i carrelli elevatori deve avere un corso?"])
     assert not nome("Paolo Rossi", ["Il signor Rossi?"])                    # "Paolo" non detto dall'utente
     assert not nome("", ["Rossi"]) and not nome("signor", ["signor Rossi"])
+
+
+
+def test_parte_normativa():
+    from agent.grafo import parte_normativa
+    assert parte_normativa("Il dipendente Bianchi può continuare a utilizzare il carrello elevatore? Quali obblighi "
+                           "di formazione prevede la norma per questa attrezzatura?") == \
+        "Quali obblighi di formazione prevede la norma per questa attrezzatura?"
+    assert parte_normativa("Anna Verdi deve usare l'imbracatura anticaduta: quali obblighi di formazione e "
+                           "addestramento prevede la norma per questi DPI?") == \
+        "quali obblighi di formazione e addestramento prevede la norma per questi DPI?"
+    assert parte_normativa("Quali obblighi ha il datore di lavoro?") == "Quali obblighi ha il datore di lavoro?"
+    assert parte_normativa("Paolo") == "Paolo"                                     # nessuna frase normativa

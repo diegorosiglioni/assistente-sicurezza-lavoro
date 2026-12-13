@@ -55,9 +55,10 @@ def test_caso_combinato_bianchi(apri_strumenti, imp):
     assert {s["argomenti"]["validita_anni"] for s in r["strumenti"][1:3]} == {5}
     assert len(modello.ricevuti) == 2                          # due sole chiamate al modello
     assert [(f["documento"], f["sezione"]) for f in r["fonti"]] == [("D.Lgs. 81/2008", "art. 71, comma 7")]
-    # (a) La query è la domanda dell'utente, non quella scelta dal modello. Il retrieval finto (parole in
-    # comune) con la domanda intera trova l'art. 71, comma 7; quello vero è provato a mano su /chat.
-    assert r["strumenti"][3]["argomenti"] == {"query": DOMANDA_BIANCHI}
+    # Domanda combinata (dipendente + norma): la query è la sola parte normativa della domanda, con k=5
+    # (misure del 13/12 con il retrieval vero). Il retrieval finto (parole in comune) trova l'art. 71, comma 7.
+    assert r["strumenti"][3]["argomenti"] == {
+        "query": "Quali obblighi di formazione prevede la norma per questa attrezzatura?", "k": 5}
     assert r["fonti"][0]["url"].startswith("https://www.normattiva.it/")
     assert r["risposta"].endswith(AVVERTENZA) and "scaduto" in r["risposta"]
     # Tabella del registro aggiunta dal codice, prima dell'avvertenza.
@@ -424,3 +425,18 @@ def test_ricerca_permessa_se_la_domanda_sul_dipendente_parla_di_norma(apri_strum
                                      chiamata("cerca_normativa", query="carrello")), finale("Ecco."))
     r = esegui_sync(chat(DOMANDA_BIANCHI), modello, apri_strumenti, imp)
     assert "cerca_normativa" in [s["nome"] for s in r["strumenti"]]
+
+
+def test_domanda_combinata_parte_normativa_e_k5_solo_con_un_dipendente(apri_strumenti, imp):
+    domanda = ("Anna Verdi deve usare l'imbracatura anticaduta: quali obblighi di formazione e addestramento "
+               "prevede la norma per questi DPI?")
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Anna Verdi"),
+                                     chiamata("cerca_normativa", query="DPI anticaduta", k=3)), finale("Ecco."))
+    r = esegui_sync(chat(domanda), modello, apri_strumenti, imp)
+    ricerca = next(s for s in r["strumenti"] if s["nome"] == "cerca_normativa")
+    assert ricerca["argomenti"] == {
+        "query": "quali obblighi di formazione e addestramento prevede la norma per questi DPI?", "k": 5}
+    # Stessa domanda senza registro: query intera, k del modello.
+    modello = ModelloFinto(strumento(chiamata("cerca_normativa", query="DPI anticaduta", k=3)), finale("Ecco."))
+    r = esegui_sync(chat(domanda), modello, apri_strumenti, imp)
+    assert r["strumenti"][0]["argomenti"] == {"query": domanda, "k": 3}
