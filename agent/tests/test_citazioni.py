@@ -69,3 +69,16 @@ def test_avvertenza_sempre_presente_una_volta():
     assert con_avvertenza("Ciao").endswith(AVVERTENZA)
     assert con_avvertenza(con_avvertenza("Ciao")).count(AVVERTENZA) == 1
     assert con_avvertenza("") == AVVERTENZA
+
+
+def test_commi_numerati_con_il_punto_e_lettere():
+    # Contratto (PR #4): commi "3.1" (artt. 18 e 99) e fonti con la lettera ("art. 2, comma 1, lettera aa)").
+    from agent.citazioni import Citazione, estrai_citazioni, verifica
+    assert estrai_citazioni("Lo prevede l'art. 18, comma 3.1.") == [Citazione(articolo="18", comma="3.1")]
+    assert estrai_citazioni("Il comma 3.1 dell'art. 18 lo dice.") == [Citazione(articolo="18", comma="3.1")]
+    assert estrai_citazioni("Vedi art. 37, comma 2. Il datore...") == [Citazione(articolo="37", comma="2")]
+    passaggi = [{"fonte": "D.Lgs. 81/2008, art. 18, comma 3.1", "articolo": "18", "comma": "3.1", "url": None},
+                {"fonte": "D.Lgs. 81/2008, art. 2, comma 1, lettera aa)", "articolo": "2", "comma": "1", "url": None}]
+    fonti, non_verificate = verifica("Art. 18, comma 3.1 e art. 2, comma 1, lettera aa).", passaggi)
+    assert [f["sezione"] for f in fonti] == ["art. 18, comma 3.1", "art. 2, comma 1, lettera aa)"]
+    assert non_verificate == []

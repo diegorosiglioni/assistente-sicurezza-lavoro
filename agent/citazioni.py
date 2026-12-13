@@ -19,12 +19,16 @@ AVVERTENZA = ("_Le informazioni fornite hanno solo scopo di supporto e non sosti
 _SUFFISSO = r"(?:[\s-]?(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)\b)?"
 _NUM = r"\d+" + _SUFFISSO
 _LISTA = _NUM + r"(?:\s*(?:,|\be\b|\bed\b)\s*" + _NUM + r")*"
+# Commi: anche "3.1" (artt. 18 e 99 sono numerati così; contratto, campo "comma"). Dopo il punto serve una cifra,
+# così il punto a fine frase ("comma 3. Il...") non viene preso.
+_NUM_COMMA = r"\d+(?:\.\d+)?" + _SUFFISSO
+_LISTA_COMMI = _NUM_COMMA + r"(?:\s*(?:,|\be\b|\bed\b)\s*" + _NUM_COMMA + r")*"
 _ARTICOLO = r"(?:artt?\.|articol[oi]\b)"
 _ROMANO = r"(?:[IVXL]+(?:-(?:bis|ter))?|3[AB])"
 
 _RE_ARTICOLI = re.compile(r"(?i:" + _ARTICOLO + r")\s*(" + _LISTA + ")", re.IGNORECASE)
-_RE_COMMI_DOPO = re.compile(r"\s*,?\s*(?:comm[ai]\b|co\.)\s*(" + _LISTA + ")", re.IGNORECASE)
-_RE_COMMI_PRIMA = re.compile(r"\bcomm[ai]\s*(" + _LISTA + r")\s*,?\s*(?:dell['’]\s*|del\s+)" + _ARTICOLO
+_RE_COMMI_DOPO = re.compile(r"\s*,?\s*(?:comm[ai]\b|co\.)\s*(" + _LISTA_COMMI + ")", re.IGNORECASE)
+_RE_COMMI_PRIMA = re.compile(r"\bcomm[ai]\s*(" + _LISTA_COMMI + r")\s*,?\s*(?:dell['’]\s*|del\s+)" + _ARTICOLO
                              + r"\s*(" + _NUM + ")", re.IGNORECASE)
 _RE_ALLEGATI = re.compile(r"\b(?i:allegat[oi])\s+(" + _ROMANO + r"(?:\s*(?:,|\be\b)\s*" + _ROMANO + r")*)\b")
 _RE_SEPARATORE = re.compile(r"\s*(?:,|\be\b|\bed\b)\s*", re.IGNORECASE)
