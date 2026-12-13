@@ -196,3 +196,11 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   il push va fatto prima del merge; cosa fanno `git pull --ff-only` e `git branch -d` (e perché rifiuta un branch
   non unito); come si verifica che un branch a pila non abbia lavoro fuori da `main` (`git log --no-merges
   origin/main..<branch>`); perché dopo il merge il lavoro nuovo parte da un branch nuovo e non da `main`.
+- **commento della fase 4 e pulizia** (trentaseiesima sessione): perché il guadagno del reranker nella forma utente
+  (MRR +0,15) è "vero" e quello nella forma agente (+0,065) no, con 12 casi; perché il reranker non può fare meglio
+  di "tutti gli attesi tra i 50 nei primi 5" e cosa resta fuori (D06, D09-u); perché i voti del reranker sono
+  bassi sulle domande colloquiali anche con il frammento giusto in cima, e perché per questo non c'è una soglia sui
+  voti; perché la soglia sul coseno vale anche con il reranker acceso (si applica prima del riordino); perché il
+  criterio di una decisione conviene fissarlo prima di vedere la misura (come la regola 1 per gli attesi); perché
+  le sezioni nuove sono state inserite senza rinumerare quelle citate altrove; perché prima di cancellare un
+  registro ignorato da Git si copiano i minori ancora aperti.

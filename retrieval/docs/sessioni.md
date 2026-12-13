@@ -4,6 +4,37 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentaseiesima sessione (2026-12-13, sera): commento della fase 4, README, pulizia dei piani
+
+- **Repo** (`git fetch`): nessuna novità. Issue #8 senza risposta di Federica (ultimo commento di Diego, 15:11
+  UTC); nessun branch nuovo (niente `agent/integrazione`); #7 ferma dal 12/12, 0 commenti. Agente spento su
+  `127.0.0.1:8002` per tutta la sessione: misura delle query reali non fatta.
+- **Scelta di Diego**: chiusura del compito 8 (parte scritta) e poi pulizia di `.superpowers/sdd/`.
+- **Commento della fase 4** (commit `57fe382`, `retrieval/docs/valutazione-ricerca.md`): tabella in cima con i
+  tre file di misura; §6 con il "fatto" (base dell'11/12 su `127.0.0.1` = 672 ms, posizioni e punteggi identici
+  al 10/12); **§7 nuovo** (numeri, caso per caso, voti e soglia, tempi), **§8 segnaposto** (query reali da
+  misurare; decisione sul reranker "da prendere, Diego", con i soli fatti), Limiti spostati a **§9** (aggiunti
+  reranker e frammenti-lettera). Numerazione scelta per non rompere i rimandi a §3.2, §5, §6 (README, `search.py`,
+  `test_valutazione.py`). Fatti chiave scritti: utente primi 5 8→10, MRR +0,15 (vero); agente MRR +0,065 (sotto
+  il rumore); il reranker porta nei primi 5 **tutti** gli attesi che ha tra i 50; peggiorano D04-a 2→5 e D08-u
+  1→2, con un 1° pertinente (testi di `art73_c1_a` e `art196_c1` riletti); N02 0,54 supera **8 coperti su 12**
+  della forma utente; `art237_c1_p1` contiene davvero "In dette aree è fatto divieto di fumare".
+- **Correzioni di Claude prima del commit**: "la soglia sul coseno scarta (quasi) tutti i fuori tema" era falso
+  (ne scarta uno, F02); "molti coperti" sostituito dal numero contato.
+- **README** (stesso commit): reranker "misurato il 2026-12-11", spento nella demo, scelta dopo le query reali;
+  "una soglia sui voti si decide nella fase 4" → "non c'è" (§7.3); tempi 9,8 s / 0,67 s; frase sul client Qdrant
+  (~0,2 s su ~0,67 s, lasciato così: minore 9 della valutazione chiuso); casella fase 4 aperta con cosa manca;
+  frasi superate su #4, #11 e soglia.
+- **Criterio della decisione sul reranker**: Claude ha proposto di fissarlo prima della misura (spento se le
+  query somigliano alla forma agente; da valutare se il modello copia la domanda e il reranker guadagna ≥ 2 casi
+  nei primi 5). **Diego: "lo facciamo dopo"** → non scritto nel documento.
+- **Pulizia** (ok di Diego): cancellate `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
+  `2026-12-01-parse-piano/`, `2026-12-08-commi-incollati-piano/` (ignorate da Git, non recuperabili). Prima
+  controllati i 19 minori "deferred" dei registri: quasi tutti corretti nel codice (guardia su `leggi_allegato`,
+  `try/except` in `search.py`, design §5.1 e stato del design dei commi, docstring di `_marcatore`, test sugli
+  apostrofi, commi abrogati in `chunk.py`) o già nell'HANDOFF; i 3 rimasti copiati nei minori dell'HANDOFF.
+- Suite **377 passed, 5 skipped** (codice invariato).
+
 ## Trentacinquesima sessione (2026-12-13): soglia definitiva, versioni fissate, merge di #4 e #12
 
 - **Repo** (`git fetch`, mattina): #4 e #12 senza revisioni; issue #8 senza risposte; #7 ferma (MERGEABLE).
