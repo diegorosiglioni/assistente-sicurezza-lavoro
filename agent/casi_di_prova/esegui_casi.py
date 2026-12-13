@@ -9,6 +9,9 @@ Solo libreria standard: si lancia anche dal PC host, senza installare nulla.
     python agent/casi_di_prova/esegui_casi.py --url http://localhost:8002 --data-riferimento 2026-12-14 \
         [--modello qwen2.5-7b-instruct] [--solo 3 6]
 
+Con --riprendi risultati/casi_<data>.json si continua lo stesso report: i casi già eseguiti si saltano. Serve a
+eseguire i casi a gruppi (--solo) o a riprendere un'esecuzione interrotta (per esempio per memoria esaurita).
+
 --data-riferimento è la data con cui è stato generato il registro (va annotata nel rapporto). Per
 rigenerarlo a quella data nel container:
     docker compose exec mcp_server python data/registro/genera_registro.py --data-riferimento 2026-12-14
@@ -29,7 +32,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 AVVERTENZA = "non sostituiscono la consulenza di un professionista"
-LIMITE_SECONDI = 150   # AGENT_SCADENZA_SECONDI del contratto
+LIMITE_SECONDI = 240   # AGENT_SCADENZA_SECONDI proposto (vedi agent/docs/tempi-e-memoria.md)
 
 Risposta = dict
 Controllo = tuple[str, Callable[[Risposta, float], bool], bool]   # (descrizione, verifica, essenziale)
@@ -236,6 +239,12 @@ def scrivi_report(risultati: list[EsitoTurno], cartella: Path, url: str, data_ri
     nome = f"casi_{adesso.strftime('%Y-%m-%d_%H%M')}"
     md, csv_path = cartella / f"{nome}.md", cartella / f"{nome}.csv"
 
+    # Dati grezzi, per riprendere l'esecuzione con --riprendi.
+    grezzi = {"url": url, "data_riferimento": data_rif, "modello": modello, "inizio": adesso.isoformat(),
+              "turni": [{"caso": e.caso.numero, "turno": e.turno, "richiesta": e.richiesta, "risposta": e.risposta,
+                         "durata": e.durata} for e in risultati]}
+    (cartella / f"{nome}.json").write_text(json.dumps(grezzi, ensure_ascii=False, indent=1), encoding="utf-8")
+
     righe = [f"# Casi di prova del {adesso.strftime('%d/%m/%Y %H:%M')}", "",
              "| Voce | Valore |", "|---|---|",
              f"| URL dell'agente | `{url}` |",
@@ -277,6 +286,20 @@ def scrivi_report(risultati: list[EsitoTurno], cartella: Path, url: str, data_ri
     return md, csv_path
 
 
+def carica_risultati(percorso: Path) -> tuple[dict, list[EsitoTurno]]:
+    """Rilegge il JSON di un report e ricalcola gli esiti con i controlli attuali dei casi."""
+    grezzi = json.loads(percorso.read_text(encoding="utf-8"))
+    casi = {c.numero: c for c in CASI}
+    risultati = []
+    for t in grezzi["turni"]:
+        caso = casi[t["caso"]]
+        turno = caso.turni[t["turno"] - 1]
+        falliti = [(descr, ess) for descr, verifica, ess in turno.controlli
+                   if not _sicuro(verifica, t["risposta"], t["durata"])]
+        risultati.append(EsitoTurno(caso, t["turno"], t["richiesta"], t["risposta"], t["durata"], falliti))
+    return grezzi, risultati
+
+
 def main(argv: list[str] | None = None) -> int:
     # La console di Windows (cp1252) non sa stampare ✅/⚠️/❌: si forza UTF-8, con sostituzione se serve.
     for flusso in (sys.stdout, sys.stderr):
@@ -290,6 +313,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--timeout", type=float, default=200, help="attesa massima per richiesta, in secondi")
     p.add_argument("--solo", type=int, nargs="*", help="numeri dei casi da eseguire (predefinito: tutti)")
     p.add_argument("--cartella", default=str(Path(__file__).resolve().parent / "risultati"))
+    p.add_argument("--riprendi", help="JSON di un report da continuare (stesso report, casi già fatti saltati)")
     a = p.parse_args(argv)
     try:
         date.fromisoformat(a.data_riferimento)
@@ -297,14 +321,26 @@ def main(argv: list[str] | None = None) -> int:
         print("Errore: --data-riferimento deve essere nel formato AAAA-MM-GG.", file=sys.stderr)
         return 2
 
-    casi = [c for c in CASI if not a.solo or c.numero in a.solo]
     adesso = datetime.now()   # stesso nome di file per tutta l'esecuzione: il report si aggiorna a ogni caso
+    precedenti: list[EsitoTurno] = []
+    if a.riprendi:
+        grezzi, precedenti = carica_risultati(Path(a.riprendi))
+        if grezzi["data_riferimento"] != a.data_riferimento:
+            print(f"Errore: il report da riprendere ha data di riferimento {grezzi['data_riferimento']}.",
+                  file=sys.stderr)
+            return 2
+        adesso = datetime.fromisoformat(grezzi["inizio"])
+        a.cartella = str(Path(a.riprendi).parent)
+        if a.modello == "non indicato":
+            a.modello = grezzi["modello"]
+    fatti = {e.caso.numero for e in precedenti}
+    casi = [c for c in CASI if (not a.solo or c.numero in a.solo) and c.numero not in fatti]
 
     def salva(parziali: list[EsitoTurno]) -> tuple[Path, Path]:
-        return scrivi_report(parziali, Path(a.cartella), a.url, a.data_riferimento, a.modello, adesso)
+        return scrivi_report(precedenti + parziali, Path(a.cartella), a.url, a.data_riferimento, a.modello, adesso)
 
-    risultati = esegui_casi(invia_http(a.url, a.timeout), casi, dopo_ogni_turno=salva)
-    md, csv_path = salva(risultati)
+    risultati = precedenti + esegui_casi(invia_http(a.url, a.timeout), casi, dopo_ogni_turno=salva)
+    md, csv_path = salva(risultati[len(precedenti):])
     print(f"\nReport: {md}\n        {csv_path}")
     return 1 if any(e.esito == "❌" for e in risultati) else 0
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
@@ -45,6 +46,17 @@ MAX_CARATTERI_STORIA = 6000
 # Una correzione delle citazioni si tenta solo se resta almeno questo tempo (una chiamata lenta dura ~30 s).
 MARGINE_CORREZIONE_SECONDI = 45
 
+# Domande sulla norma riconosciute dal codice (parole tipiche di una domanda di normativa). Se il modello risponde
+# a una di queste senza aver chiamato cerca_normativa, la ricerca la fa il codice (vedi `nodo_modello`).
+PAROLE_NORMATIVA = re.compile(
+    r"\b(norm[ae]|normativ\w*|obblig\w*|prev(?:ede|edono|ist[oaie])|decret\w*|d\.\s?lgs|articol[oi]|art\.|"
+    r"legg[ei]|accord[oi]|prescri\w*|sanzion\w*|requisit\w*|allegat[oi])", re.IGNORECASE)
+MAX_CARATTERI_RICERCA_FORZATA = 300
+
+
+def domanda_di_normativa(testo: str) -> bool:
+    return bool(PAROLE_NORMATIVA.search(testo or ""))
+
 
 class Stato(TypedDict, total=False):
     messaggi: list[dict]          # cronologia nel formato OpenAI (system, user, assistant, tool)
@@ -52,6 +64,8 @@ class Stato(TypedDict, total=False):
     testo: str | None             # testo dell'ultima risposta del modello
     registro: list[dict]          # strumenti invocati, per il campo "strumenti" di /chat
     passaggi: list[dict]          # passaggi restituiti da cerca_normativa in questa richiesta
+    domanda: str                  # ultimo messaggio dell'utente (per la ricerca forzata)
+    ricerca_forzata: bool         # il codice ha già chiamato cerca_normativa al posto del modello
     schede: list[dict]            # dipendenti trovati da registro_formazione, con le scadenze calcolate
     iterazioni: int               # chiamate al modello fatte
     correzioni: int               # correzioni delle citazioni chieste al modello
@@ -106,13 +120,40 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                                                    "secondi per la richiesta.") from None
             raise
         log.info("chiamata al modello n. %d: %d ms, %d tool call", iterazioni + 1, r.durata_ms, len(r.chiamate))
+        domanda = stato.get("domanda") or stato["messaggi"][-1]["content"]
+        chiamate = [{"id": c.id, "nome": c.nome, "argomenti_grezzi": c.argomenti_grezzi} for c in r.chiamate]
+        messaggio, testo, forzata = r.come_messaggio(), r.testo, False
+        if serve_ricerca_forzata(stato, chiamate, domanda):
+            # Ricerca forzata: nei casi di prova il modello 7B, davanti a domande su atti diversi dal decreto
+            # (es. "accordo Stato-Regioni 2025"), rispondeva senza cercare nonostante la regola 1 del prompt
+            # (3 giri di correzione del prompt senza risultato). La risposta senza ricerca si scarta: il codice
+            # chiama cerca_normativa con la domanda dell'utente e il modello risponde sui risultati.
+            log.info("domanda di normativa senza ricerca: cerca_normativa chiamata dal codice")
+            argomenti = {"query": domanda[:MAX_CARATTERI_RICERCA_FORZATA], "k": 3}
+            chiamate = [{"id": f"ricerca_forzata_{iterazioni + 1}", "nome": "cerca_normativa",
+                         "argomenti_grezzi": json.dumps(argomenti, ensure_ascii=False)}]
+            messaggio = {"role": "assistant", "content": "", "tool_calls": [
+                {"id": c["id"], "type": "function", "function": {"name": c["nome"], "arguments": c["argomenti_grezzi"]}}
+                for c in chiamate]}
+            testo, forzata = None, True
         return {
-            "messaggi": [*stato["messaggi"], r.come_messaggio()],
-            "chiamate": [{"id": c.id, "nome": c.nome, "argomenti_grezzi": c.argomenti_grezzi} for c in r.chiamate],
-            "testo": r.testo,
+            "messaggi": [*stato["messaggi"], messaggio],
+            "chiamate": chiamate,
+            "testo": testo,
+            "domanda": domanda,
+            "ricerca_forzata": stato.get("ricerca_forzata", False) or forzata,
             "iterazioni": iterazioni + 1,
             "durate_modello_ms": [*stato.get("durate_modello_ms", []), r.durata_ms],
         }
+
+    def serve_ricerca_forzata(stato: Stato, chiamate: list[dict], domanda: str) -> bool:
+        """Vero se il modello dà la risposta finale a una domanda di normativa senza aver mai cercato."""
+        return (not chiamate and "cerca_normativa" in nomi_validi and not stato.get("ricerca_forzata")
+                and not stato.get("correzioni")
+                and all(s["nome"] != "cerca_normativa" for s in stato.get("registro", []))
+                and domanda_di_normativa(domanda)
+                and stato.get("iterazioni", 0) + 1 < imp.max_iterazioni
+                and scadenza - time.monotonic() > MARGINE_CORREZIONE_SECONDI)
 
     async def aggiungi_scadenze(risultato: dict, registro: list[dict]) -> dict:
         """Calcola nel codice, con calcola_scadenza via MCP, la scadenza di ogni corso con validità.

@@ -250,6 +250,54 @@ def test_citazione_senza_ricerca_chiede_di_cercare(apri_strumenti, imp):
         return strumento(chiamata("cerca_normativa", query="formazione carrello elevatore"))
     modello = ModelloFinto(finale("Lo dice l'art. 36, comma 4."), dopo_correzione,
                            finale("Serve formazione specifica (art. 73, comma 4)."))
-    r = esegui_sync(chat("Obblighi per il carrello?"), modello, apri_strumenti, imp)
+    r = esegui_sync(chat("Cosa serve per il carrello?"), modello, apri_strumenti, imp)
     assert [s["nome"] for s in r["strumenti"]] == ["cerca_normativa"]
     assert [f["sezione"] for f in r["fonti"]] == ["art. 73, comma 4"] and "Attenzione" not in r["risposta"]
+
+
+def test_domanda_di_normativa_senza_ricerca_la_ricerca_la_fa_il_codice(apri_strumenti, imp):
+    """Caso 4 reale: il modello risponde senza cercare; il codice chiama cerca_normativa con la domanda."""
+    domanda = "Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi di formazione?"
+
+    def sui_risultati(messaggi):
+        assert messaggi[-2]["tool_calls"][0]["function"]["name"] == "cerca_normativa"
+        assert "senza cercare" not in str(messaggi)   # la risposta scartata non resta nella cronologia
+        return finale("L'informazione non è presente nei documenti disponibili.")
+
+    modello = ModelloFinto(finale("Risposta data senza cercare."), sui_risultati)
+    r = esegui_sync(chat(domanda), modello, apri_strumenti, imp)
+    assert [s["nome"] for s in r["strumenti"]] == ["cerca_normativa"]
+    assert r["strumenti"][0]["argomenti"] == {"query": domanda, "k": 3}
+    assert "non è presente" in r["risposta"] and r["errore"] is None and len(modello.ricevuti) == 2
+
+
+@pytest.mark.parametrize("domanda", ["Mi dai la ricetta della carbonara?", "La formazione di Anna Verdi è ancora valida?",
+                                     "Il dipendente Neri è in regola con la formazione?", "Paolo"])
+def test_nessuna_ricerca_forzata_fuori_dalla_normativa(apri_strumenti, imp, domanda):
+    modello = ModelloFinto(finale("Risposta."))
+    r = esegui_sync(chat(domanda), modello, apri_strumenti, imp)
+    assert r["strumenti"] == [] and len(modello.ricevuti) == 1
+
+
+def test_ricerca_forzata_una_sola_volta(apri_strumenti, imp):
+    """Se dopo la ricerca forzata il modello risponde ancora senza cercare, la risposta resta quella."""
+    modello = ModelloFinto(finale("Senza cercare."), finale("Ancora niente."))
+    r = esegui_sync(chat("Quali obblighi ha il preposto?"), modello, apri_strumenti, imp)
+    assert [s["nome"] for s in r["strumenti"]] == ["cerca_normativa"] and len(modello.ricevuti) == 2
+
+
+def test_ricerca_forzata_non_se_il_modello_ha_cercato(apri_strumenti, imp):
+    modello = ModelloFinto(strumento(chiamata("cerca_normativa", query="obblighi formazione")), finale("Fatto."))
+    r = esegui_sync(chat("Quali obblighi ha il datore di lavoro?"), modello, apri_strumenti, imp)
+    assert [s["nome"] for s in r["strumenti"]] == ["cerca_normativa"] and len(modello.ricevuti) == 2
+
+
+def test_parole_della_normativa():
+    from agent.grafo import domanda_di_normativa
+    for si in ["Quali obblighi ha il datore di lavoro sulla formazione dei lavoratori?",
+               "Cosa prevede l'accordo Stato-Regioni del 2025?", "Cosa dice l'art. 37?", "Che sanzioni ci sono?",
+               DOMANDA_BIANCHI]:
+        assert domanda_di_normativa(si), si
+    for no in ["Il signor Rossi ha il corso antincendio?", "La formazione di Anna Verdi è ancora valida?", "Paolo",
+               "Mi dai la ricetta della carbonara?"]:
+        assert not domanda_di_normativa(no), no

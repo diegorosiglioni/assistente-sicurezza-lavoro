@@ -107,3 +107,26 @@ def test_chiarimento_senza_punto_interrogativo_va_bene():
         return r
     caso6 = [c for c in ec.CASI if c.numero == 6]
     assert ec.esegui_casi(senza_domanda, caso6)[0].esito == "✅"
+
+
+def test_riprendi_continua_lo_stesso_report(tmp_path, monkeypatch):
+    import json
+    inviati = []
+
+    def finto_http(url, timeout):
+        def invia(corpo):
+            inviati.append(corpo["messaggi"][-1]["contenuto"])
+            return agente_ideale(corpo)
+        return invia
+    monkeypatch.setattr(ec, "invia_http", finto_http)
+    base = ["--url", "http://x", "--data-riferimento", "2026-12-13", "--modello", "qwen"]
+    assert ec.main([*base, "--solo", "1", "2", "--cartella", str(tmp_path)]) == 0
+    (json_path,) = tmp_path.glob("casi_*.json")
+    assert ec.main([*base, "--riprendi", str(json_path)]) == 0
+    assert len(inviati) == 8 and inviati.count(inviati[0]) == 1       # i casi 1 e 2 non si ripetono
+    grezzi, risultati = ec.carica_risultati(json_path)
+    assert [(e.caso.numero, e.turno) for e in risultati] == [(1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (6, 2), (7, 1)]
+    assert all(e.esito == "✅" for e in risultati) and grezzi["modello"] == "qwen"
+    assert len(list(tmp_path.glob("casi_*.md"))) == 1                  # un solo report
+    assert ec.main([*base[:2], "--data-riferimento", "2026-12-14", "--riprendi", str(json_path)]) == 2
+    json.loads(json_path.read_text(encoding="utf-8"))
