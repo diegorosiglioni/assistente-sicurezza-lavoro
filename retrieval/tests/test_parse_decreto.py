@@ -57,6 +57,13 @@ def test_allegati_come_nel_contratto(decreto: Decreto) -> None:
     assert [a.numero for a in decreto.allegati] == ALLEGATI_VALIDI
 
 
+def test_versione_del_file_vero(decreto: Decreto) -> None:
+    # Data del consolidato letta a mano nell'XML (act/meta/identification/FRBRExpression/FRBRdate), non la
+    # 2008-04-09 di FRBRWork (decreto originale). Oggi tutti i 56 FRBRExpression del file (atto e allegati)
+    # hanno questa stessa data: qui il percorso esplicito non si distingue, protegge da file futuri.
+    assert decreto.versione == "2026-04-07"
+
+
 def test_numero_articoli(decreto: Decreto) -> None:
     assert len(decreto.articoli) == 321
     # 6 articoli "ARTICOLO ABROGATO" (contati sul file il 2026-12-01; il design diceva 8 per errore).

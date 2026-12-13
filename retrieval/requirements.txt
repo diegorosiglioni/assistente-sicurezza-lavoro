@@ -1,0 +1,11 @@
+# Dipendenze del retrieval, servono in due container:
+# - "ingest" (retrieval/ingest/index.py), che scrive i frammenti in Qdrant;
+# - "mcp_server" di Federica, che importa retrieval/search.py (cerca_normativa).
+# qdrant-client: il database vettoriale. httpx: la chiamata a /v1/embeddings di LM Studio.
+# Versioni FISSATE (2026-12-13, proposta di Federica): i due container installano esattamente le stesse.
+# qdrant-client come in mcp_server/requirements.txt; httpx come quella oggi nel container mcp_server (lì arriva
+# come dipendenza di mcp). qdrant-client 1.20.1 è compatibile con Qdrant v1.20.3 (Compose) e ha
+# i metadati della collezione (create_collection(metadata=...), dalla 1.16), dove index.py registra modello di
+# embedding e versione del testo.
+qdrant-client==1.20.1
+httpx==0.29.0

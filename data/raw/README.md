@@ -14,6 +14,13 @@ URL di download esatto:
 
 SHA-256: `cbdda505165a15b7100ac7426bd61a76e430813cdd69a8cb9ba0d14dd95ceff7`
 
+La colonna "Ultima modifica incorporata" è il campo **`versione`** di ogni frammento restituito da
+`cerca_normativa` (e uno dei metadati della collezione Qdrant). Il parser (`retrieval/ingest/parse.py`) la legge
+dall'XML in `act/meta/identification/FRBRExpression/FRBRdate`, attributo `date`. Attenzione: nel file ci sono
+altri `FRBRdate`, quello di `FRBRWork` è la data del decreto originale (`2008-04-09`) e ogni allegato ha il
+proprio `FRBRExpression`; per questo si usa il percorso esplicito. La data di vigenza (`2026-11-30`) invece non
+è nell'XML: è il parametro `dataVigenza` dell'URL di download.
+
 ## Perché XML Akoma Ntoso e non PDF o HTML
 
 - **PDF**: perde la struttura e mescola intestazioni di pagina e sillabazioni al testo.
