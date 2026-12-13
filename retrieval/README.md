@@ -111,14 +111,16 @@ coseno, prima dell'eventuale riordino). Numeri e motivi in [`docs/valutazione-ri
 | LM Studio o Qdrant spenti, una variabile mancante, collezione non ancora creata ("eseguire l'ingestion"), collezione calcolata con un modello diverso da `EMBEDDING_MODEL` o senza modello registrato (il messaggio mostra i due nomi e dice di rifare l'ingestion), vettori di dimensione diversa | `SERVIZIO_NON_DISPONIBILE` |
 
 Limiti noti: durante una ricreazione della collezione (`index.py --ricrea`) la ricerca vede una collezione
-parziale o assente; il client Qdrant si crea a ogni chiamata (semplice; da tenere in cache solo se le query di
-prova mostrano lentezza).
+parziale o assente; il client Qdrant si crea a ogni chiamata (semplice): costa ~0,2 s su ~0,67 s di una ricerca
+(misurato il 2026-12-10 e 11, `docs/valutazione-ricerca.md` §6), lasciato così.
 
 ## Reranker (esperimento)
 
-Design: [`docs/2026-12-11-reranker-design.md`](docs/2026-12-11-reranker-design.md). È un **esperimento da
-misurare** (compito 8, fase 4): si accende solo a mano, con una variabile d'ambiente; spento, `cerca_normativa` è
-esattamente quella descritta sopra.
+Design: [`docs/2026-12-11-reranker-design.md`](docs/2026-12-11-reranker-design.md). È un **esperimento**,
+misurato il 2026-12-11 (compito 8, fase 4; confronto in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md),
+§7): si accende solo a mano, con una variabile d'ambiente; spento, `cerca_normativa` è esattamente quella descritta
+sopra. Nella demo e nei container è **spento**; se accenderlo lo decide Diego dopo la misura delle query reali
+dell'agente (§8 dello stesso documento).
 
 **Cosa fa.** La ricerca confronta due vettori calcolati separatamente: domanda e frammento non si "vedono" mai
 insieme. Un **reranker** (cross-encoder, qui `bge-reranker-v2-m3`) legge domanda e frammento **insieme** e dà un
@@ -149,7 +151,8 @@ token). `127.0.0.1` e non `localhost`: su Windows `localhost` prova prima IPv6 e
 4. `punteggio` = **voto del reranker** passato per la sigmoide (llama-server dà voti grezzi, anche negativi: la
    sigmoide li porta in 0..1, come vuole il contratto), arrotondato a 2 decimali. Attenzione: un passaggio può
    avere `punteggio` **sotto la soglia** (es. 0,01): ha superato la soglia sul coseno, ed è il reranker a
-   giudicarlo poco pertinente. Una soglia sui voti si decide nella fase 4.
+   giudicarlo poco pertinente. Una soglia sui voti **non c'è**: nella fase 4 nessuna separa le domande coperte
+   dalle estranee (coperte con l'atteso al 1° posto anche a 0,04; `docs/valutazione-ricerca.md`, §7.3).
 
 Il formato della risposta non cambia. Se il reranker non risponde (spento, errore HTTP, timeout di 60 s, risposta
 malformata): `SERVIZIO_NON_DISPONIBILE` con "reranker" e l'indirizzo nel messaggio, **senza ripiego** sull'ordine
@@ -159,8 +162,8 @@ del coseno (un ripiego silenzioso falserebbe la misura).
 Federica) `RERANK_BASE_URL` non c'è, quindi il reranker è **spento**; anche nei test (`conftest.py` la toglie a
 ogni test).
 
-**Tempi** (portatile di Diego): ~7 s per i 50 candidati con Vulkan, ~20 s sul solo processore; la ricerca senza
-reranker ~0,65 s.
+**Tempi** (portatile di Diego): ~7 s per i 50 candidati con Vulkan, ~20 s sul solo processore. Nella misura della
+fase 4 (31 casi, Vulkan): **9,8 s** a ricerca in media (massimo 15,3 s) con il reranker, **0,67 s** senza.
 
 **Limiti.** Il reranker riordina solo i candidati che riceve: un frammento oltre il 50° per coseno (es. l'art. 73
 per "formazione carrello elevatore", 122°) resta perso.
@@ -540,12 +543,12 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       [`docs/2026-12-08-commi-incollati-piano.md`](docs/2026-12-08-commi-incollati-piano.md))
 - [x] chunking e metadati (`ingest/chunk.py`, 182 test verdi in tutto; piano:
       [`docs/2026-12-08-chunk-piano.md`](docs/2026-12-08-chunk-piano.md)); i formati di `id` e `fonte` di
-      lettere e parti aspettano l'approvazione della PR #4 sul contratto
+      lettere e parti sono nel contratto (PR #4, unita)
 - [x] embedding e indicizzazione (`embedding.py`, `ingest/index.py`) e ricerca vera con filtri, soglia ed
       errori (`search.py`): 204 test verdi senza servizi, più 4 sul sistema vero (saltati senza servizi);
       piano: [`docs/2026-12-08-indicizzazione-ricerca-piano.md`](docs/2026-12-08-indicizzazione-ricerca-piano.md);
-      prova sul sistema vero fatta il 2026-12-09 (2.322 punti, 4 test verdi); soglia 0,35 ricontrollata,
-      da fissare nel compito 8
+      prova sul sistema vero fatta il 2026-12-09 (2.322 punti, 4 test verdi); soglia 0,35, definitiva dal
+      2026-12-13 (compito 8)
 - [x] Dockerfile reale del servizio `ingest` con attesa di Qdrant (217 test verdi senza servizi; piano:
       [`docs/2026-12-09-ingest-docker-piano.md`](docs/2026-12-09-ingest-docker-piano.md)); provato il 2026-12-09
       con `docker compose`: ingestion completa nel container in 6 min 40 s, poi 4 test sul sistema vero verdi.
@@ -553,7 +556,7 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       rifà la collezione se cambiano, `cerca_normativa` rifiuta una collezione calcolata con un altro modello
       (238 test verdi senza servizi; piano:
       [`docs/2026-12-10-metadati-versione-modello-piano.md`](docs/2026-12-10-metadati-versione-modello-piano.md));
-      campo `versione` nel contratto sul branch `docs/contratto-versione` (PR da aprire)
+      campo `versione` nel contratto (PR #11, unita)
 - [ ] compito 8, valutazione della ricerca e prova del reranker (design:
       [`docs/2026-12-09-valutazione-ricerca-design.md`](docs/2026-12-09-valutazione-ricerca-design.md)):
       - [x] fase 1, misura della ricerca di oggi (`valutazione/`; piano:
@@ -565,4 +568,6 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
             `reranker` nella valutazione; design:
             [`docs/2026-12-11-reranker-design.md`](docs/2026-12-11-reranker-design.md)); 307 test verdi senza
             servizi, più 5 sul sistema vero (il quinto è il reranker)
-      - [ ] fase 4: misure `base` e `reranker` dello stesso giorno, confronto e scelta
+      - [ ] fase 4: misure `base` e `reranker` dello stesso giorno (fatte il 2026-12-11) e confronto
+            (commentato in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §7); restano la misura
+            delle query reali dell'agente e la scelta sul reranker (§8)
