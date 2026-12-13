@@ -1,0 +1,5 @@
+# Dipendenze solo per lo sviluppo (test). I test usano anche mcp_server in-process.
+-r requirements.txt
+-r ../mcp_server/requirements.txt
+pytest>=8
+httpx==0.29.0             # TestClient di FastAPI/Starlette

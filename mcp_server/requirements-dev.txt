@@ -1,0 +1,2 @@
+# Dipendenze solo per lo sviluppo (test). Non servono nel container del servizio.
+pytest>=8

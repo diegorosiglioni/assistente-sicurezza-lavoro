@@ -1,0 +1,6 @@
+# Dipendenze del servizio agent (versioni fissate).
+langgraph==1.3.2          # grafo dell'agente
+openai==3.66.0            # client dell'API compatibile OpenAI di LM Studio
+mcp==2.3.0                # client MCP (streamable HTTP) verso mcp_server
+fastapi==0.167.0          # API HTTP: POST /chat, GET /health
+uvicorn==0.56.0
