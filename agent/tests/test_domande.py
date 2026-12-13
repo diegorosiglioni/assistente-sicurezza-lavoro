@@ -43,3 +43,27 @@ def test_risposta_atto_esterno():
     assert testo.startswith(FRASE_ATTO_ESTERNO) and "- **art. 37, comma 2**: «La durata" in testo
     assert "…»" in testo and sezioni == "art. 37, comma 2"
     assert risposta_atto_esterno([]) == (FRASE_ATTO_ESTERNO, "")
+
+
+
+def test_testo_domanda():
+    from agent.domande import testo_domanda
+    assert testo_domanda(["Quali obblighi ha il datore di lavoro?"]) == "Quali obblighi ha il datore di lavoro?"
+    assert testo_domanda(["Il signor Rossi ha il corso antincendio?", "Paolo"]) == \
+        "Il signor Rossi ha il corso antincendio? Paolo"
+    assert testo_domanda(["Paolo"]) == "Paolo"
+    assert testo_domanda(["Prima domanda lunga abbastanza", "Seconda domanda anche lei lunga"]) == \
+        "Seconda domanda anche lei lunga"
+    assert testo_domanda([]) == ""
+
+
+def test_nome_nella_conversazione():
+    from agent.domande import nome_nella_conversazione as nome
+    assert nome("Niccolò Fabbri", ["Niccolo FABBRI è in regola?"])          # accenti e maiuscole
+    assert nome("Fabbri", ["Fabbrì?"])
+    assert nome("D007", ["e d007?"])
+    assert nome("Paolo Rossi", ["Il signor Rossi?", "Paolo"])               # parole in messaggi diversi
+    assert nome("signor Bianchi", ["Bianchi è in regola?"])                 # cortesia ignorata
+    assert not nome("Doe John", ["Chi usa i carrelli elevatori deve avere un corso?"])
+    assert not nome("Paolo Rossi", ["Il signor Rossi?"])                    # "Paolo" non detto dall'utente
+    assert not nome("", ["Rossi"]) and not nome("signor", ["signor Rossi"])

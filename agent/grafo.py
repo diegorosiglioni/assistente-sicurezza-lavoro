@@ -70,6 +70,7 @@ class Stato(TypedDict, total=False):
     domanda: str                  # ultimo messaggio dell'utente (per la ricerca forzata)
     ricerca_forzata: bool         # il codice ha già chiamato cerca_normativa al posto del modello
     ambigui: list[dict]           # NOME_AMBIGUO ricevuti: {"richiesta", "candidati"}
+    messaggi_utente: list[str]    # tutti i messaggi dell'utente della conversazione (per i controlli deterministici)
     schede: list[dict]            # dipendenti trovati da registro_formazione, con le scadenze calcolate
     iterazioni: int               # chiamate al modello fatte
     correzioni: int               # correzioni delle citazioni chieste al modello
@@ -124,7 +125,7 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                                                    "secondi per la richiesta.") from None
             raise
         log.info("chiamata al modello n. %d: %d ms, %d tool call", iterazioni + 1, r.durata_ms, len(r.chiamate))
-        domanda = stato.get("domanda") or stato["messaggi"][-1]["content"]
+        domanda = stato.get("domanda") or domanda_corrente(stato)
         chiamate = [{"id": c.id, "nome": c.nome, "argomenti_grezzi": c.argomenti_grezzi} for c in r.chiamate]
         messaggio, testo, forzata = r.come_messaggio(), r.testo, False
         if serve_ricerca_forzata(stato, chiamate, domanda):
@@ -185,8 +186,21 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
         dipendente["corsi"] = corsi
         return {**risultato, "dipendente": dipendente}
 
+    def domanda_corrente(stato: Stato) -> str:
+        """Domanda dell'utente (con la precedente se l'ultima è un seguito corto)."""
+        utente = stato.get("messaggi_utente") or [m["content"] for m in stato["messaggi"] if m["role"] == "user"][-1:]
+        return domande.testo_domanda(utente)
+
+    def ricerca_non_pertinente(stato: Stato, domanda: str, registro: list[dict]) -> bool:
+        """Domanda solo sul registro (caso 6.2): nessuna parola di normativa e la richiesta riguarda un dipendente."""
+        dipendente = any(x["nome"] == "registro_formazione" for x in registro) \
+            or any(c["nome"] == "registro_formazione" for c in stato.get("chiamate", []))
+        return dipendente and not domanda_di_normativa(domanda)
+
     async def nodo_strumenti(stato: Stato) -> Stato:
         messaggi = list(stato["messaggi"])
+        domanda = domanda_corrente(stato)
+        messaggi_utente = stato.get("messaggi_utente") or [domanda]
         registro = list(stato.get("registro", []))
         passaggi = list(stato.get("passaggi", []))
         schede = list(stato.get("schede", []))
@@ -206,16 +220,19 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                     risultato = {"errore": {"codice": "STRUMENTO_SCONOSCIUTO",
                                             "messaggio": f"Lo strumento {c['nome']} non esiste. "
                                                          f"Strumenti disponibili: {', '.join(sorted(nomi_validi))}."}}
-                elif c["nome"] == "calcola_scadenza" and argomenti_scadenza_vuoti(argomenti):
-                    # Chiamata bloccata: non parte e non compare tra gli strumenti invocati.
-                    log.info("calcola_scadenza bloccata, argomenti vuoti: %s", argomenti)
-                    risultato = {"errore": {"codice": "ARGOMENTI_NON_VALIDI", "messaggio":
-                                            "Servono data_corso e validita_anni. Le scadenze dei corsi del registro "
-                                            "sono già calcolate dal sistema."}}
+                elif bloccata := motivo_blocco(stato, c["nome"], argomenti, domanda, messaggi_utente, registro):
+                    # Chiamata bloccata dal codice: non parte e non compare tra gli strumenti invocati;
+                    # il modello riceve l'errore con l'indicazione di cosa fare.
+                    log.info("%s bloccata (%s): %s", c["nome"], bloccata["codice"], argomenti)
                     messaggi.append({"role": "tool", "tool_call_id": c["id"],
-                                     "content": per_il_modello(c["nome"], risultato)})
+                                     "content": per_il_modello(c["nome"], {"errore": bloccata})})
                     continue
                 else:
+                    if c["nome"] == "cerca_normativa" and domanda:
+                        # (a) La query è la domanda dell'utente; i filtri e k scelti dal modello restano.
+                        if argomenti.get("query") != domanda[:MAX_CARATTERI_RICERCA_FORZATA]:
+                            log.info("query del modello %r sostituita con la domanda dell'utente", argomenti.get("query"))
+                        argomenti = {**argomenti, "query": domanda[:MAX_CARATTERI_RICERCA_FORZATA]}
                     risultato = await strumenti.chiama(c["nome"], argomenti, timeout=tempo_residuo())
             durata = int((time.monotonic() - inizio) * 1000)
             registro.append({"nome": c["nome"], "argomenti": argomenti, "esito": esito(c["nome"], risultato),
@@ -256,13 +273,34 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
             testo = f"{testo}\n\n{elenco_candidati(stato['ambigui'])}"
         return {"risposta": citazioni.con_avvertenza(testo), "fonti": fonti, "da_correggere": False}
 
+    def motivo_blocco(stato: Stato, nome: str, argomenti: dict, domanda: str, messaggi_utente: list[str],
+                      registro: list[dict]) -> dict | None:
+        """Errore da dare al modello se la chiamata non deve partire, altrimenti None. Regole deterministiche:
+
+        - calcola_scadenza senza data o validità (caso 6.1);
+        - registro_formazione con un dipendente che l'utente non ha nominato (nome inventato dal modello);
+        - cerca_normativa su una domanda solo di registro (caso 6.2).
+        """
+        if nome == "calcola_scadenza" and argomenti_scadenza_vuoti(argomenti):
+            return {"codice": "ARGOMENTI_NON_VALIDI", "messaggio": "Servono data_corso e validita_anni. Le scadenze "
+                    "dei corsi del registro sono già calcolate dal sistema."}
+        if nome == "registro_formazione" and not domande.nome_nella_conversazione(
+                str(argomenti.get("dipendente", "")), messaggi_utente):
+            return {"codice": "DIPENDENTE_NON_INDICATO", "messaggio": f"L'utente non ha nominato il dipendente "
+                    f"'{argomenti.get('dipendente', '')}'. Non cercare nel registro: chiedi all'utente di quale "
+                    "dipendente parla (nome e cognome o ID)."}
+        if nome == "cerca_normativa" and ricerca_non_pertinente(stato, domanda, registro):
+            return {"codice": "RICERCA_NON_NECESSARIA", "messaggio": "La domanda riguarda solo il registro della "
+                    "formazione: rispondi con i dati del registro, senza cercare nella normativa."}
+        return None
+
     async def nodo_atto_esterno(stato: Stato) -> Stato:
         """Domanda su un atto diverso dal D.Lgs. 81/2008: risposta costruita dal codice, senza il modello.
 
         Si cerca comunque nel decreto (con la domanda dell'utente) per mostrare i passaggi collegati, dichiarati
         come testo del decreto: così nessun testo viene attribuito all'atto richiesto (caso 4).
         """
-        domanda = stato["messaggi"][-1]["content"]
+        domanda = domanda_corrente(stato)
         registro: list[dict] = []
         passaggi: list[dict] = []
         if "cerca_normativa" in nomi_validi:
@@ -306,7 +344,8 @@ async def esegui(messaggi_chat: list[dict], modello: Modello,
     """Esegue l'agente su una conversazione e restituisce il corpo della risposta di /chat. Non solleva eccezioni."""
     inizio = time.monotonic()
     scadenza = inizio + imp.scadenza_secondi
-    stato: Stato = {"messaggi": prepara_messaggi(messaggi_chat, oggi or date.today())}
+    stato: Stato = {"messaggi": prepara_messaggi(messaggi_chat, oggi or date.today()),
+                    "messaggi_utente": [m["contenuto"] for m in messaggi_chat if m["ruolo"] == "utente"]}
     ultimo: dict[str, Any] = {}
     try:
         async with asyncio.timeout(imp.scadenza_secondi):

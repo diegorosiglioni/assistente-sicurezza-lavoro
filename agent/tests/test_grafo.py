@@ -37,9 +37,9 @@ def test_caso_combinato_bianchi(apri_strumenti, imp):
         assert registro["dipendente"]["esito_attrezzature"]["carrello elevatore"].startswith("NON in regola")
         generale = next(c for c in registro["dipendente"]["corsi"] if c["tipo"] == "Formazione generale")
         assert generale["scadenza"] == "nessuna (non scade)"   # validita_anni null: nessun calcolo
-        assert "art. 73, comma 4" in [r["fonte"] for r in normativa["risultati"]]
+        assert "art. 71, comma 7" in [r["fonte"] for r in normativa["risultati"]]
         return finale("**No**: il corso carrello elevatore di Mario Bianchi è **scaduto**.\n\n"
-                      "La norma (art. 73, comma 4) richiede una formazione adeguata e specifica.")
+                      "La norma (art. 71, comma 7) richiede una formazione adeguata e specifica.")
 
     # Regola 8 del prompt: registro e normativa nella stessa risposta del modello.
     modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Bianchi"),
@@ -54,7 +54,10 @@ def test_caso_combinato_bianchi(apri_strumenti, imp):
     assert r["strumenti"][0]["argomenti"] == {"dipendente": "Bianchi"}
     assert {s["argomenti"]["validita_anni"] for s in r["strumenti"][1:3]} == {5}
     assert len(modello.ricevuti) == 2                          # due sole chiamate al modello
-    assert [(f["documento"], f["sezione"]) for f in r["fonti"]] == [("D.Lgs. 81/2008", "art. 73, comma 4")]
+    assert [(f["documento"], f["sezione"]) for f in r["fonti"]] == [("D.Lgs. 81/2008", "art. 71, comma 7")]
+    # (a) La query è la domanda dell'utente, non quella scelta dal modello. Il retrieval finto (parole in
+    # comune) con la domanda intera trova l'art. 71, comma 7; quello vero è provato a mano su /chat.
+    assert r["strumenti"][3]["argomenti"] == {"query": DOMANDA_BIANCHI}
     assert r["fonti"][0]["url"].startswith("https://www.normattiva.it/")
     assert r["risposta"].endswith(AVVERTENZA) and "scaduto" in r["risposta"]
     # Tabella del registro aggiunta dal codice, prima dell'avvertenza.
@@ -346,7 +349,7 @@ def test_nome_ambiguo_elenco_dei_candidati_e_scadenze_vuote_bloccate(apri_strume
 def test_nessun_elenco_candidati_se_il_dipendente_e_stato_trovato(apri_strumenti, imp):
     modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Rossi")),
                            strumento(chiamata("registro_formazione", dipendente="Paolo Rossi")), finale("Paolo ok."))
-    r = esegui_sync(chat("Rossi antincendio?"), modello, apri_strumenti, imp)
+    r = esegui_sync(chat("Rossi antincendio?", "Quale Rossi?", "Paolo"), modello, apri_strumenti, imp)
     assert "più dipendenti" not in r["risposta"] and "Paolo Rossi (D003)" in r["risposta"]
 
 
@@ -354,3 +357,70 @@ def test_calcola_scadenza_con_argomenti_validi_non_bloccata(apri_strumenti, imp)
     modello = ModelloFinto(strumento(chiamata("calcola_scadenza", data_corso="2021-03-15", validita_anni=5)), finale("ok"))
     r = esegui_sync(chat("Scadenza di un corso del 2021-03-15 di 5 anni?"), modello, apri_strumenti, imp)
     assert [s["esito"] for s in r["strumenti"]] == ["ok"]
+
+
+
+# --- (a) query = domanda dell'utente, (b) nomi dell'utente, caso 6.2 ---------------------------------------
+
+def _messaggi_tool(modello: ModelloFinto, chiamata_n: int) -> list[dict]:
+    return [json.loads(m["content"]) for m in modello.ricevuti[chiamata_n] if m["role"] == "tool"]
+
+
+def test_query_e_la_domanda_dell_utente_e_i_filtri_restano(apri_strumenti, imp):
+    domanda = "Quali obblighi di formazione sono previsti per i lavoratori che usano i carrelli elevatori?"
+    modello = ModelloFinto(strumento(chiamata("cerca_normativa", query="carrelli elevatori", titolo="III", k=2)),
+                           finale("Ecco."))
+    r = esegui_sync(chat(domanda), modello, apri_strumenti, imp)
+    assert r["strumenti"][0]["argomenti"] == {"query": domanda, "titolo": "III", "k": 2}
+
+
+def test_query_con_la_domanda_precedente_se_l_ultima_e_corta(apri_strumenti, imp):
+    modello = ModelloFinto(strumento(chiamata("cerca_normativa", query="dirigente", allegato="VI")), finale("Ecco."))
+    r = esegui_sync(chat("Quali obblighi di formazione ha il preposto?", "Ecco gli obblighi.", "E il dirigente?"),
+                    modello, apri_strumenti, imp)
+    assert r["strumenti"][0]["argomenti"] == {
+        "query": "Quali obblighi di formazione ha il preposto? E il dirigente?", "allegato": "VI"}
+
+
+def test_registro_bloccato_con_un_nome_inventato(apri_strumenti, imp):
+    """Prova del 13/12: per una domanda sui carrelli il modello ha cercato nel registro "Doe John"."""
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Doe John")),
+                           finale("Di quale dipendente parli?"))
+    r = esegui_sync(chat("Chi usa i carrelli elevatori deve avere un corso?"), modello, apri_strumenti, imp)
+    assert r["strumenti"] == [] and r["errore"] is None
+    (bloccata,) = _messaggi_tool(modello, 1)
+    assert bloccata["errore"]["codice"] == "DIPENDENTE_NON_INDICATO"
+    assert "chiedi all'utente di quale dipendente parla" in bloccata["errore"]["messaggio"]
+
+
+@pytest.mark.parametrize("conversazione,dipendente", [
+    (("Il signor Rossi ha il corso antincendio?", "Quale Rossi?", "Paolo"), "Paolo Rossi"),   # in messaggi diversi
+    (("Com'è messo d007 con la formazione?",), "D007"),                                        # ID, minuscole
+    (("La formazione di ANNA VERDI è valida?",), "Verdi, Anna"),
+    (("Il dipendente Bianchi è in regola?",), "signor Bianchi"),                               # parola di cortesia
+])
+def test_registro_con_un_nome_scritto_dall_utente(apri_strumenti, imp, conversazione, dipendente):
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente=dipendente)), finale("Ecco."))
+    r = esegui_sync(chat(*conversazione), modello, apri_strumenti, imp)
+    assert r["strumenti"][0]["nome"] == "registro_formazione" and r["strumenti"][0]["argomenti"]["dipendente"] == dipendente
+
+
+def test_caso_6_2_niente_ricerca_su_una_domanda_di_registro(apri_strumenti, imp):
+    """Caso 6.2 del 13/12: dopo "Paolo" il modello cercava anche "addetto antincendio" nella normativa."""
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Paolo Rossi"),
+                                     chiamata("cerca_normativa", query="addetto antincendio", k=3)),
+                           finale("Paolo Rossi ha l'antincendio valido."))
+    r = esegui_sync(chat("Il signor Rossi ha il corso antincendio?", "Quale Rossi intendi?", "Paolo"),
+                    modello, apri_strumenti, imp)
+    assert "cerca_normativa" not in [s["nome"] for s in r["strumenti"]]
+    assert r["strumenti"][0]["nome"] == "registro_formazione"
+    bloccata = _messaggi_tool(modello, 1)[-1]
+    assert bloccata["errore"]["codice"] == "RICERCA_NON_NECESSARIA"
+    assert "Paolo Rossi (D003)" in r["risposta"]
+
+
+def test_ricerca_permessa_se_la_domanda_sul_dipendente_parla_di_norma(apri_strumenti, imp):
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Bianchi"),
+                                     chiamata("cerca_normativa", query="carrello")), finale("Ecco."))
+    r = esegui_sync(chat(DOMANDA_BIANCHI), modello, apri_strumenti, imp)
+    assert "cerca_normativa" in [s["nome"] for s in r["strumenti"]]
