@@ -4,6 +4,49 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentacinquesima sessione (2026-12-13): soglia definitiva, versioni fissate, merge di #4 e #12
+
+- **Repo** (`git fetch`, mattina): #4 e #12 senza revisioni; issue #8 senza risposte; #7 ferma (MERGEABLE).
+  Federica: branch nuovo `agent/tempi-e-scadenze` (`76b413e`, sopra `agent/docker-casi-prova`: ricerca forzata
+  di `cerca_normativa` nelle domande di normativa, correzioni deterministiche per atti esterni e nomi ambigui,
+  7 casi di prova del 13/12) con `agent/docs/integrazione.md` (integrazione **in locale** su `agent/integrazione`
+  da `origin/main`: contratto, agente, `origin/retrieval/indicizzazione`, app; provata senza conflitti) e
+  `agent/docs/messaggi-per-il-gruppo.md` (5 domande per Diego, segnate "da inviare"); `docs/contratto-agente-
+  strumenti` a `99a9a1e` (limiti 120/240/300 s, §1 invariata). Agente spento per tutta la sessione.
+- **Lo 0,45 che vedeva Federica**: è la copia vecchia di `.env.example` sul branch (da `feb2918`); la #12 non
+  tocca il file, il merge di prova con `main` dà 0,35 (`git merge-tree` + `git show <albero>:.env.example`).
+- **Misura dei punteggi per il caso 4 di Federica** (script nello scratchpad, `cerca_normativa` vera, soglia 0,
+  reranker spento): "accordo Stato-Regioni del 2025 sulla durata dei corsi" max 0,58 (riformulata 0,66: art. 37
+  c.2 e Allegato XXI, che è davvero un accordo Stato-Regioni sui corsi); "art. 2087 del codice civile" 0,44
+  (riformulata 0,47: artt. 21, 87, 60 per somiglianza di parole); controllo "Quanto deve durare la formazione dei
+  lavoratori?" 0,68. A parità di forma la prima supera 5 coperti su 12 (utente) e 3 su 12 (agente). Correzione
+  data a Diego: prima avevo detto "sopra metà delle coperte", detto senza aver guardato i numeri per caso.
+  Osservazione (non corretta): i frammenti-lettera dello stesso comma ripetono l'inizio del comma e su domande
+  generiche occupano più posti tra i primi 5 (art. 37 c.2 a, b, b-bis).
+- **Decisione di Diego**: soglia **0,35 definitiva** (scartate di nuovo 0,42 e 0,40). Motivi in
+  `valutazione-ricerca.md` §5: reranker spento nella demo e soglia comunque sul coseno; le non coperte (fino a
+  0,66) non si separano con nessuna soglia; alzarla toglierebbe solo i fuori tema con 2 centesimi di margine su
+  D05-u. Commit `1f17eea` (commento in `search.py`, README, §5).
+- **Versioni fissate** (minore 7 del compito 7, proposta di Federica, sì di Diego): `qdrant-client==1.20.1`,
+  `httpx==0.29.0`; nel venv installata la 1.20.1; suite verde, 4 test sul sistema vero verdi, immagine `ingest`
+  ricostruita con dentro `1.20.1 0.29.0`. Il file di Federica fissa solo `qdrant-client` (httpx le arriva con
+  `mcp`): il commento lo dice. Commit `09b0772`.
+- **Commento sulla issue #8** (testo mostrato prima, ok di Diego): risposte ai 5 punti di Federica (soglia, versioni,
+  caso 4 con i punteggi, PR da rivedere #4 e #12, cosa serve per l'integrazione: branch, `docker compose run --rm
+  ingest` ~7 min, `gpustack/bge-m3-GGUF` `bge-m3-Q8_0.gguf`, nome da `lms ls`), richiesta di avvisare quando
+  l'agente è acceso.
+- **Push** di `retrieval/indicizzazione` (ok di Diego): `343a807..09b0772`, #12 MERGEABLE CLEAN.
+- **Merge di Diego** (a mano, senza revisione): #4 → `c7619b4`, #12 → `c88dde4` (`origin/main`).
+- **Riallineamento**: `main` locale con `--ff-only` a `c88dde4`; suite su `main` 377 passed, 5 skipped; su `main`
+  `.env.example` 0.35 e i formati della #4 nel contratto. Cancellati in locale (`-d`) gli 8 branch uniti; su
+  GitHub (Diego: "cancella quello che decidi") gli stessi 8, dopo aver verificato che tutte le PR erano di Diego e
+  che `retrieval/chunking` e `retrieval/parsing-normattiva` non avevano commit non-merge fuori da `main`. Lasciato
+  `app/compose-ingest` (area di Gabriele). Branch nuovo `retrieval/chiusura-valutazione` da `main` per l'handoff.
+- **Ruling**: misura del caso 4 con forme "agente" scritte da noi in aggiunta alle due domande di Federica — costo:
+  sono nostre ipotesi, dette tali nel commento; handoff su un branch nuovo invece che su `main` — costo: nessuno.
+- **Resta**: misura vera delle query reali (agente acceso), decisione sul reranker, chiusura del compito 8,
+  descrizione della #12 non più aggiornabile (unita), pulizia `.superpowers/sdd/`, requisiti da spuntare.
+
 ## Trentaquattresima sessione (2026-12-12, sera): novità della repo e richiesta di revisione di #4 e #12
 
 - **Repo** (`git fetch`): #4 e #12 senza revisioni né commenti (MERGEABLE CLEAN); issue #8 con il solo commento

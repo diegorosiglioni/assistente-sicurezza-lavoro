@@ -185,3 +185,14 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   GitHub e come si verifica in locale che una PR (la #7) non ha conflitti con `main`; perché il commento con la
   richiesta di revisione va su una sola PR e cita anche la #4; perché il piano di riserva ("unite senza
   revisione") va scritto prima e non dopo il merge.
+- **soglia definitiva, versioni fissate e riallineamento** (trentacinquesima sessione): perché la soglia si applica
+  a ogni frammento e quando diventa `vuoto`; perché "accordo Stato-Regioni del 2025" ha lo stesso punteggio di una
+  domanda vera (Allegato XXI, l'anno che l'embedding non pesa) e perché la soglia non la può scartare; perché
+  "art. 2087 del codice civile" arriva a 0,44 (somiglianza di parole); perché i confronti di punteggio si fanno a
+  parità di forma (utente con utente, agente con agente); perché 0,42 lascerebbe solo 2 centesimi di margine e
+  perché perdere un passaggio giusto costa più di uno debole; perché lo 0,45 sul branch non arrivava in `main`
+  (copia vecchia di un file condiviso che la PR non tocca) e come lo si verifica con `git merge-tree`; perché
+  fissare le versioni (`==`) e non lasciare `>=`, e perché si ricostruisce anche l'immagine di `ingest`; perché
+  il push va fatto prima del merge; cosa fanno `git pull --ff-only` e `git branch -d` (e perché rifiuta un branch
+  non unito); come si verifica che un branch a pila non abbia lavoro fuori da `main` (`git log --no-merges
+  origin/main..<branch>`); perché dopo il merge il lavoro nuovo parte da un branch nuovo e non da `main`.
