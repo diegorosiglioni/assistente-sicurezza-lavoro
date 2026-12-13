@@ -159,6 +159,24 @@ def tabella_registro(scheda: dict) -> str:
     return "\n".join(righe)
 
 
+def elenco_candidati(ambigui: list[dict]) -> str:
+    """Elenco dei dipendenti candidati dopo NOME_AMBIGUO, generato dal codice e aggiunto alla risposta: nei casi
+    di prova il modello chiedeva "quale Rossi?" senza nominare i candidati."""
+    righe = []
+    for a in ambigui:
+        righe.append(f"**Nel registro ci sono più dipendenti per \"{a['richiesta']}\"** (elenco del sistema):")
+        righe += [f"- {c.get('nome')} {c.get('cognome')} ({c.get('id')}, {c.get('mansione')})" for c in a["candidati"]]
+    righe.append("\nQuale intendi? Puoi rispondere con il nome completo o con l'ID.")
+    return "\n".join(righe)
+
+
+def argomenti_scadenza_vuoti(argomenti: dict) -> bool:
+    """calcola_scadenza senza data del corso o senza validità: nei casi di prova il modello la chiamava così dopo
+    NOME_AMBIGUO. La chiamata non parte (le scadenze dei corsi del registro le calcola già il codice)."""
+    return (not argomenti or not str(argomenti.get("data_corso") or "").strip()
+            or argomenti.get("validita_anni") in (None, ""))
+
+
 def _compatto(dati: Any) -> str:
     return json.dumps(dati, ensure_ascii=False, separators=(",", ":"))
 

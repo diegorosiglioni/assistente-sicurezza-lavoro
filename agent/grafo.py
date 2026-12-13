@@ -1,5 +1,7 @@
 """Grafo dell'agente (LangGraph): alterna il modello e gli strumenti MCP, poi verifica le citazioni.
 
+  domanda su un atto diverso dal D.Lgs. 81/2008 ──► atto_esterno (cerca_normativa + risposta del codice) ──► fine
+
         ┌────────────┐  tool call   ┌─────────────┐
  ──►    │  modello   │ ───────────► │  strumenti  │
         └────────────┘ ◄─────────── └─────────────┘
@@ -30,12 +32,13 @@ from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from agent import citazioni, prompt
+from agent import citazioni, domande, prompt
 from agent.config import Impostazioni
 from agent.errori import (ERRORE_INTERNO, ITERAZIONI_ESAURITE, MODELLO_NON_DISPONIBILE, TEMPO_ESAURITO,
                           ErroreAgente)
 from agent.modello import Modello
-from agent.strumenti import Strumenti, esito, per_il_modello, tabella_registro
+from agent.strumenti import (Strumenti, argomenti_scadenza_vuoti, elenco_candidati, esito, per_il_modello,
+                             tabella_registro)
 
 log = logging.getLogger("agent")
 
@@ -66,6 +69,7 @@ class Stato(TypedDict, total=False):
     passaggi: list[dict]          # passaggi restituiti da cerca_normativa in questa richiesta
     domanda: str                  # ultimo messaggio dell'utente (per la ricerca forzata)
     ricerca_forzata: bool         # il codice ha già chiamato cerca_normativa al posto del modello
+    ambigui: list[dict]           # NOME_AMBIGUO ricevuti: {"richiesta", "candidati"}
     schede: list[dict]            # dipendenti trovati da registro_formazione, con le scadenze calcolate
     iterazioni: int               # chiamate al modello fatte
     correzioni: int               # correzioni delle citazioni chieste al modello
@@ -186,6 +190,7 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
         registro = list(stato.get("registro", []))
         passaggi = list(stato.get("passaggi", []))
         schede = list(stato.get("schede", []))
+        ambigui = list(stato.get("ambigui", []))
         for c in stato["chiamate"]:
             inizio = time.monotonic()
             try:
@@ -201,6 +206,15 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                     risultato = {"errore": {"codice": "STRUMENTO_SCONOSCIUTO",
                                             "messaggio": f"Lo strumento {c['nome']} non esiste. "
                                                          f"Strumenti disponibili: {', '.join(sorted(nomi_validi))}."}}
+                elif c["nome"] == "calcola_scadenza" and argomenti_scadenza_vuoti(argomenti):
+                    # Chiamata bloccata: non parte e non compare tra gli strumenti invocati.
+                    log.info("calcola_scadenza bloccata, argomenti vuoti: %s", argomenti)
+                    risultato = {"errore": {"codice": "ARGOMENTI_NON_VALIDI", "messaggio":
+                                            "Servono data_corso e validita_anni. Le scadenze dei corsi del registro "
+                                            "sono già calcolate dal sistema."}}
+                    messaggi.append({"role": "tool", "tool_call_id": c["id"],
+                                     "content": per_il_modello(c["nome"], risultato)})
+                    continue
                 else:
                     risultato = await strumenti.chiama(c["nome"], argomenti, timeout=tempo_residuo())
             durata = int((time.monotonic() - inizio) * 1000)
@@ -212,8 +226,16 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                     schede.append(risultato["dipendente"])
             if c["nome"] == "cerca_normativa":
                 passaggi.extend(risultato.get("risultati") or [])
+            errore = risultato.get("errore") or {}
+            if c["nome"] == "registro_formazione" and errore.get("codice") == "NOME_AMBIGUO" \
+                    and errore.get("candidati"):
+                ids = [x.get("id") for x in errore["candidati"]]
+                if all([x.get("id") for x in a["candidati"]] != ids for a in ambigui):
+                    ambigui.append({"richiesta": str(argomenti.get("dipendente", "")).strip(),
+                                    "candidati": errore["candidati"]})
             messaggi.append({"role": "tool", "tool_call_id": c["id"], "content": per_il_modello(c["nome"], risultato)})
-        return {"messaggi": messaggi, "registro": registro, "passaggi": passaggi, "schede": schede, "chiamate": []}
+        return {"messaggi": messaggi, "registro": registro, "passaggi": passaggi, "schede": schede,
+                "ambigui": ambigui, "chiamate": []}
 
     async def nodo_verifica(stato: Stato) -> Stato:
         testo = (stato.get("testo") or "").strip() or "Non sono riuscito a formulare una risposta."
@@ -230,13 +252,42 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
             testo = f"{testo}\n\n{citazioni.nota_citazioni_non_verificate(non_verificate)}"
         for scheda in stato.get("schede", []):
             testo = f"{testo}\n\n{tabella_registro(scheda)}"
+        if stato.get("ambigui") and not stato.get("schede"):
+            testo = f"{testo}\n\n{elenco_candidati(stato['ambigui'])}"
         return {"risposta": citazioni.con_avvertenza(testo), "fonti": fonti, "da_correggere": False}
 
+    async def nodo_atto_esterno(stato: Stato) -> Stato:
+        """Domanda su un atto diverso dal D.Lgs. 81/2008: risposta costruita dal codice, senza il modello.
+
+        Si cerca comunque nel decreto (con la domanda dell'utente) per mostrare i passaggi collegati, dichiarati
+        come testo del decreto: così nessun testo viene attribuito all'atto richiesto (caso 4).
+        """
+        domanda = stato["messaggi"][-1]["content"]
+        registro: list[dict] = []
+        passaggi: list[dict] = []
+        if "cerca_normativa" in nomi_validi:
+            argomenti = {"query": domanda[:MAX_CARATTERI_RICERCA_FORZATA], "k": 3}
+            inizio = time.monotonic()
+            risultato = await strumenti.chiama("cerca_normativa", argomenti, timeout=tempo_residuo())
+            registro.append({"nome": "cerca_normativa", "argomenti": argomenti,
+                             "esito": esito("cerca_normativa", risultato),
+                             "durata_ms": int((time.monotonic() - inizio) * 1000)})
+            passaggi = risultato.get("risultati") or []
+        testo, sezioni = domande.risposta_atto_esterno(passaggi)
+        fonti, _ = citazioni.verifica(sezioni, passaggi)
+        log.info("domanda su un atto esterno: risposta del codice con %d passaggi", len(passaggi))
+        return {"registro": registro, "passaggi": passaggi, "domanda": domanda,
+                "risposta": citazioni.con_avvertenza(testo), "fonti": fonti}
+
     grafo = StateGraph(Stato)
+    grafo.add_node("atto_esterno", nodo_atto_esterno)
     grafo.add_node("modello", nodo_modello)
     grafo.add_node("strumenti", nodo_strumenti)
     grafo.add_node("verifica", nodo_verifica)
-    grafo.add_edge(START, "modello")
+    grafo.add_conditional_edges(
+        START, lambda s: "atto_esterno" if domande.atto_esterno(s["messaggi"][-1]["content"]) else "modello",
+        ["atto_esterno", "modello"])
+    grafo.add_edge("atto_esterno", END)
     grafo.add_conditional_edges("modello", lambda s: "strumenti" if s.get("chiamate") else "verifica",
                                 ["strumenti", "verifica"])
     grafo.add_edge("strumenti", "modello")

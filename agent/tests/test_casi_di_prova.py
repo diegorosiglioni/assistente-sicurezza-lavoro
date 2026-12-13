@@ -130,3 +130,21 @@ def test_riprendi_continua_lo_stesso_report(tmp_path, monkeypatch):
     assert len(list(tmp_path.glob("casi_*.md"))) == 1                  # un solo report
     assert ec.main([*base[:2], "--data-riferimento", "2026-12-14", "--riprendi", str(json_path)]) == 2
     json.loads(json_path.read_text(encoding="utf-8"))
+
+
+def test_riprendi_con_solo_riesegue_e_sostituisce(tmp_path, monkeypatch):
+    inviati = []
+
+    def finto_http(url, timeout):
+        def invia(corpo):
+            inviati.append(corpo)
+            return agente_ideale(corpo)
+        return invia
+    monkeypatch.setattr(ec, "invia_http", finto_http)
+    base = ["--url", "http://x", "--data-riferimento", "2026-12-13"]
+    assert ec.main([*base, "--cartella", str(tmp_path)]) == 0
+    (json_path,) = tmp_path.glob("casi_*.json")
+    assert ec.main([*base, "--riprendi", str(json_path), "--solo", "4", "6"]) == 0
+    assert len(inviati) == 8 + 3                                 # caso 4 (1 turno) e caso 6 (2 turni) rieseguiti
+    _, risultati = ec.carica_risultati(json_path)
+    assert [(e.caso.numero, e.turno) for e in risultati] == [(1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (6, 2), (7, 1)]

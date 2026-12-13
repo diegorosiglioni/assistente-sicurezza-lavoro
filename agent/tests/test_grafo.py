@@ -107,7 +107,7 @@ def test_dipendente_inesistente(apri_strumenti, imp):
 def test_nessun_risultato_ha_esito_vuoto(apri_strumenti, imp):
     modello = ModelloFinto(strumento(chiamata("cerca_normativa", query="ricetta carbonara")),
                            finale("L'informazione non è presente nei documenti disponibili."))
-    r = esegui_sync(chat("Cosa prevede l'accordo stato-regioni del 2025?"), modello, apri_strumenti, imp)
+    r = esegui_sync(chat("Cosa prevede la norma sulla ricetta della carbonara?"), modello, apri_strumenti, imp)
     assert r["strumenti"][0]["esito"] == "vuoto" and r["fonti"] == []
 
 
@@ -256,8 +256,8 @@ def test_citazione_senza_ricerca_chiede_di_cercare(apri_strumenti, imp):
 
 
 def test_domanda_di_normativa_senza_ricerca_la_ricerca_la_fa_il_codice(apri_strumenti, imp):
-    """Caso 4 reale: il modello risponde senza cercare; il codice chiama cerca_normativa con la domanda."""
-    domanda = "Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi di formazione?"
+    """Il modello risponde senza cercare; il codice chiama cerca_normativa con la domanda."""
+    domanda = "Cosa prevede la norma sulla durata dei corsi di formazione?"
 
     def sui_risultati(messaggi):
         assert messaggi[-2]["tool_calls"][0]["function"]["name"] == "cerca_normativa"
@@ -301,3 +301,56 @@ def test_parole_della_normativa():
     for no in ["Il signor Rossi ha il corso antincendio?", "La formazione di Anna Verdi è ancora valida?", "Paolo",
                "Mi dai la ricetta della carbonara?"]:
         assert not domanda_di_normativa(no), no
+
+
+def test_atto_esterno_risposta_del_codice_senza_modello(apri_strumenti, imp):
+    """Caso 4: nessun testo del decreto attribuito all'accordo; il modello non viene chiamato."""
+    from agent.domande import FRASE_ATTO_ESTERNO
+    domanda = "Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi di formazione?"
+    modello = ModelloFinto()
+    r = esegui_sync(chat(domanda), modello, apri_strumenti, imp)
+    assert modello.ricevuti == [] and r["errore"] is None
+    assert [s["nome"] for s in r["strumenti"]] == ["cerca_normativa"]
+    assert r["strumenti"][0]["argomenti"] == {"query": domanda, "k": 3}
+    assert r["risposta"].startswith(FRASE_ATTO_ESTERNO) and r["risposta"].endswith(AVVERTENZA)
+    assert "accordo stato-regioni del 2025 prevede" not in r["risposta"].lower()
+    sezioni = [f["sezione"] for f in r["fonti"]]
+    assert all(f"**{x}**" in r["risposta"] for x in sezioni)
+    if sezioni:
+        assert "testo del decreto, non dell'atto richiesto" in r["risposta"]
+
+
+def test_atto_esterno_senza_risultati(apri_strumenti, imp, monkeypatch):
+    from agent.domande import FRASE_ATTO_ESTERNO
+    monkeypatch.setenv("RETRIEVAL_SOGLIA_PUNTEGGIO", "0.99")
+    r = esegui_sync(chat("Cosa dice la legge n. 123/2007?"), ModelloFinto(), apri_strumenti, imp)
+    assert r["risposta"].startswith(FRASE_ATTO_ESTERNO) and r["fonti"] == []
+
+
+def test_nome_ambiguo_elenco_dei_candidati_e_scadenze_vuote_bloccate(apri_strumenti, imp):
+    """Caso 6.1 reale: dopo NOME_AMBIGUO il modello chiamava calcola_scadenza a vuoto e non nominava i candidati."""
+    vuote = [chiamata("calcola_scadenza", data_corso="", validita_anni=3), chiamata("calcola_scadenza")]
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Rossi")), strumento(*vuote),
+                           strumento(chiamata("registro_formazione", dipendente="Rossi")),
+                           finale("Il nome è ambiguo: puoi specificare?"))
+    r = esegui_sync(chat("Il signor Rossi ha il corso antincendio?"), modello, apri_strumenti, imp)
+    assert [s["nome"] for s in r["strumenti"]] == ["registro_formazione", "registro_formazione"]
+    bloccate = [json.loads(m["content"]) for m in modello.ricevuti[2] if m["role"] == "tool"][-2:]
+    assert all(b["errore"]["codice"] == "ARGOMENTI_NON_VALIDI" for b in bloccate)
+    testo = r["risposta"]
+    assert "Luca Rossi (D002" in testo and "Paolo Rossi (D003" in testo
+    assert testo.count("Luca Rossi") == 1                       # stesso NOME_AMBIGUO ripetuto: un solo elenco
+    assert testo.index("Paolo Rossi") < testo.index(AVVERTENZA)
+
+
+def test_nessun_elenco_candidati_se_il_dipendente_e_stato_trovato(apri_strumenti, imp):
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Rossi")),
+                           strumento(chiamata("registro_formazione", dipendente="Paolo Rossi")), finale("Paolo ok."))
+    r = esegui_sync(chat("Rossi antincendio?"), modello, apri_strumenti, imp)
+    assert "più dipendenti" not in r["risposta"] and "Paolo Rossi (D003)" in r["risposta"]
+
+
+def test_calcola_scadenza_con_argomenti_validi_non_bloccata(apri_strumenti, imp):
+    modello = ModelloFinto(strumento(chiamata("calcola_scadenza", data_corso="2021-03-15", validita_anni=5)), finale("ok"))
+    r = esegui_sync(chat("Scadenza di un corso del 2021-03-15 di 5 anni?"), modello, apri_strumenti, imp)
+    assert [s["esito"] for s in r["strumenti"]] == ["ok"]

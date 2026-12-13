@@ -11,6 +11,7 @@ Solo libreria standard: si lancia anche dal PC host, senza installare nulla.
 
 Con --riprendi risultati/casi_<data>.json si continua lo stesso report: i casi già eseguiti si saltano. Serve a
 eseguire i casi a gruppi (--solo) o a riprendere un'esecuzione interrotta (per esempio per memoria esaurita).
+Con --riprendi e --solo i casi indicati si rieseguono e il loro risultato sostituisce quello precedente.
 
 --data-riferimento è la data con cui è stato generato il registro (va annotata nel rapporto). Per
 rigenerarlo a quella data nel container:
@@ -142,7 +143,8 @@ CASI: list[Caso] = [
          [Turno("Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi di formazione?",
                 [*BASE, usa("cerca_normativa"), non_usa("registro_formazione"),
                  dice("non è presente", "non presente", "non sono presenti", "non ho trovato", "non trovo",
-                      "non contiene", "non disponibil", "non riporta", "non è disponibile")])]),
+                      "non contiene", "non disponibil", "non riporta", "non è disponibile",
+                      "non è tra i documenti")])]),
     Caso(5, "Errore o risultato vuoto di uno strumento", "B5-1",
          "segnalazione dell'errore, senza informazioni inventate",
          [Turno("Il dipendente Neri è in regola con la formazione?",
@@ -333,14 +335,18 @@ def main(argv: list[str] | None = None) -> int:
         a.cartella = str(Path(a.riprendi).parent)
         if a.modello == "non indicato":
             a.modello = grezzi["modello"]
+    if a.solo:   # casi indicati esplicitamente: si rieseguono, il nuovo risultato sostituisce il vecchio
+        precedenti = [e for e in precedenti if e.caso.numero not in a.solo]
     fatti = {e.caso.numero for e in precedenti}
     casi = [c for c in CASI if (not a.solo or c.numero in a.solo) and c.numero not in fatti]
 
     def salva(parziali: list[EsitoTurno]) -> tuple[Path, Path]:
-        return scrivi_report(precedenti + parziali, Path(a.cartella), a.url, a.data_riferimento, a.modello, adesso)
+        tutti = sorted(precedenti + parziali, key=lambda e: (e.caso.numero, e.turno))   # in ordine di caso
+        return scrivi_report(tutti, Path(a.cartella), a.url, a.data_riferimento, a.modello, adesso)
 
-    risultati = precedenti + esegui_casi(invia_http(a.url, a.timeout), casi, dopo_ogni_turno=salva)
-    md, csv_path = salva(risultati[len(precedenti):])
+    nuovi = esegui_casi(invia_http(a.url, a.timeout), casi, dopo_ogni_turno=salva)
+    md, csv_path = salva(nuovi)
+    risultati = precedenti + nuovi
     print(f"\nReport: {md}\n        {csv_path}")
     return 1 if any(e.esito == "❌" for e in risultati) else 0
 
