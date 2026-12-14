@@ -204,3 +204,12 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   criterio di una decisione conviene fissarlo prima di vedere la misura (come la regola 1 per gli attesi); perché
   le sezioni nuove sono state inserite senza rinumerare quelle citate altrove; perché prima di cancellare un
   registro ignorato da Git si copiano i minori ancora aperti.
+- **query reali con l'agente lanciato da noi** (trentasettesima sessione): perché la misura va fatta con lo stesso
+  modello della demo (qwen 7B) e non con un gemma già scaricato; cosa fa un `git worktree` e perché permette di
+  far girare il codice di Federica senza toccare il proprio branch né il suo; perché `docker compose -p` e
+  `--no-deps` evitano un secondo Qdrant; perché `query_reali` usa solo i 12 casi coperti in forma utente; cosa
+  vuol dire "—" nella colonna Posizione e perché in quei casi nessun reranker può aiutare; perché conta il `k`
+  chiesto dal modello (3) più del "primi 5"; perché l'MRR delle query reali (0,234) è più basso sia della forma
+  utente (0,448) sia della forma agente (0,688), e cosa dice questo sulla leva del prompt; perché +1 caso e +0,07
+  di MRR non bastano a giustificare il reranker; perché una sola raccolta è un limite (il modello non scrive
+  sempre la stessa query).

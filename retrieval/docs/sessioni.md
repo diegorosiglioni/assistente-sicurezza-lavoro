@@ -4,6 +4,47 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentasettesima sessione (2026-12-13, sera): misura delle query reali con l'agente lanciato da noi
+
+- **Repo** (`git fetch`): nessuna novità. Issue #8 senza risposta di Federica; nessun branch nuovo (niente
+  `agent/integrazione`, `agent/tempi-e-scadenze` fermo a `76b413e`); #7 aperta, ferma dal 12/12, 0 commenti.
+  Agente spento su `127.0.0.1:8002`.
+- **Scelta di Diego** (fra A: lanciare noi l'agente di Federica, B: chiudere senza misura, C: aspettare):
+  **A**. Commento sulla **#8** pubblicato con il suo ok (issuecomment-7676412893): quando e su quale PC accende
+  l'agente; intanto la misura sul PC di Diego dal suo branch unito in locale con `main`, senza push.
+- **Modello**: Federica usa `qwen2.5-7b-instruct-1m` **Q4_K_M, contesto 8192** (`agent/docs/tempi-e-memoria.md`);
+  qui c'erano solo gemma. Con l'ok di Diego scaricato (4,68 GB): `lms get qwen2.5-7b-instruct-1m@q4_k_m` **non
+  lo trova** (niente "staff pick"); funziona
+  `lms get "https://huggingface.co/lmstudio-community/Qwen2.5-7B-Instruct-1M-GGUF@Q4_K_M" --gguf -y`. Caricato
+  con `lms load qwen2.5-7b-instruct-1m --context-length 8192 --identifier qwen2.5-7b-instruct-1m -y` (16 s).
+- **Agente lanciato da noi**: worktree `../prova-agente`, branch **locale** `prova/agente-locale` = `origin/main` +
+  `--no-ff` di `origin/docs/contratto-agente-strumenti` e `origin/agent/tempi-e-scadenze` (ordine della guida di
+  Federica, nessun conflitto; `5f884ea`). `.env` del worktree = `.env.example` unito con `QDRANT_URL=
+  http://host.docker.internal:6333` e `LLM_MODEL=qwen2.5-7b-instruct-1m` (soglia 0,35, bge-m3, reranker spento,
+  6 iterazioni, 240 s). `docker compose -p prova-agente up -d --no-deps mcp_server agent`: niente secondo Qdrant,
+  usa `progetto_finale-qdrant-1`. Registro generato al primo avvio (16 dipendenti, data 2026-12-13).
+- **Inciampi**: il corpo di `POST /chat` è `{"messaggi":[{"ruolo":"utente","contenuto":...}]}` (contratto §3),
+  non `messaggio`; `query_reali` fa anche le ricerche dall'host e senza le variabili del retrieval esce subito
+  con "QDRANT_URL mancante" (exit 0): servono quelle di README "Prova sul sistema vero" su `127.0.0.1`.
+- **Misura** (commit `9259c2b`, 3 file in `valutazione/risultati/2026-12-13-query-reali-prompt-attuale*`): 12 casi
+  coperti in forma utente (non 31: `query_reali` usa solo quelli), ~10 minuti, 47 s medi a domanda (max 78).
+  - Query del modello **cortissime**: "valutazione rischi", "carrello", "rumori", "fumi", "vibrazioni", "altezza
+    locali officina"; 2 su 10 copiate dalla domanda (D01, D05); **k=3** in 7 ricerche su 10. **D07 e D11 senza
+    nessuna ricerca** (regola 6: da segnalare a Federica).
+  - Base: query del modello 1° posto 2, primi 5: 4, **MRR 0,234**; con le stesse ricerche forma utente 0,448,
+    forma agente 0,688. Il modello vede l'atteso (entro il suo k) in **3 casi su 12** (D01, D08, D12).
+  - Reranker (`--da-file`, `llama-server` acceso): MRR **0,304**; visti **4 su 12** (+D05: 5→2); D12 2→1, D02
+    39→12 (non visto), D10 13→15. D03, D04, D06, D09: atteso **fuori dai 50** candidati, nessun reranker li
+    recupera.
+  - Lettura di Claude: il problema è la query, non l'ordine; passare la domanda dell'utente così com'è quasi
+    raddoppierebbe l'MRR anche senza reranker (leva del prompt, di Federica). Limiti: una sola raccolta, 12 casi,
+    tempi del PC di Diego.
+- **Criterio proposto da Claude** (non ancora confermato da Diego): reranker acceso solo con **≥ 2 casi in più
+  visti dal modello su 12 e MRR oltre il rumore (0,08)**; con questi dati → **spento**. Diego ha chiesto di vedere
+  le domande dei test (mostrate: le 12 coperte nelle due forme, con la query reale e gli attesi) e ha chiuso la
+  sessione senza decidere.
+- Suite **377 passed, 5 skipped** (codice invariato).
+
 ## Trentaseiesima sessione (2026-12-13, sera): commento della fase 4, README, pulizia dei piani
 
 - **Repo** (`git fetch`): nessuna novità. Issue #8 senza risposta di Federica (ultimo commento di Diego, 15:11
