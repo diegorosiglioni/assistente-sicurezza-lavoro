@@ -105,3 +105,14 @@ def test_regola_5_senza_codici():
     from agent.prompt import ISTRUZIONI
     from agent.domande import CODICI_PER_STRUMENTO
     assert not any(c in ISTRUZIONI for codici in CODICI_PER_STRUMENTO.values() for c in codici)
+
+
+
+def test_data_nella_conversazione():
+    from agent.domande import data_nella_conversazione as data
+    assert data("2024-03-01", ["corso del 2024-03-01"])
+    assert data("2024-03-01", ["corso del 1/3/2024"]) and data("2024-03-01", ["corso del 01.03.2024"])
+    assert data("2024-03-01", ["corso del 1 Marzo 2024"])
+    assert not data("2023-11-15", ["Il signor Rossi ha il corso antincendio?", "Paolo"])
+    assert not data("2024-03-01", ["corso del 2024-03-02"])
+    assert not data("", ["2024-03-01"]) and not data("ieri", ["ieri"])

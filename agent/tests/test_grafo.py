@@ -150,7 +150,7 @@ def test_argomenti_non_validi_e_strumento_sconosciuto(apri_strumenti, imp):
     sconosciuto = chiamata("apri_segnalazione", testo="x")
     tipo_sbagliato = chiamata("calcola_scadenza", data_corso="2021-03-15", validita_anni="cinque")
     modello = ModelloFinto(strumento(rotta, sconosciuto, tipo_sbagliato), finale("Non sono riuscito a usare gli strumenti."))
-    r = esegui_sync(chat("Bianchi?"), modello, apri_strumenti, imp)
+    r = esegui_sync(chat("Bianchi? Corso del 2021-03-15"), modello, apri_strumenti, imp)
     assert [s["esito"] for s in r["strumenti"]] == ["errore", "errore", "errore"]
     assert r["strumenti"][0]["argomenti"] == {"_testo": "{non json"}
     assert r["errore"] is None
@@ -212,7 +212,7 @@ def test_strumenti_paralleli_nella_stessa_risposta(apri_strumenti, imp, n):
     chiamate = [chiamata("calcola_scadenza", data_corso="2021-03-15", validita_anni=5 + i,
                          data_riferimento="2026-12-11") for i in range(n)]
     modello = ModelloFinto(strumento(*chiamate), finale("fatto"))
-    r = esegui_sync(chat("Scadenze?"), modello, apri_strumenti, imp)
+    r = esegui_sync(chat("Scadenze di un corso del 2021-03-15?"), modello, apri_strumenti, imp)
     assert len(r["strumenti"]) == n
     tool = [m for m in modello.ricevuti[1] if m["role"] == "tool"]
     assert [m["tool_call_id"] for m in tool] == [c.id for c in chiamate]
@@ -501,3 +501,49 @@ def test_fuori_ambito_e_atto_esterno_senza_nuovo_giro(apri_strumenti, imp):
     r = esegui_sync(chat("Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi di formazione?"),
                     modello, apri_strumenti, imp)
     assert modello.ricevuti == [] and r["risposta"].startswith(FRASE_ATTO_ESTERNO)
+
+
+
+# --- calcola_scadenza con date inventate (caso 6.2 del 14/12) ------------------------------------------
+
+def test_caso_6_2_data_inventata_bloccata(apri_strumenti, imp):
+    """Dopo «Paolo» il modello chiamava calcola_scadenza con una data inventata invece del registro."""
+    modello = ModelloFinto(strumento(chiamata("calcola_scadenza", data_corso="2023-11-15", validita_anni=3)),
+                           strumento(chiamata("registro_formazione", dipendente="Paolo Rossi")),
+                           finale("Paolo Rossi ha il corso antincendio valido."))
+    r = esegui_sync(chat("Il signor Rossi ha il corso antincendio?", "Quale Rossi intendi?", "Paolo"),
+                    modello, apri_strumenti, imp)
+    (bloccata,) = _messaggi_tool(modello, 1)
+    assert bloccata["errore"]["codice"] == "DATA_CORSO_NON_INDICATA"
+    assert "registro_formazione" in bloccata["errore"]["messaggio"]
+    assert [s["argomenti"] for s in r["strumenti"] if s["nome"] == "calcola_scadenza"] != [] \
+        and all(s["argomenti"].get("data_corso") != "2023-11-15" for s in r["strumenti"])
+    assert r["strumenti"][0]["nome"] == "registro_formazione"
+    assert "Paolo Rossi (D003)" in r["risposta"]
+    # Il corso antincendio vero di D003 (registro alla data di riferimento dei test) è valido.
+    tabella = r["risposta"].split("Paolo Rossi (D003)")[1]
+    riga = next(x for x in tabella.splitlines() if "Addetto antincendio" in x)
+    assert "✅" in riga
+
+
+@pytest.mark.parametrize("domanda", [
+    "Un corso fatto il 2024-03-01 con validità 5 anni quando scade?",
+    "Un corso fatto il 01/03/2024 con validità 5 anni quando scade?",
+    "Un corso fatto il 1 marzo 2024 con validità 5 anni quando scade?",
+])
+def test_data_scritta_dall_utente_non_bloccata(apri_strumenti, imp, domanda):
+    modello = ModelloFinto(strumento(chiamata("calcola_scadenza", data_corso="2024-03-01", validita_anni=5)),
+                           finale("Scade il 2029-03-01."))
+    r = esegui_sync(chat(domanda), modello, apri_strumenti, imp)
+    assert [(s["nome"], s["esito"]) for s in r["strumenti"]] == [("calcola_scadenza", "ok")]
+
+
+def test_chiamate_del_codice_a_calcola_scadenza_non_bloccate(apri_strumenti, imp):
+    """Le scadenze dei corsi del registro le calcola il codice (aggiungi_scadenze) con date che l'utente non ha
+    scritto: quelle chiamate non passano dal blocco e compaiono tra gli strumenti con esito ok."""
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Anna Verdi")),
+                           finale("Anna Verdi ha la specifica scaduta."))
+    r = esegui_sync(chat("La formazione di Anna Verdi è ancora valida?"), modello, apri_strumenti, imp)
+    assert [s["nome"] for s in r["strumenti"]] == ["registro_formazione", "calcola_scadenza", "calcola_scadenza"]
+    assert all(s["esito"] == "ok" for s in r["strumenti"])
+    assert all("errore" not in m for m in _messaggi_tool(modello, 1))   # nessuna chiamata bloccata

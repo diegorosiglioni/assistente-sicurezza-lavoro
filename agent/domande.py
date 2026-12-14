@@ -2,6 +2,7 @@
 
 - `testo_domanda()`: la domanda da usare come query di cerca_normativa (con la precedente se l'ultima è corta);
 - `nome_nella_conversazione()`: il dipendente passato a registro_formazione è stato nominato dall'utente?
+- `data_nella_conversazione()`: la data passata a calcola_scadenza è stata scritta dall'utente?
 - `riferimenti_senza_strumento()`: codici di errore e nomi di strumenti scritti nella risposta senza che lo
   strumento sia stato chiamato in questa richiesta;
 - `atto_esterno()`: la domanda nomina un atto diverso dal D.Lgs. 81/2008 (accordo Stato-Regioni, codice civile o
@@ -121,7 +122,7 @@ def nome_nella_conversazione(dipendente: str, messaggi_utente: list[str]) -> boo
 CODICI_PER_STRUMENTO: dict[str, frozenset[str]] = {
     "registro_formazione": frozenset({"DIPENDENTE_INESISTENTE", "NOME_AMBIGUO", "REGISTRO_NON_DISPONIBILE",
                                       "DIPENDENTE_NON_INDICATO"}),
-    "calcola_scadenza": frozenset({"DATA_NON_VALIDA", "ARGOMENTI_NON_VALIDI"}),
+    "calcola_scadenza": frozenset({"DATA_NON_VALIDA", "ARGOMENTI_NON_VALIDI", "DATA_CORSO_NON_INDICATA"}),
     "cerca_normativa": frozenset({"NESSUN_RISULTATO", "SERVIZIO_NON_DISPONIBILE", "FILTRO_NON_VALIDO",
                                   "PARAMETRI_NON_VALIDI", "RICERCA_NON_NECESSARIA"}),
 }
@@ -149,3 +150,36 @@ def riferimenti_senza_strumento(testo: str, strumenti: set[str], chiamati: set[s
         if nome not in chiamati and re.search(rf"\b{re.escape(nome)}\b", testo):
             trovati.setdefault(nome, nome)
     return trovati
+
+
+
+# --- Date scritte dall'utente ------------------------------------------------------------------------
+
+_MESI = {m: i for i, m in enumerate(["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
+                                     "agosto", "settembre", "ottobre", "novembre", "dicembre"], start=1)}
+_DATA_ISO = re.compile(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b")
+_DATA_NUMERICA = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b")                # 15/03/2021, 15.3.2021
+_DATA_A_PAROLE = re.compile(r"\b(\d{1,2})\s+(" + "|".join(_MESI) + r")\s+(\d{4})\b")  # 15 marzo 2021
+
+
+def _date_nel_testo(testo: str) -> set[tuple[int, int, int]]:
+    """Date del testo come (anno, mese, giorno), nei formati ISO, numerico italiano e a parole."""
+    testo = (testo or "").casefold()
+    date = {(int(a), int(m), int(g)) for a, m, g in _DATA_ISO.findall(testo)}
+    date |= {(int(a), int(m), int(g)) for g, m, a in _DATA_NUMERICA.findall(testo)}
+    date |= {(int(a), _MESI[m], int(g)) for g, m, a in _DATA_A_PAROLE.findall(testo)}
+    return date
+
+
+def data_nella_conversazione(data_corso: str, messaggi_utente: list[str]) -> bool:
+    """Vero se la data passata a calcola_scadenza compare in un messaggio dell'utente (in qualsiasi formato).
+
+    Caso 6.2 del 14/12: dopo «Paolo» il modello non ha consultato il registro e ha chiamato calcola_scadenza con
+    una data inventata (2023-11-15, il corso vero è del 2023-08-05), rispondendo "scaduto". Le scadenze dei corsi
+    del registro le calcola già il codice: al modello calcola_scadenza serve solo per date scritte dall'utente.
+    """
+    cercate = _date_nel_testo(str(data_corso))
+    if not cercate:
+        return False
+    presenti = set().union(*(_date_nel_testo(m) for m in messaggi_utente)) if messaggi_utente else set()
+    return cercate <= presenti

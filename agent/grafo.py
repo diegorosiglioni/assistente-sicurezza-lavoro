@@ -331,12 +331,19 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
         """Errore da dare al modello se la chiamata non deve partire, altrimenti None. Regole deterministiche:
 
         - calcola_scadenza senza data o validità (caso 6.1);
+        - calcola_scadenza con una data che l'utente non ha scritto (data inventata, caso 6.2 del 14/12). Le
+          chiamate del codice (aggiungi_scadenze) non passano di qui e non sono mai bloccate;
         - registro_formazione con un dipendente che l'utente non ha nominato (nome inventato dal modello);
         - cerca_normativa su una domanda solo di registro (caso 6.2).
         """
         if nome == "calcola_scadenza" and argomenti_scadenza_vuoti(argomenti):
             return {"codice": "ARGOMENTI_NON_VALIDI", "messaggio": "Servono data_corso e validita_anni. Le scadenze "
                     "dei corsi del registro sono già calcolate dal sistema."}
+        if nome == "calcola_scadenza" and not domande.data_nella_conversazione(
+                str(argomenti.get("data_corso", "")), messaggi_utente):
+            return {"codice": "DATA_CORSO_NON_INDICATA", "messaggio": f"L'utente non ha scritto la data "
+                    f"'{argomenti.get('data_corso', '')}'. Non inventare date: per i corsi di un dipendente chiama "
+                    "registro_formazione, che restituisce le scadenze già calcolate dal sistema."}
         if nome == "registro_formazione" and not domande.nome_nella_conversazione(
                 str(argomenti.get("dipendente", "")), messaggi_utente):
             return {"codice": "DIPENDENTE_NON_INDICATO", "messaggio": f"L'utente non ha nominato il dipendente "
