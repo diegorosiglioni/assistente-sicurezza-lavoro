@@ -2,7 +2,7 @@
 
 > **Bozza di Federica**, da proporre al gruppo come contenuto di `docs/rapporto_valutazione.md` (file condiviso:
 > non va copiata lì senza l'accordo di Diego e Gabriele, che compilano le loro parti). Segue la struttura del
-> modello già in `main`. La sezione §6.3 (interfaccia e avvio) è di Gabriele e qui resta vuota.
+> modello già in `main`. La sezione §6.3 (interfaccia e avvio) è di Gabriele: qui ci sono solo i dati della prova da zero.
 
 ## Configurazione della prova
 
@@ -73,10 +73,7 @@ stesso PC, LM Studio, Q4_K_M, contesto 8192, solo CPU.
 
 ## Verifiche dell'interfaccia e dell'avvio (§6.3)
 
-*Parte di Gabriele.* Dato utile dalla prova: `docker compose up -d --build` sullo stack integrato in 110 s,
-`mcp_server` e `agent` "healthy", app su http://localhost:8000 (HTTP 200).
-
-Prova da zero del 14/12 in un clone nuovo, con il solo `cp .env.example .env`: clone 4 s, `docker compose build --no-cache` 121 s, ingestione 5 min 49 s, `docker compose up -d` 14 s; servizi "healthy", 2.322 punti, `/api/health` dell'app `{"backend":"ok","database":true,"agente":true}`, un messaggio dall'app (caso 3) in 132 s.
+*Parte di Gabriele.* Dato utile dalla prova da zero del 14/12 in un clone nuovo, con il solo `cp .env.example .env`: clone 4 s, `docker compose build --no-cache` 121 s, ingestione 5 min 49 s, `docker compose up -d` 14 s; servizi "healthy", 2.322 punti, `/api/health` dell'app `{"backend":"ok","database":true,"agente":true}`, un messaggio dall'app (caso 3) in 132 s.
 
 ## Limiti noti e soluzioni adottate o tentate
 
@@ -84,7 +81,7 @@ Le righe complete (componente, caso collegato, soluzione) sono in `agent/docs/li
 
 | Limite | Componente | Caso | Soluzione adottata / tentata |
 |---|---|---|---|
-| Tempi di 40-130 s su CPU (generazione 2,6-4,4 token/s) | agent | 1-7 | limiti 120/240/300 s, prompt e risultati compatti, calcoli nel codice; nessuna GPU |
+| Tempi di 20-130 s su CPU (generazione 2,6-4,4 token/s; caso 4 in 0,2 s perché la risposta la costruisce il codice) | agent | 1-7 | limiti 120/240/300 s, prompt e risultati compatti, calcoli nel codice; nessuna GPU |
 | Query lunga e retrieval vero: la domanda combinata intera portava l'Allegato V invece dell'art. 73 | agent / retrieval | 3 | parte normativa + k=5 per le domande combinate (misurato su 5 domande); per la gru l'art. 73 non viene trovato |
 | Fonte normativa attaccata a un dato del registro | agent | 3 | il controllo verifica le citazioni, non le frasi; tabella del registro generata dal codice. Non risolto |
 | Giudizio su un'attrezzatura senza corso specifico dato dal modello | agent | 2 | esito calcolato dal codice solo per carrello, PLE e gru. Non risolto |
