@@ -2,6 +2,7 @@
 
 - `testo_domanda()`: la domanda da usare come query di cerca_normativa (con la precedente se l'ultima è corta);
 - `nome_nella_conversazione()`: il dipendente passato a registro_formazione è stato nominato dall'utente?
+- `candidato_scelto()`: la risposta dell'utente sceglie uno dei candidati dell'elenco scritto dal codice?
 - `data_nella_conversazione()`: la data passata a calcola_scadenza è stata scritta dall'utente?
 - `riferimenti_senza_strumento()`: codici di errore e nomi di strumenti scritti nella risposta senza che lo
   strumento sia stato chiamato in questa richiesta;
@@ -183,3 +184,34 @@ def data_nella_conversazione(data_corso: str, messaggi_utente: list[str]) -> boo
         return False
     presenti = set().union(*(_date_nel_testo(m) for m in messaggi_utente)) if messaggi_utente else set()
     return cercate <= presenti
+
+
+
+# --- Risposta a un chiarimento sul nome ---------------------------------------------------------------
+
+# Elenco scritto dal codice dopo NOME_AMBIGUO (agent/strumenti.py, elenco_candidati): formato fisso, con l'ID.
+MARCATORE_ELENCO = "(elenco del sistema):"
+_RIGA_CANDIDATO = re.compile(r"^- (.+?) \((D\d+), [^)\n]*\)\s*$", re.MULTILINE)
+
+
+def candidato_scelto(messaggio_assistente: str, risposta_utente: str) -> str | None:
+    """Nome completo del candidato scelto, se la risposta dell'utente ne indica esattamente uno.
+
+    Caso 6.2 del 14/12: dopo l'elenco «Luca Rossi (D002…) / Paolo Rossi (D003…)» e la risposta «Paolo», il 7B a
+    volte non consultava il registro e inventava la data del corso. Si usa solo l'elenco scritto dal codice nel
+    messaggio precedente dell'assistente, mai il testo libero del modello. La risposta deve contenere solo parole del
+    nome, del cognome o l'ID di un candidato (parole di cortesia escluse): «Paolo», «D003», «Paolo Rossi». Con zero
+    o più candidati («Rossi», «il secondo», una domanda nuova) restituisce None e il flusso resta quello normale.
+    """
+    testo = messaggio_assistente or ""
+    if MARCATORE_ELENCO not in testo:
+        return None
+    elenco = testo[testo.index(MARCATORE_ELENCO):]
+    parole = {p for p in _parole(risposta_utente) if p not in _PAROLE_DI_CORTESIA}
+    if not parole:
+        return None
+    scelti = []
+    for nome, identificativo in _RIGA_CANDIDATO.findall(elenco):
+        if parole <= set(_parole(nome)) | set(_parole(identificativo)) and nome not in scelti:
+            scelti.append(nome)
+    return scelti[0] if len(scelti) == 1 else None

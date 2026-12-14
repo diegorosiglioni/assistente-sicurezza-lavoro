@@ -116,3 +116,21 @@ def test_data_nella_conversazione():
     assert not data("2023-11-15", ["Il signor Rossi ha il corso antincendio?", "Paolo"])
     assert not data("2024-03-01", ["corso del 2024-03-02"])
     assert not data("", ["2024-03-01"]) and not data("ieri", ["ieri"])
+
+
+
+def test_candidato_scelto():
+    from agent.domande import candidato_scelto
+    from agent.strumenti import elenco_candidati
+    elenco = elenco_candidati([{"richiesta": "Rossi", "candidati": [
+        {"id": "D002", "nome": "Luca", "cognome": "Rossi", "mansione": "Manutentore"},
+        {"id": "D003", "nome": "Paolo", "cognome": "Rossi", "mansione": "Saldatore"}]}])
+    assert candidato_scelto(elenco, "Paolo") == "Paolo Rossi"
+    assert candidato_scelto(elenco, "d002") == "Luca Rossi"
+    assert candidato_scelto(elenco, "Rossi Paolo") == "Paolo Rossi"
+    assert candidato_scelto(elenco, "signor Paolo") == "Paolo Rossi"
+    assert candidato_scelto(elenco, "Rossi") is None                 # due candidati
+    assert candidato_scelto(elenco, "Neri") is None                  # nessuno
+    assert candidato_scelto(elenco, "Paolo ha la PLE?") is None      # domanda nuova
+    assert candidato_scelto(elenco, "") is None
+    assert candidato_scelto("Quale Rossi? Luca (D002) o Paolo (D003)?", "Paolo") is None   # testo del modello

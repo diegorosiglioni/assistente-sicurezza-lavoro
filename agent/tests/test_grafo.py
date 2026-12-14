@@ -547,3 +547,87 @@ def test_chiamate_del_codice_a_calcola_scadenza_non_bloccate(apri_strumenti, imp
     assert [s["nome"] for s in r["strumenti"]] == ["registro_formazione", "calcola_scadenza", "calcola_scadenza"]
     assert all(s["esito"] == "ok" for s in r["strumenti"])
     assert all("errore" not in m for m in _messaggi_tool(modello, 1))   # nessuna chiamata bloccata
+
+
+
+# --- Caso 6 del 14/12: elenco del codice, chiarimento risolto dal codice, chiamate bloccate ------------
+
+def _elenco_rossi() -> str:
+    from agent.strumenti import elenco_candidati
+    return "Il nome è ambiguo.\n\n" + elenco_candidati([{"richiesta": "Rossi", "candidati": [
+        {"id": "D002", "nome": "Luca", "cognome": "Rossi", "mansione": "Manutentore"},
+        {"id": "D003", "nome": "Paolo", "cognome": "Rossi", "mansione": "Saldatore"}]}])
+
+
+def test_nome_ambiguo_resta_solo_l_elenco_del_codice(apri_strumenti, imp):
+    """(1) Caso 6.1: il 7B scriveva corsi e date inventati per Luca Rossi prima dell'elenco."""
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Rossi")),
+                           finale("Luca Rossi ha completato l'antincendio il 2023-11-15; Paolo Rossi no."))
+    r = esegui_sync(chat("Il signor Rossi ha il corso antincendio?"), modello, apri_strumenti, imp)
+    assert "2023-11-15" not in r["risposta"] and "completato" not in r["risposta"]
+    assert r["risposta"].startswith('**Nel registro ci sono più dipendenti per "Rossi"**')
+    assert "Luca Rossi (D002, Manutentore)" in r["risposta"] and "Paolo Rossi (D003, Saldatore)" in r["risposta"]
+    assert AVVERTENZA in r["risposta"] and r["fonti"] == []
+
+
+def test_dipendente_inesistente_il_testo_del_modello_resta(apri_strumenti, imp):
+    """(1) non scatta: Neri non è ambiguo, è assente."""
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Neri")),
+                           finale("Neri non è presente nel registro."))
+    r = esegui_sync(chat("Il dipendente Neri è in regola con la formazione?"), modello, apri_strumenti, imp)
+    assert r["risposta"].startswith("Neri non è presente nel registro.") and "più dipendenti" not in r["risposta"]
+
+
+@pytest.mark.parametrize("risposta", ["Paolo", "D003", "d003", "Paolo Rossi", "il signor Paolo"])
+def test_chiarimento_risolto_dal_codice(apri_strumenti, imp, risposta):
+    """(2) Caso 6.2: la risposta sceglie un solo candidato dell'elenco del codice: registro chiamato dal codice."""
+    modello = ModelloFinto(finale("Paolo Rossi ha l'antincendio valido fino al 2028."))
+    r = esegui_sync(chat("Il signor Rossi ha il corso antincendio?", _elenco_rossi(), risposta),
+                    modello, apri_strumenti, imp)
+    assert r["strumenti"][0]["nome"] == "registro_formazione"
+    assert r["strumenti"][0]["argomenti"] == {"dipendente": "Paolo Rossi"}
+    assert r["strumenti"][0]["esito"] == "ok"
+    assert len(modello.ricevuti) == 1                          # il modello risponde sui dati, una sola chiamata
+    assert any(m["role"] == "tool" for m in modello.ricevuti[0])
+    assert "Paolo Rossi (D003)" in r["risposta"]
+
+
+@pytest.mark.parametrize("conversazione", [
+    ("Il signor Rossi ha il corso antincendio?", None, "Rossi"),                 # entrambi i candidati
+    ("Il signor Rossi ha il corso antincendio?", None, "il secondo"),            # nessuna parola del nome
+    ("Il signor Rossi ha il corso antincendio?", None, "Paolo ha anche la PLE?"),  # domanda nuova
+    ("Il signor Rossi ha il corso antincendio?", "Quale Rossi intendi? Luca o Paolo?", "Paolo"),  # testo libero
+    ("Il signor Rossi ha il corso antincendio?",),                               # «Rossi» senza chiarimento
+])
+def test_chiarimento_non_scatta(apri_strumenti, imp, conversazione):
+    """(2) non scatta: il primo a rispondere è il modello, come nel flusso normale."""
+    messaggi = [c if c is not None else _elenco_rossi() for c in conversazione]
+    modello = ModelloFinto(finale("Di quale dipendente parli?"))
+    r = esegui_sync(chat(*messaggi), modello, apri_strumenti, imp)
+    assert r["strumenti"] == [] and len(modello.ricevuti) == 1
+    assert not any(m["role"] == "tool" for m in modello.ricevuti[0])
+
+
+def test_domanda_con_data_scritta_dall_utente_flusso_normale(apri_strumenti, imp):
+    """Nessuna delle tre regole scatta: data scritta dall'utente, calcola_scadenza eseguita, strumento nominato."""
+    modello = ModelloFinto(strumento(chiamata("calcola_scadenza", data_corso="2024-03-01", validita_anni=5)),
+                           finale("Scade il 2029-03-01 (calcolata con calcola_scadenza)."))
+    r = esegui_sync(chat("Un corso fatto il 2024-03-01 con validità 5 anni quando scade?"), modello,
+                    apri_strumenti, imp)
+    assert [(s["nome"], s["esito"]) for s in r["strumenti"]] == [("calcola_scadenza", "ok")]
+    assert len(modello.ricevuti) == 2 and r["risposta"].startswith("Scade il 2029-03-01")
+
+
+def test_chiamata_bloccata_non_conta_come_chiamata(apri_strumenti, imp):
+    """(3) Caso 6.2, esecuzione 1: calcola_scadenza bloccata (data inventata) e risposta che la nomina con la data
+    inventata. Prima passava perché la chiamata bloccata contava come fatta; ora nuovo giro e poi risposta fissa."""
+    from agent import prompt
+    modello = ModelloFinto(strumento(chiamata("calcola_scadenza", data_corso="2023-11-15", validita_anni=3)),
+                           finale("Scade il 2026-11-15 (calcolata con calcola_scadenza)."),
+                           finale("Scadenza 2026-11-15, calcolata con calcola_scadenza."))
+    r = esegui_sync(chat("Il signor Rossi ha il corso antincendio?", "Quale Rossi intendi?", "Paolo"),
+                    modello, apri_strumenti, imp)
+    assert r["strumenti"] == [] and len(modello.ricevuti) == 3
+    assert "calcola_scadenza" in modello.ricevuti[2][-1]["content"]           # richiesta del nuovo giro
+    assert r["risposta"].startswith(prompt.RISPOSTA_STRUMENTI_NON_CHIAMATI)
+    assert "2026-11-15" not in r["risposta"]

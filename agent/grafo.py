@@ -48,6 +48,8 @@ MAX_MESSAGGI_STORIA = 8
 MAX_CARATTERI_STORIA = 6000
 # Una correzione delle citazioni si tenta solo se resta almeno questo tempo (una chiamata lenta dura ~30 s).
 MARGINE_CORREZIONE_SECONDI = 45
+# Chiamata a registro_formazione fatta dal codice dopo la risposta a un chiarimento sul nome (caso 6.2).
+ID_CHIARIMENTO = "chiarimento_nome"
 
 # Domande sulla norma riconosciute dal codice (parole tipiche di una domanda di normativa). Se il modello risponde
 # a una di queste senza aver chiamato cerca_normativa, la ricerca la fa il codice (vedi `nodo_modello`).
@@ -86,6 +88,7 @@ class Stato(TypedDict, total=False):
     ricerca_forzata: bool         # il codice ha già chiamato cerca_normativa al posto del modello
     ambigui: list[dict]           # NOME_AMBIGUO ricevuti: {"richiesta", "candidati"}
     messaggi_utente: list[str]    # tutti i messaggi dell'utente della conversazione (per i controlli deterministici)
+    assistente_precedente: str    # ultimo messaggio dell'assistente prima della domanda (elenco dei candidati)
     schede: list[dict]            # dipendenti trovati da registro_formazione, con le scadenze calcolate
     iterazioni: int               # chiamate al modello fatte
     correzioni: int               # correzioni delle citazioni chieste al modello
@@ -239,7 +242,8 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                     risultato = {"errore": {"codice": "STRUMENTO_SCONOSCIUTO",
                                             "messaggio": f"Lo strumento {c['nome']} non esiste. "
                                                          f"Strumenti disponibili: {', '.join(sorted(nomi_validi))}."}}
-                elif bloccata := motivo_blocco(stato, c["nome"], argomenti, domanda, messaggi_utente, registro):
+                elif c["id"] != ID_CHIARIMENTO and (bloccata := motivo_blocco(
+                        stato, c["nome"], argomenti, domanda, messaggi_utente, registro)):
                     # Chiamata bloccata dal codice: non parte e non compare tra gli strumenti invocati;
                     # il modello riceve l'errore con l'indicazione di cosa fare.
                     log.info("%s bloccata (%s): %s", c["nome"], bloccata["codice"], argomenti)
@@ -279,9 +283,10 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                 "ambigui": ambigui, "chiamate": []}
 
     def strumenti_chiamati(stato: Stato) -> set[str]:
-        """Strumenti chiamati in questa richiesta: la cronologia di /chat non contiene tool call, quindi tutte
-        quelle nei messaggi sono di questa richiesta (comprese le bloccate e la ricerca forzata)."""
-        return {c["function"]["name"] for m in stato["messaggi"] for c in (m.get("tool_calls") or [])}
+        """Strumenti eseguiti davvero in questa richiesta (il registro degli strumenti di /chat, comprese la ricerca
+        forzata e le scadenze calcolate dal codice). Le chiamate bloccate dal codice non contano: nel caso 6.2 del
+        14/12 una calcola_scadenza bloccata lasciava passare una risposta con la data inventata."""
+        return {s["nome"] for s in stato.get("registro", [])}
 
     def controlla_strumenti_non_chiamati(stato: Stato, testo: str) -> Stato | None:
         """Codici di errore o nomi di strumenti scritti senza aver chiamato lo strumento (prova del 14/12: il 7B
@@ -306,6 +311,12 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
         return {"risposta": citazioni.con_avvertenza(fissa), "fonti": [], "da_correggere": False}
 
     async def nodo_verifica(stato: Stato) -> Stato:
+        if stato.get("ambigui") and not stato.get("schede"):
+            # Nome ambiguo e nessun dipendente trovato: il testo del modello si scarta (caso 6.1 del 14/12: il 7B
+            # inventava corsi e date per i candidati) e resta l'elenco costruito dal codice.
+            log.info("nome ambiguo senza scheda: risposta con il solo elenco dei candidati")
+            return {"risposta": citazioni.con_avvertenza(elenco_candidati(stato["ambigui"])), "fonti": [],
+                    "da_correggere": False}
         testo = (stato.get("testo") or "").strip() or "Non sono riuscito a formulare una risposta."
         if (esito_controllo := controlla_strumenti_non_chiamati(stato, testo)) is not None:
             return esito_controllo
@@ -322,8 +333,6 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
             testo = f"{testo}\n\n{citazioni.nota_citazioni_non_verificate(non_verificate)}"
         for scheda in stato.get("schede", []):
             testo = f"{testo}\n\n{tabella_registro(scheda)}"
-        if stato.get("ambigui") and not stato.get("schede"):
-            testo = f"{testo}\n\n{elenco_candidati(stato['ambigui'])}"
         return {"risposta": citazioni.con_avvertenza(testo), "fonti": fonti, "da_correggere": False}
 
     def motivo_blocco(stato: Stato, nome: str, argomenti: dict, domanda: str, messaggi_utente: list[str],
@@ -354,6 +363,23 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                     "formazione: rispondi con i dati del registro, senza cercare nella normativa."}
         return None
 
+    def candidato_dal_chiarimento(stato: Stato) -> str | None:
+        utente = stato.get("messaggi_utente") or []
+        if not utente:
+            return None
+        return domande.candidato_scelto(stato.get("assistente_precedente", ""), utente[-1])
+
+    async def nodo_chiarimento(stato: Stato) -> Stato:
+        """La risposta dell'utente sceglie un solo candidato dell'elenco del codice: registro_formazione la chiama il
+        codice con il nome completo, senza passare dal modello (caso 6.2 del 14/12)."""
+        nome = candidato_dal_chiarimento(stato)
+        log.info("chiarimento sul nome: registro_formazione chiamata dal codice per %r", nome)
+        argomenti = json.dumps({"dipendente": nome}, ensure_ascii=False)
+        return {"messaggi": [*stato["messaggi"], {"role": "assistant", "content": "", "tool_calls": [
+                    {"id": ID_CHIARIMENTO, "type": "function",
+                     "function": {"name": "registro_formazione", "arguments": argomenti}}]}],
+                "chiamate": [{"id": ID_CHIARIMENTO, "nome": "registro_formazione", "argomenti_grezzi": argomenti}]}
+
     async def nodo_atto_esterno(stato: Stato) -> Stato:
         """Domanda su un atto diverso dal D.Lgs. 81/2008: risposta costruita dal codice, senza il modello.
 
@@ -379,13 +405,18 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
 
     grafo = StateGraph(Stato)
     grafo.add_node("atto_esterno", nodo_atto_esterno)
+    grafo.add_node("chiarimento", nodo_chiarimento)
     grafo.add_node("modello", nodo_modello)
     grafo.add_node("strumenti", nodo_strumenti)
     grafo.add_node("verifica", nodo_verifica)
-    grafo.add_conditional_edges(
-        START, lambda s: "atto_esterno" if domande.atto_esterno(s["messaggi"][-1]["content"]) else "modello",
-        ["atto_esterno", "modello"])
+    def inizio(s: Stato) -> str:
+        if domande.atto_esterno(s["messaggi"][-1]["content"]):
+            return "atto_esterno"
+        return "chiarimento" if candidato_dal_chiarimento(s) else "modello"
+
+    grafo.add_conditional_edges(START, inizio, ["atto_esterno", "chiarimento", "modello"])
     grafo.add_edge("atto_esterno", END)
+    grafo.add_edge("chiarimento", "strumenti")
     grafo.add_conditional_edges("modello", lambda s: "strumenti" if s.get("chiamate") else "verifica",
                                 ["strumenti", "verifica"])
     grafo.add_edge("strumenti", "modello")
@@ -405,7 +436,9 @@ async def esegui(messaggi_chat: list[dict], modello: Modello,
     inizio = time.monotonic()
     scadenza = inizio + imp.scadenza_secondi
     stato: Stato = {"messaggi": prepara_messaggi(messaggi_chat, oggi or date.today()),
-                    "messaggi_utente": [m["contenuto"] for m in messaggi_chat if m["ruolo"] == "utente"]}
+                    "messaggi_utente": [m["contenuto"] for m in messaggi_chat if m["ruolo"] == "utente"],
+                    "assistente_precedente": next((m["contenuto"] for m in reversed(messaggi_chat[:-1])
+                                                   if m["ruolo"] == "assistente"), "")}
     ultimo: dict[str, Any] = {}
     try:
         async with asyncio.timeout(imp.scadenza_secondi):
