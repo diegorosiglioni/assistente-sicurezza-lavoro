@@ -22,7 +22,7 @@ Il prefisso uguale a ogni chiamata viene riusato dalla cache di LM Studio: la pr
 
 ### I 7 casi del 13/12 (stack Docker, registro al 2026-12-13)
 
-Report completo: `agent/casi_di_prova/risultati/casi_2026-12-13_0342.md` (eseguito a gruppi con `--riprendi`).
+Prova con il retrieval finto, prima dell'integrazione (report `casi_2026-12-13_0342` tolto perché superato). Prova finale sullo stack integrato con il retrieval vero: `agent/casi_di_prova/risultati/casi_2026-12-13_1900.md` e `casi_2026-12-13_1914.md`.
 
 | Caso | Durata | Strumenti | Esito |
 |---|---|---|---|
