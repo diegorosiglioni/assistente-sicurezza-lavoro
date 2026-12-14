@@ -178,7 +178,7 @@ def chat(richiesta: RichiestaChat):
     speciale = scenario.get("speciale")
     if speciale == "lento":
         # Un secondo in più del timeout dell'app, così è l'app a rinunciare per prima.
-        time.sleep(float(os.getenv("AGENT_TIMEOUT_SECONDI", "180")) + 1)
+        time.sleep(float(os.getenv("AGENT_TIMEOUT_SECONDI", "300")) + 1)
         return risposta("Risposta arrivata troppo tardi.")
     if speciale == "json_rotto":
         return PlainTextResponse("questo non è JSON")
