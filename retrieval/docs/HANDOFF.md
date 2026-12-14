@@ -1,147 +1,187 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-11-30**, fine della seconda sessione. Consegna del progetto: 16 dicembre 2026.
+Ultimo aggiornamento: **2026-12-12** (sera), trentaquattresima sessione. Consegna ufficiale **16 dicembre 2026** (4 giorni),
+ma con Federica: **integrazione domenica 13/12, progetto finito lunedì 14/12**. Pesare la semplicità.
 
-## Dove siamo
+Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni `/chiudi-sessione`. Altri file:
 
-| Cosa | Stato |
-|---|---|
-| Download del D.Lgs. 81/2008 vigente + ricognizione della struttura | **fatto** (`data/raw/`) |
-| Bozza di modifica del contratto `cerca_normativa` | **fatta e pushata** sul branch `docs/contratto-cerca-normativa`, **PR non ancora aperta** |
-| Mock di `cerca_normativa` | **fatto**: compiti 1–6 del piano, 47 test verdi, pushato su `retrieval/mock-cerca-normativa`, **PR non ancora aperta** |
-| Revisione finale del branch del mock | fatta come **auto-revisione** (niente subagenti): nessun problema critico o importante, 3 minori rimandati (sotto) |
+- `retrieval/docs/sessioni.md`: **archivio** di tutte le sessioni (dalla più recente) e la fotografia dello stato
+  prima della divisione. Non si legge per ripartire: serve a ritrovare il perché di una decisione.
+- `retrieval/docs/domande-verifica.md`: le domande di verifica, da fare **tutte alla fine del progetto**.
 
-### Branch e commit (tutti pushati su `origin`)
+## Stato in breve
 
-- `retrieval/mock-cerca-normativa`:
-  - `11e7dfe` testo vigente del D.Lgs. 81/2008 da Normattiva
-  - `0fe9d13` design e piano del mock
-  - `1402227` compito 1: scheletro di `search.py` con titoli e allegati validi
-  - `28155c3`, `ccdd927` handoff della prima sessione
-  - `6b03f21` compito 2: validazione dei parametri (`PARAMETRI_NON_VALIDI`)
-  - `7577220` compito 3: filtri `titolo`/`allegato` (`FILTRO_NON_VALIDO`)
-  - `e827e98` compito 4: corpus di 10 commi veri e ricerca per parole in comune
-  - `a2d7428` compito 5: soglia di punteggio (`NESSUN_RISULTATO`)
-  - `7817792` compito 6: guasto simulato (`SERVIZIO_NON_DISPONIBILE`) e README
-  - più il commit di questo handoff
-- `docs/contratto-cerca-normativa` (da `main`): `eb8c9b3`, sezione 1 di `docs/contratti.md` allineata al
-  testo vigente.
+- Branch di lavoro: **`retrieval/indicizzazione`**, su GitHub, testa della **PR #12** verso `main`. I commit degli
+  handoff (33ª e 34ª sessione) sono **solo locali**: se li si pusha entrano nella #12 (solo `retrieval/docs/`).
+- **Su `main` (`44e789f`)**: parser (#3), contratto con `versione` (#11), variabili dell'embedding (#5),
+  `extra_hosts` nel Compose (#6). **Non ancora**: chunking e ricerca vera (`search.py` su `main` è il mock).
+- **Da unire, dopo la revisione di Federica**: prima la **#4** (contratto: formati di `id`/`fonte`; conflitto con la
+  #11 risolto in `0001afa`), poi la **#12** (chunking + ricerca vera; sostituisce #9 e #10, che sono finite nei
+  branch di base e non in `main`). Entrambe MERGEABLE CLEAN. Il merge lo fa Diego a mano. **Richiesta di
+  revisione pubblicata** (commento sulla #12 del 12/12 sera, menziona Federica e Gabriele): se domenica mattina
+  non c'è, Diego unisce comunque con la nota "unite senza revisione per l'integrazione".
+- **Manca la misura vera** delle query reali: serve l'agente di Federica acceso (domenica). Poi la **decisione sul
+  reranker**; la soglia 0,35 (provvisoria) non dipende da questo: Diego può fissarla subito.
+- Proposta a Federica sulla query di `cerca_normativa` (descrizione del parametro, regola 1 del prompt, avviso
+  D06): nella **issue #8**, con un commento del 12/12 sul push. Nessuna risposta ancora (12/12 sera).
+- Suite: **377 passed, 5 skipped** (`.venv/Scripts/python -m pytest retrieval/tests -q`).
+- Accesi da Claude e lasciati accesi per domenica: Qdrant (`progetto_finale-qdrant-1`) e il server di LM Studio
+  con `text-embedding-bge-m3` (contesto 2048).
 
-**Per ripartire:** incollare il prompt della sezione "Prompt per ripartire", verso la fine di questo file.
+### Perché misurare le query reali (riassunto)
 
-### Documenti da leggere per ripartire
+La query di `cerca_normativa` la scrive il modello liberamente; la "forma agente" dei casi è un'ipotesi. Forma
+utente, atteso nei primi 5: base **8/12**, reranker **10/12**. La prova a mano del 12/12 lo conferma: D07-u copiata
+dalla domanda → 37°, riformulata → 1°. Rimedi: istruire il modello (issue #8), reranker come piano B (~10 s a
+ricerca, `llama-server` sull'host). Scartati: riformulazione dentro il retrieval (+14–32 s), ricerca ibrida.
 
-1. `retrieval/docs/2026-11-30-mock-cerca-normativa-design.md`: design approvato (rev. 2)
-2. `retrieval/docs/2026-11-30-mock-cerca-normativa-piano.md`: piano, tutto spuntato
-3. `retrieval/README.md`: come si usa il mock, cosa è finto, un esempio per ogni errore, query di valutazione
-4. `data/raw/README.md`: provenienza del testo e **tutte le scoperte sulla struttura dell'XML**
-5. `docs/contratti.md` **sul branch `docs/contratto-cerca-normativa`** (`git show docs/contratto-cerca-normativa:docs/contratti.md`)
-6. Registro di avanzamento con tutte le decisioni ("Ruling") prese durante l'esecuzione (locale, ignorato da git):
-   `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/progress.md`
+## Branch
 
-## Cose da fare insieme all'inizio della prossima sessione
+| Branch | Cosa contiene | Stato |
+|---|---|---|
+| **`retrieval/indicizzazione`** | chunking, compiti 5–8, metadati, `query_reali`, minori 1 e 5 del compito 7 | = `origin` (`343a807`) + 2 commit di handoff locali, **PR #12** |
+| `docs/contratto-frammenti` | contratto: formati di lettere e parti, + merge di `main` | = `origin` (`0001afa`), **PR #4** |
+| `retrieval/chunking` | locale `e1df286`; su `origin` `3cac1dd` (merge della #10) | da cancellare dopo la #12 |
+| `retrieval/parsing-normattiva` | locale `97e7046`; su `origin` `d00aca0` (merge della #9) | da cancellare dopo la #12 |
+| `docs/contratto-versione`, `docs/variabili-embedding`, `app/compose-ingest` | unite (#11, #5, #6) | da cancellare quando si vuole |
 
-La seconda sessione è stata eseguita di fila su richiesta di Diego ("finisci tutto"), quindi mancano le
-pause previste:
+Attenzione:
 
-1. **Rileggere i 10 testi del corpus** in `retrieval/search.py` (`_FRAMMENTI`). Sono stati generati
-   dall'XML con uno script usa e getta, non ricopiati a mano: i commi degli articoli sono interi; per gli
-   allegati si è preso il punto 1.1 dell'Allegato VI (fino a "in modo sicuro.") e il punto 1 dell'Allegato
-   XXXIII ("CARATTERISTICHE DEL CARICO", fino a "in caso di urto.").
-2. **Domande di verifica** ancora senza risposta:
-   - compito 1: perché la fixture `autouse` in `conftest.py`; perché le costanti sono scritte a mano e
-     `"III"` non è un allegato valido; cosa scopre `len(set(...))` che `len(...)` non vede;
-   - compiti 2–6: perché `type(k) is int` e non `isinstance`; perché `titolo` + `allegato` insieme è
-     `PARAMETRI_NON_VALIDI` e non `NESSUN_RISULTATO`; perché la normalizzazione dei filtri avviene prima di
-     tutti i controlli; come le parole chiave nascoste fanno trovare l'art. 73 senza mai comparire nel
-     `testo`; perché "quanto dura il corso per il carrello" deve dare `NESSUN_RISULTATO`.
-3. **Prima delle PR**: `superpowers:requesting-code-review` e `superpowers:finishing-a-development-branch`
-   (come da CLAUDE.local.md). Poi aprire due PR separate: il contratto (`docs/...`, da far approvare a
-   Federica) e il mock (`retrieval/...`). Il mock rispetta il contratto **della bozza**: le due PR vanno
-   insieme.
-4. Dopo la PR, cancellare il registro `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`.
-5. **Decisione aperta**: in `docs/requisiti.md` (file condiviso) la riga 23 "Testo vigente del D.Lgs. 81/2008
-   da Normattiva; data di vigenza nel README" è già soddisfatta (`data/raw/README.md`) ma non spuntata.
-   Per la regola 1 di CLAUDE.md va chiesto a Diego; se dice sì, va su un branch `docs/...` con una PR a parte
-   (o insieme alla PR del contratto, che è già un branch `docs/`).
+- **Il contratto e i file condivisi si leggono da `origin/main`** (in Git Bash:
+  `MSYS_NO_PATHCONV=1 git show origin/main:docs/contratti.md`): `retrieval/indicizzazione` parte da `feb2918` e ne ha
+  una copia vecchia (il merge con `main` è pulito, verificato).
+- **PR a pila**: GitHub sposta la base su `main` solo se il branch della PR sotto viene **cancellato** dopo il
+  merge. Altrimenti la PR sopra viene unita nel branch di base (è successo con #9 e #10).
 
-## Decisioni prese durante l'esecuzione (dal registro)
+## PR, issue e branch degli altri
 
-- Validazione: `type(k) is int` (esclude `True`, che in Python è un `int`); query non stringa o vuota →
-  `PARAMETRI_NON_VALIDI`; la query torna nella risposta così come è arrivata.
-- I filtri vengono normalizzati **prima** di ogni controllo: `""` vale ovunque "nessun filtro". In `filtri`
-  va la forma canonica, oppure il valore ricevuto se non è valido (anche un numero, come `titolo=3`).
-  `"III"` come allegato suggerisce `3A`/`3B` nel messaggio.
-- `_soglia()` usa 0.45 anche per `"nan"`, `"inf"` e la stringa vuota, non solo per `"abc"`.
-- `_PAROLE_VUOTE` un po' più ampia dell'elenco minimo del piano (`essere`, `anche`, `non`, `quando`, `dove`, possessivi).
-- Ordine dei controlli: parametri → filtri → servizio (guasto simulato) → ricerca → soglia.
+- **#4** (revisori Federica e Gabriele) e **#12** (revisore Federica): aperte, **nessuna revisione** al 12/12
+  sera. GitHub non blocca il merge, ma le regole 3 e 4 di `docs/workflow-git.md` chiedono la revisione (la #4
+  tocca il contratto). Commento con la richiesta **pubblicato sulla #12**; piano di riserva scritto lì: domenica
+  mattina unire comunque (#4 poi #12) con la nota "unita senza revisione per l'integrazione".
+- **#7** di Gabriele (`app/mock-interfaccia`, `c7ba1df`): **nessun conflitto con `main`** (verificato con
+  `git merge-tree`, 12/12 sera); GitHub segnava "UNKNOWN".
+- **Issue #8** (nostra, per Federica): controllare i commenti.
+- Federica (nessuna PR ancora): `agent/seed-registro` → `agent/server-mcp` → `agent/docker-casi-prova` (a pila,
+  ultimo `15d95ed`) e `docs/contratto-agente-strumenti` (`be8c2a2`, contratto §2 e §3; §1 invariata).
+  `mcp_server` importa `retrieval.search.cerca_normativa` e installa `retrieval/requirements.txt` se c'è.
 
-### Minori rimandati (dalla revisione finale)
+## Cose da fare, in ordine
 
-- `_soglia()` sta in mezzo alle costanti, preceduta da 3 righe vuote: è solo l'ordine del modulo.
-- Manca un `try/except` di sicurezza attorno a tutta `cerca_normativa`: nel mock non serve, ma nella versione
-  vera (Qdrant, embedding) servirà per garantire "mai eccezioni".
-- La query viene restituita anche se non è serializzabile in JSON (es. `bytes`). Da MCP arrivano solo valori
-  JSON, quindi in pratica non succede.
+1. `git fetch`: revisioni di #4 e #12 (o risposte al commento sulla #12)? Commenti sulla issue #8? PR di
+   Federica? Novità #7?
+2. Se oggi non c'è ancora l'agente: lavoro che non dipende dagli altri, a scelta di Diego (proposto il 12/12, non
+   ancora scelto): **soglia** (rispiegare i dati, decide Diego), **pulizia** del punto 6, **commento del
+   compito 8** (parte sulla fase 4, spazio per la misura vera).
+3. **Merge**: #4, poi #12 (Diego, a mano, dalla pagina della PR). Dopo la #12: con l'ok di Diego cancellare su
+   GitHub `retrieval/parsing-normattiva` e `retrieval/chunking`; in locale `git switch main && git pull`, cancellare
+   i branch locali uniti e ripartire da `main` per i compiti nuovi. Se si pusha l'handoff prima del merge, entra
+   nella #12.
+4. **Domenica, all'integrazione** (agente su `127.0.0.1:8002`, MCP, Qdrant, LM Studio accesi):
+   `.venv/Scripts/python -m retrieval.valutazione.query_reali --nome prompt-attuale` (10–30 min); poi
+   `--da-file <json> --etichetta reranker` con `llama-server` acceso; se Federica adotta la proposta,
+   `--nome prompt-nuovo`. Provare anche la frase art. 37 di Federica. Poi **la scelta di Diego** sul reranker
+   (con i dati) e sulla soglia.
+5. **Chiusura del compito 8**: scrivere nel commento `retrieval/docs/valutazione-ricerca.md` il confronto della
+   fase 4, la misura delle query reali, i limiti e la decisione; README (soglia non più "provvisoria", stato,
+   tempi 672 ms); se la soglia cambia, `SOGLIA_PREDEFINITA` in `search.py` con i test. Le misure del 2026-12-11
+   **non** si rifanno.
+6. La #3 è unita: cancellare (con l'ok di Diego) `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
+   `.superpowers/sdd/2026-12-01-parse-piano/`, `.superpowers/sdd/2026-12-08-commi-incollati-piano/`.
+7. Branch piccolo per i rinvii a nota tra parentesi **singole** (`"... salute. (14)"`: 18 nei commi, 4 negli
+   allegati), con prima l'analisi dei dati. Probabilmente fuori tempo.
+8. **Decisione aperta**: spuntare le righe 13, 23–25, 31, 60 di `docs/requisiti.md` (file condiviso, PR a parte)
+   dopo il merge della #12.
+9. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
 
-## Scoperte sul testo che serviranno dopo (parsing e chunking)
+## Confronto della fase 4 (2026-12-11, riassunto)
 
-Dettagli in `data/raw/README.md`. In breve:
-- titoli, capi e sezioni sono `<chapter>` **piatti**: la gerarchia va ricostruita dal testo;
-- da scartare: 136 finti commi `((`/`))`, note "AGGIORNAMENTO", `<section>` "Note all'art.";
-- accenti scritti come apostrofi (`e'`);
-- allegati = un unico blocco di testo, con alcuni solo immagini;
-- **commi lunghissimi** (art. 2 c.1 = 10.124 caratteri): "un frammento per comma" non basta, i commi
-  lunghi vanno divisi per lettera (oltre il limite di ~512 token dei modelli di embedding).
-- Lo script usa e getta del compito 4 (estrazione con `xml.etree`, namespace Akoma Ntoso 3.0, `<article>` →
-  `<num>`/`<heading>`/`<paragraph>`, allegati in `<attachment>`) è un buon punto di partenza per `parse.py`.
+| Forma | | al 1° | primi 5 | primi 20 | primi 50 | MRR |
+|---|---|---|---|---|---|---|
+| utente | base / reranker | 4 / 5 | 8 / **10** | 9 / 10 | 10 / 10 | 0,448 / **0,600** |
+| agente | base / reranker | 7 / 8 | 10 / 11 | 11 / 11 | 11 / 11 | 0,688 / 0,753 |
 
-## Prossimo passo dopo le PR
+Voti del reranker: nessuna soglia sui voti separa (coperti utente min 0,02). Tempi: base 0,67 s, reranker 9,8 s
+(max 15,3). Limiti: soglia sul coseno prima del riordino; frammenti oltre il 50° persi; un solo modello; pochi
+casi. Dettagli caso per caso: `sessioni.md`, trentesima sessione.
 
-Compito 3 di CLAUDE.local.md: `retrieval/ingest/parse.py` (Titolo → Capo → Articolo → Comma e allegati).
-Prima `superpowers:brainstorming`, poi `superpowers:writing-plans`.
+## Minori rimandati (aperti)
+
+Copiati anche nella descrizione della PR #12.
+
+- **Query reali** (`query_reali.py`): Ctrl+C durante la raccolta perde le domande già fatte (JSON scritto alla
+  fine); `--da-file` accetta casi duplicati e lista vuota; con `--da-file` l'intestazione della raccolta non passa
+  nel `.md` e `--agente` è ignorato in silenzio; le chiamate con esito "errore" contano nel riepilogo; percorsi
+  non testati (`_con_avanzamento`, 200 con corpo non JSON, intestazione del JSON) e `NaN` accettato in `secondi`;
+  errore senza chiavi → "None: None"; colonna Filtri con gli spazi grezzi (`titolo  iii`).
+- **Mock / ricerca**: la query viene restituita anche se non è serializzabile in JSON (minore 7).
+- **Indicizzazione e ricerca**: 3, `index.py` cancella la collezione prima di sapere se l'embedding funziona; 4,
+  `embedding.py` non rileva indici ripetuti (`[0, 0]`); un `EMBEDDING_MODEL` sbagliato non viene segnalato.
+- **Compito 7**: 2, `QDRANT_URL` senza `http://` → 30 s di attesa; 6, nel piano del compito 7 restano blocchi con
+  `TENTATIVI_QDRANT`; 7, `retrieval/requirements.txt` non fissa le versioni; nuovo: fermando `ingest` nei log
+  resta il traceback di `KeyboardInterrupt` (codice 130, lasciato).
+- **Metadati**: 3, `conftest.py:105` senza `strip()`; 5, `collection_exists` + `get_collection` unibili.
+- **Valutazione**: 9, il client Qdrant di `controlla_servizi` non viene chiuso; frase dei "Limiti noti" del README
+  sul client in cache da aggiornare.
+- **Reranker**: 2, voto intero enorme (`10**400`) → `OverflowError` (Diego: non si corregge).
+- **Parser**: 40 spazi prima della punteggiatura e 9 `...` da `((...))`: lasciati.
+
+## Scoperte utili
+
+- **Con Federica (e il gruppo) si comunica via GitHub**: issue o commenti con menzione (`@federicacanton25`; nei
+  suoi commit compare `Federica06`), con `gh` da Bash (da PowerShell `gh` con testo lungo fallisce), solo dopo l'ok
+  di Diego su testo e destinazione. Testi lunghi: `--body-file` con un file nello scratchpad.
+- **Git Bash**: `origin/main:percorso` viene convertito come un percorso Windows → `MSYS_NO_PATHCONV=1`; manca
+  `bc` (usare `$(( ))`). `gh issue view` non accetta insieme `--comments` e `--json`.
+- **Prova di merge senza toccare niente**: `git merge-tree --write-tree origin/main <branch>` (uscita 0 = nessun
+  conflitto); per i test, `git worktree add --detach <scratchpad> origin/main` + merge, poi `git worktree remove`.
+- `docker stop` di Docker 29.9 senza `-t` aspetta ~3 s; Compose 10 s. Per le misure usare `-t 10`.
+- L'agente registra `{"_testo": ...}` come argomenti quando il modello scrive JSON non valido
+  (`agent/grafo.py`); `GET /health` risponde `{"stato":"ok"}`.
+- Gli script `task-start`/`task-done` di executing-plans cercano "### Task N": con i nostri piani ("### Compito N")
+  il ledger si tiene a mano.
+- Dall'host usare **`127.0.0.1`** e non `localhost` (IPv6 su Windows: ~2 s a ricerca).
+- Accendere da capo: `docker compose up -d qdrant`; `lms server start`;
+  `lms load text-embedding-bge-m3 --context-length 2048`. Se `docker compose` fallisce con
+  `dockerDesktopLinuxEngine`: aprire **Docker Desktop**. Qdrant ritrova la collezione (2.322 punti) dal volume.
+- LM Studio non fa reranking; `llama-server` sì (comando nel README, pronto in ~1 s).
+- Porta dell'agente dall'host: **8002** (`POST /chat`, contratto §3; risposta con `strumenti[].argomenti`).
+- Frammenti sul file vero: **2.322**; 1.114 commi; lettere dentro il testo negli artt. 19 c.1, 37 c.11, 237 c.1,
+  250 c.2. `from retrieval.ingest.parse import leggi_decreto, PERCORSO_PREDEFINITO`: niente file intermedi.
+- Normattiva: `curl -sL -A "Mozilla/5.0" "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~artN"`
+  (≈500 KB, accenti in Latin-1). Molte richieste solo con l'ok di Diego.
 
 ## Come lavorare con Diego
 
 - Spiegare **prima** cosa e perché, con le alternative scartate; codice commentato; piccoli passi.
-- Skill superpowers, **in sessione** (niente subagenti). Con executing-plans: **pausa alla fine di ogni
-  compito** con 2-3 domande di verifica (la sua richiesta prevale sull'"esecuzione continua" della skill),
-  salvo quando chiede esplicitamente di finire tutto.
-- Comandi: `.venv/Scripts/python -m pytest retrieval/tests -v` (il venv `.venv` è già creato, pytest 9.2).
-- Nota tecnica: nella seconda sessione i heredoc passati allo strumento Bash hanno dimezzato le barre
-  rovesciate (`\\` → `\`); per testo con `\n` o regex usare lo strumento di modifica dei file.
+- Skill superpowers **in sessione** (niente subagenti per il lavoro; revisori in sola lettura sì). Con
+  executing-plans: **pausa alla fine di ogni compito** salvo richiesta esplicita; domande di verifica **tutte
+  alla fine**.
+- Prima di scrivere codice che legge il file vero, **guardare i dati**. Test di regressione: **rompere apposta**.
+- **Contratto e file condivisi: leggerli da `origin/main`**. Push, PR, commenti, issue e messaggi **solo con l'ok
+  di Diego** ("sì, fai il push"; "si continua" non basta). Mostrare sempre il testo prima di pubblicarlo.
+- Comandi: `.venv/Scripts/python -m pytest retrieval/tests -q`; script fuori dalla repo con `PYTHONPATH="$PWD"`;
+  per gli accenti `sys.stdout.reconfigure(encoding="utf-8")`. File con Write/Edit; script Python in un file `.py`
+  con `newline="\n"`, **mai** in un heredoc (lì diventa `"\\n"` e `open("w")` svuota il file: successo due volte).
 
 ## Prompt per ripartire (da incollare all'inizio della prossima sessione)
 
 ```text
-Riprendiamo la mia parte (Documenti e retrieval). Leggi prima, in quest'ordine:
-retrieval/docs/HANDOFF.md, CLAUDE.local.md, retrieval/README.md, il design e il piano in
-retrieval/docs/, data/raw/README.md e la sezione 1 di docs/contratti.md sul branch
-docs/contratto-cerca-normativa (git show docs/contratto-cerca-normativa:docs/contratti.md).
-Controlla il registro .superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/progress.md
-e git log per vedere cosa è già fatto. Fai git fetch e dimmi se Federica o Gabriele hanno
-pushato qualcosa di nuovo.
+Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md
+(tutto: è corto). Siamo sul branch retrieval/indicizzazione (testa della PR #12 verso main).
+Domenica 13/12 c'è l'integrazione con Federica e Gabriele (progetto finito lunedì 14/12).
+Fai git fetch e dimmi in breve le novità: revisioni delle PR #4 e #12 (o risposte al mio commento sulla #12 che
+chiede la revisione), commenti sulla issue #8, PR di Federica, novità della #7 di Gabriele.
 
-Il mock di cerca_normativa è finito (compiti 1-6, 47 test) e pushato, ma senza le pause.
-Oggi, in sessione e passo per passo:
-1. Mostrami i 10 testi del corpus (_FRAMMENTI in retrieval/search.py) uno alla volta,
-   accanto al punto dell'XML da cui vengono, e li controlliamo insieme.
-2. Fammi le domande di verifica dei compiti 1-6 elencate nell'HANDOFF, UNA ALLA VOLTA:
-   aspetta la mia risposta, correggimi e spiegami cosa non ho capito prima di passare alla
-   successiva.
-3. Chiedimi se spuntare la riga 23 di docs/requisiti.md (file condiviso).
-4. Poi superpowers:requesting-code-review e superpowers:finishing-a-development-branch
-   per le due PR (contratto e mock), spiegandomi ogni passo. Non aprire le PR senza il mio ok.
-5. Se resta tempo: superpowers:brainstorming per retrieval/ingest/parse.py.
+Ricordami l'ordine del merge (prima la #4, poi la #12, lo faccio io a mano; se la revisione non c'è, unisco
+comunque con la nota "unita senza revisione per l'integrazione") e, dopo il merge della #12, aiutami a
+riallineare i branch (main locale, cancellazione dei branch uniti con il mio ok).
+Se l'agente non è ancora acceso, proponimi di nuovo il lavoro che non dipende dagli altri (soglia, pulizia delle
+cartelle .superpowers/sdd/, commento del compito 8) e lascia scegliere a me.
+Quando l'agente di Federica è acceso (127.0.0.1:8002), controlla che siano accesi anche Qdrant e LM Studio con
+bge-m3 (comandi nell'HANDOFF) e lancia la misura vera: query_reali --nome prompt-attuale; poi spiegami i
+risultati caso per caso e proponimi la decisione su reranker e soglia (la prendo io).
+Le domande di verifica le facciamo tutte alla fine del progetto.
 
-Prima di ogni passo spiegami cosa facciamo e perché, con le alternative scartate.
+Prima di chiudere aggiorna HANDOFF.md, sessioni.md e CLAUDE.local.md.
 ```
-
-## Squadra
-
-- Federica (agente, MCP, registro): al 2026-11-30 sera **non ha ancora commit** su `origin/agent/mock-chat`.
-  Il mock è pronto per lei: `from retrieval.search import cerca_normativa`.
-- Gabriele (app): 3 commit su `origin/app/mock-interfaccia` (back-end FastAPI, interfaccia web, Dockerfile).
-  La bozza di contratto su `cerca_normativa` non lo tocca.
-- Secondo Diego i contratti si possono ancora cambiare liberamente; le modifiche a `docs/` passano comunque
-  da una PR separata.

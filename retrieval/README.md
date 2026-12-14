@@ -11,34 +11,45 @@ strumento di ricerca `cerca_normativa` (contratto: [`docs/contratti.md`](../docs
 
 ```
 retrieval/
-├── Dockerfile             immagine del servizio "ingest" (segnaposto per ora)
+├── Dockerfile             immagine del servizio "ingest" (python -m retrieval.ingest.index)
+├── requirements.txt       dipendenze di ingest e del server MCP (versioni fissate: qdrant-client 1.20.1, httpx 0.29.0)
 ├── requirements-dev.txt   dipendenze solo per lo sviluppo (pytest)
+├── configurazione.py      variabili d'ambiente obbligatorie (errore chiaro se mancano)
+├── embedding.py           calcola_embedding: POST /v1/embeddings di LM Studio (bge-m3)
 ├── docs/                  design, piani e handoff del lavoro su retrieval
 ├── ingest/
-│   ├── parse.py           testo Normattiva → Titolo / Capo / Articolo / Comma / Allegato
+│   ├── testo.py           pulizia del testo: marcatori, note, apostrofi → accenti
+│   ├── parse.py           XML Normattiva → Titolo / Capo / Sezione / Articolo / Comma / Lettera / Allegato
 │   ├── chunk.py           frammenti con metadati
 │   └── index.py           embedding + scrittura in Qdrant (idempotente)
-├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (ora: MOCK, vedi sotto)
-└── tests/                 test pytest (conftest.py azzera le variabili RETRIEVAL_* prima di ogni test)
+├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (embedding + Qdrant)
+├── valutazione/
+│   ├── casi.py            i 31 casi fissi della valutazione della ricerca (domande e frammenti attesi)
+│   ├── valuta.py          misura la ricerca sui casi e scrive una tabella Markdown (--etichetta base)
+│   ├── query_reali.py     chiede all'agente vero le domande utente e misura le query che passa alla ricerca
+│   └── risultati/         un file per misura (AAAA-MM-GG-<etichetta>.md), mai sovrascritto
+└── tests/                 test pytest (conftest.py azzera le variabili del retrieval prima di ogni test)
 ```
 
 ## Test
 
 ```bash
 python -m venv .venv                                              # una volta sola, dalla radice della repo
-.venv/Scripts/python -m pip install -r retrieval/requirements-dev.txt
+.venv/Scripts/python -m pip install -r retrieval/requirements.txt -r retrieval/requirements-dev.txt
 .venv/Scripts/python -m pytest retrieval/tests -v
 ```
 
-`search.py` è importato dal server MCP di Federica: deve restare una funzione pura Python
-configurata solo da variabili d'ambiente (`QDRANT_URL`, `QDRANT_COLLECTION`, `EMBEDDING_MODEL`,
-`RETRIEVAL_SOGLIA_PUNTEGGIO`).
+Senza Docker né LM Studio i 4 test di `tests/test_sistema_vero.py` risultano `skipped`: per farli girare vedi
+"Prova sul sistema vero" più sotto. Il quinto (`skipped` senza `llama-server`) prova il reranker: vedi "Reranker
+(esperimento)".
 
-## Mock di `cerca_normativa`
+`search.py` è importato dal server MCP di Federica: deve restare una funzione Python configurata solo da
+variabili d'ambiente e con le dipendenze di [`requirements.txt`](requirements.txt) (`qdrant-client`, `httpx`).
 
-Versione provvisoria che rispetta già il contratto (`docs/contratti.md`, sezione 1, nella versione del
-branch `docs/contratto-cerca-normativa`), errori compresi. Serve a Federica per integrare lo strumento
-nel server MCP senza aspettare parsing, embedding e Qdrant. Solo libreria standard.
+## Ricerca (`cerca_normativa`)
+
+Rispetta il contratto (`docs/contratti.md` su `main`, sezione 1), errori compresi. Design:
+[`docs/2026-12-08-indicizzazione-ricerca-design.md`](docs/2026-12-08-indicizzazione-ricerca-design.md).
 
 ```python
 from retrieval.search import cerca_normativa
@@ -47,30 +58,48 @@ risposta = cerca_normativa("formazione carrello elevatore", titolo="III", k=2)
 # {"query": ..., "filtri": {"titolo": "III", "allegato": None}, "risultati": [...], "errore": None}
 ```
 
-Non solleva mai eccezioni: ogni problema arriva nel campo `errore`.
+Come funziona:
 
-### Cosa è vero e cosa è finto
+1. normalizza i filtri (`" x-BIS "` → `"X-bis"`, `""` = nessun filtro) e controlla parametri e filtri;
+2. controlla che la collezione esista e che sia stata calcolata con il modello `EMBEDDING_MODEL` (lo registra
+   `index.py` nei metadati della collezione, vedi "Indicizzazione"): vettori di modelli diversi non sono
+   confrontabili, anche con la stessa dimensione, e Qdrant risponderebbe lo stesso con risultati senza senso.
+   Il controllo si fa **prima** dell'embedding: con il modello sbagliato LM Studio non viene chiamato;
+3. trasforma la domanda in un vettore con **lo stesso modello dei frammenti** (`bge-m3` via LM Studio,
+   `embedding.py`), con un timeout di 15 s;
+4. chiede a **Qdrant** i `k` frammenti più vicini (somiglianza coseno), con il filtro su `titolo` o
+   `allegato` se c'è;
+5. `punteggio` = coseno arrotondato a 2 decimali (un coseno negativo diventa 0: il contratto dice 0..1);
+6. tiene i frammenti con punteggio ≥ soglia; se non ne resta nessuno, `NESSUN_RISULTATO` con il punteggio
+   massimo nel messaggio.
 
-| Parte | Resta nella versione vera? |
-|---|---|
-| Valori validi dei filtri (14 titoli, 55 allegati), normalizzazione (`" x-BIS "` → `"X-bis"`, `""` = nessun filtro) | sì |
-| Controlli dei parametri e dei filtri, soglia, forma della risposta, ordine dei controlli (parametri → filtri → servizio → ricerca → soglia) | sì |
-| Corpus: **10 commi veri** scritti nel codice, copiati verbatim da `data/raw/dlgs81_2008_akn.xml` (artt. 20, 36, 37 c.1–2, 71 c.7, 73 c.4–5, 77 c.5; Allegati VI p.1.1 e XXXIII p.1) | no → embedding + Qdrant |
-| Punteggio = quota delle parole significative della domanda presenti nel frammento | no → similarità del coseno |
-| **Parole chiave nascoste**: `carrello elevatore muletto` su artt. 71 c.7, 73 c.4 e 73 c.5, `corso` su art. 37 c.1 | no → le sostituisce l'embedding |
-| `RETRIEVAL_MOCK_GUASTO=1` → `SERVIZIO_NON_DISPONIBILE` | no → nella vera: Qdrant irraggiungibile |
-
-Perché le parole chiave nascoste: "carrello" non compare in nessun articolo del decreto, quindi con le sole
-parole in comune la domanda della demo ("Bianchi può usare il carrello elevatore?") non troverebbe nulla.
-Le parole chiave servono **solo** al punteggio e non vengono mai restituite nel `testo`: simulano ciò che
-l'embedding farà per significato.
+La ricerca è **per significato** (il mock usava parole chiave nascoste, ora tolte), ma trova i passaggi vicini
+alle **parole della domanda**: "formazione carrello elevatore" dà per primo l'Allegato V (requisiti dei carrelli
+elevatori), non l'art. 73, che è 122° (design §7.1); "formazione per attrezzature di lavoro che richiedono
+conoscenze particolari" dà l'art. 73 al 3° posto. "Carrello" non compare in nessun articolo: collegarlo all'art.
+73 (e all'Accordo Stato-Regioni) tocca all'**agente**, riformulando la domanda con le parole del decreto.
+**Non solleva mai eccezioni** (regola 5 di `CLAUDE.md`): ogni problema
+arriva nel campo `errore`, e un `try/except` di sicurezza attorno a tutta la funzione trasforma anche gli errori
+imprevisti in `SERVIZIO_NON_DISPONIBILE`.
 
 ### Variabili d'ambiente (lette a ogni chiamata)
 
 | Variabile | Effetto | Predefinito |
 |---|---|---|
-| `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa 0.45 | `0.45` |
-| `RETRIEVAL_MOCK_GUASTO` | **solo mock**: con `1` ogni ricerca valida risponde `SERVIZIO_NON_DISPONIBILE` | assente |
+| `QDRANT_URL`, `QDRANT_COLLECTION` | dove sono i frammenti (scritti da `ingest/index.py`) | nessuno: se manca, `SERVIZIO_NON_DISPONIBILE` che la nomina |
+| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL` | LM Studio e modello (`text-embedding-bge-m3`): **gli stessi** dell'ingestion. `EMBEDDING_MODEL` si confronta (testo esatto) con il modello registrato nella collezione | nessuno: come sopra |
+| `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa il predefinito | `0.35` (definitiva: vedi sotto) |
+| `RERANK_BASE_URL` | indirizzo di `llama-server` con il reranker (es. `http://127.0.0.1:8081/v1`): se c'è, i candidati vengono riordinati, vedi "Reranker (esperimento)" | nessuno: **reranker spento** (anche vuota o di soli spazi) |
+
+La soglia 0,35 viene da una prova su 9 frammenti (design §7). Ricontrollata su tutto il decreto (§7.1): nessuna
+soglia separa le domande pertinenti da quelle fuori tema ("quanti giorni di ferie spettano?" arriva a 0,50,
+"patentino del muletto", pertinente, solo a 0,42). Quindi 0,35 scarta solo il palesemente estraneo ("chi ha vinto
+il campionato di calcio", 0,32) e **decidere se i risultati c'entrano tocca all'agente**: `NESSUN_RISULTATO`
+arriva di rado. La prima misura del compito 8 (31 casi, 2026-12-10) lo conferma: nella forma utente nessuna soglia
+separa coperti ed estranei (coperto più basso 0,44, estraneo più alto 0,58). Il 2026-12-13 due domande su atti
+diversi dal decreto (accordo Stato-Regioni del 2025, art. 2087 del codice civile) sono arrivate a 0,66 e 0,47.
+Decisione di Diego (2026-12-13): **0,35 definitiva**, con il reranker spento (la soglia si applica comunque al
+coseno, prima dell'eventuale riordino). Numeri e motivi in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §5.
 
 ### Un esempio per ogni codice di errore
 
@@ -78,19 +107,423 @@ l'embedding farà per significato.
 |---|---|
 | `cerca_normativa("")`, `cerca_normativa("formazione", k=0)`, `cerca_normativa("formazione", titolo="III", allegato="VI")` | `PARAMETRI_NON_VALIDI` |
 | `cerca_normativa("formazione", titolo="XIV")`, `cerca_normativa("formazione", allegato="III")` (va usato `3A`/`3B`) | `FILTRO_NON_VALIDO` (con `valori_validi`) |
-| `cerca_normativa("Quanti giorni di ferie spettano?")`: domanda pertinente ma non coperta dal decreto | `NESSUN_RISULTATO` |
-| `RETRIEVAL_MOCK_GUASTO=1`, poi `cerca_normativa("formazione carrello elevatore")` | `SERVIZIO_NON_DISPONIBILE` |
+| una domanda fuori tema, o un allegato senza testo (`allegato="VII"`, solo immagini) | `NESSUN_RISULTATO` |
+| LM Studio o Qdrant spenti, una variabile mancante, collezione non ancora creata ("eseguire l'ingestion"), collezione calcolata con un modello diverso da `EMBEDDING_MODEL` o senza modello registrato (il messaggio mostra i due nomi e dice di rifare l'ingestion), vettori di dimensione diversa | `SERVIZIO_NON_DISPONIBILE` |
+
+Limiti noti: durante una ricreazione della collezione (`index.py --ricrea`) la ricerca vede una collezione
+parziale o assente; il client Qdrant si crea a ogni chiamata (semplice; da tenere in cache solo se le query di
+prova mostrano lentezza).
+
+## Reranker (esperimento)
+
+Design: [`docs/2026-12-11-reranker-design.md`](docs/2026-12-11-reranker-design.md). È un **esperimento da
+misurare** (compito 8, fase 4): si accende solo a mano, con una variabile d'ambiente; spento, `cerca_normativa` è
+esattamente quella descritta sopra.
+
+**Cosa fa.** La ricerca confronta due vettori calcolati separatamente: domanda e frammento non si "vedono" mai
+insieme. Un **reranker** (cross-encoder, qui `bge-reranker-v2-m3`) legge domanda e frammento **insieme** e dà un
+voto di pertinenza: può portare in alto un frammento che il coseno aveva lasciato più in basso. Il codice è in
+[`rerank.py`](rerank.py) (chiamata HTTP, gemello di `embedding.py`) e nel passo di riordino di `search.py`.
+
+**Come si accende** (dall'host, Windows). LM Studio non sa usare un modello come reranker: lo serve
+`llama-server` di llama.cpp (build `b12977` con Vulkan, fuori dalla repo), con il modello GGUF scaricato da LM
+Studio:
+
+```powershell
+& "C:\Users\diegorosiglioni\llama.cpp\b12977-vulkan\llama-server.exe" `
+  -m "C:\Users\diegorosiglioni\.lmstudio\models\gpustack\bge-reranker-v2-m3-GGUF\bge-reranker-v2-m3-Q8_0.gguf" `
+  --reranking --host 127.0.0.1 --port 8081 -c 8192 -np 1 -b 4096 -ub 4096 -ngl 99
+$env:RERANK_BASE_URL="http://127.0.0.1:8081/v1"   # nell'altro terminale, quello di Python
+```
+
+`-ub 4096` deve essere almeno quanto i token della coppia domanda + frammento più lunga (`art2_c1_a`, ~1.800
+token). `127.0.0.1` e non `localhost`: su Windows `localhost` prova prima IPv6 e costa ~2 s a chiamata.
+
+**Cosa cambia in `cerca_normativa`** con `RERANK_BASE_URL` impostata:
+
+1. a Qdrant si chiedono **50 candidati** (`CANDIDATI_RERANK`, fisso: non dipende da `k`), non `k`;
+2. la soglia (`RETRIEVAL_SOGLIA_PUNTEGGIO`) si applica al **coseno**, come oggi, **prima** del riordino; se non
+   resta nessun candidato, `NESSUN_RISULTATO` come oggi e il reranker non viene chiamato;
+3. il reranker dà un voto a ogni candidato rimasto (letto sul campo `testo`); si ordinano dal voto più alto (a
+   parità resta l'ordine del coseno) e si tengono i primi `k`;
+4. `punteggio` = **voto del reranker** passato per la sigmoide (llama-server dà voti grezzi, anche negativi: la
+   sigmoide li porta in 0..1, come vuole il contratto), arrotondato a 2 decimali. Attenzione: un passaggio può
+   avere `punteggio` **sotto la soglia** (es. 0,01): ha superato la soglia sul coseno, ed è il reranker a
+   giudicarlo poco pertinente. Una soglia sui voti si decide nella fase 4.
+
+Il formato della risposta non cambia. Se il reranker non risponde (spento, errore HTTP, timeout di 60 s, risposta
+malformata): `SERVIZIO_NON_DISPONIBILE` con "reranker" e l'indirizzo nel messaggio, **senza ripiego** sull'ordine
+del coseno (un ripiego silenzioso falserebbe la misura).
+
+**Dove è acceso.** Solo sul computer di chi imposta la variabile. Nei container (Compose, `mcp_server` di
+Federica) `RERANK_BASE_URL` non c'è, quindi il reranker è **spento**; anche nei test (`conftest.py` la toglie a
+ogni test).
+
+**Tempi** (portatile di Diego): ~7 s per i 50 candidati con Vulkan, ~20 s sul solo processore; la ricerca senza
+reranker ~0,65 s.
+
+**Limiti.** Il reranker riordina solo i candidati che riceve: un frammento oltre il 50° per coseno (es. l'art. 73
+per "formazione carrello elevatore", 122°) resta perso.
+
+**La misura.** Con Qdrant, LM Studio e `llama-server` accesi, le 4 variabili di "Prova sul sistema vero" e
+`RERANK_BASE_URL`:
+
+```bash
+.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta reranker
+```
+
+Stessi 31 casi e 50 candidati di `base`, riordinati dal reranker **senza soglia** (posizioni confrontabili con
+`base`); nel file la riga `punteggio` dice "voto del reranker (sigmoide)". Limite: qui il reranker riordina tutti i
+50, mentre `cerca_normativa` toglie prima quelli con coseno sotto la soglia.
+
+## Ingestion
+
+### Parsing (`ingest/testo.py`, `ingest/parse.py`)
+
+`leggi_decreto(percorso)` legge `data/raw/dlgs81_2008_akn.xml` e restituisce il decreto come oggetti
+Python (`dataclass`): 321 articoli, ognuno con Titolo, Capo e Sezione (numero e nome), rubrica, commi e
+lettere separate, più i 55 allegati. Niente file intermedi: `chunk.py` importa direttamente il risultato.
+Design: [`docs/2026-12-01-parse-design.md`](docs/2026-12-01-parse-design.md); piano:
+[`docs/2026-12-01-parse-piano.md`](docs/2026-12-01-parse-piano.md).
+
+Comando di controllo (statistiche, avvisi e un articolo completo):
+
+```bash
+.venv/Scripts/python -m retrieval.ingest.parse --articolo 37
+```
+
+Decisioni principali:
+
+- **Pulizia** (`testo.py`): via i marcatori di modifica `((` `))` e le note `---- AGGIORNAMENTO (n) ...`
+  (sempre in fondo al testo: si taglia fino alla fine). Un numero tra doppie parentesi `((15))` si toglie
+  solo se l'articolo o l'allegato ha la nota `AGGIORNAMENTO (15)` (è un rinvio); altrimenti è un valore
+  modificato e resta: art. 138 c.2 "non superiore a ((20)) centimetri" → "20 centimetri".
+- **Accenti**: nel file le lettere accentate sono scritte con l'apostrofo (`e'`, `attivita'`, `perche'`).
+  Vocale + apostrofo a fine parola diventa accento: acuto per `-ché`, `né`, `sé`, grave negli altri casi
+  (anche dopo un'elisione: `l'attivita'` → `l'attività`, `c'e'` → `c'è`). Restano come sono `po'` e i
+  refusi dell'originale `gru'`, `autogru'`, `occorrere'`, e le virgolette (`'raccomandato'`).
+- **Titoli, capi e sezioni**: nell'XML i `<chapter>` sono piatti e uno può aprire due livelli
+  ("Titolo I PRINCIPI COMUNI Capo I ..."): si scorrono in ordine ricordando la posizione corrente.
+  Nomi in maiuscolo resi leggibili (`PRINCIPI COMUNI` → `Principi comuni`).
+- **Commi irregolari**: numero dentro il testo (`((4-bis. ...`), lettere in paragrafi separati (artt. 208,
+  212: riattaccate al comma precedente), 6 articoli abrogati.
+- **Commi "incollati"**: negli artt. 18, 29, 99 e 211 l'XML lascia alcuni commi dentro il comma precedente
+  (es. art. 29: i commi 5–7 sono nel testo del comma 4). Su Normattiva sono commi veri: si separano con
+  l'elenco fisso `COMMI_INCOLLATI` (non con una regola automatica, che sbaglierebbe sugli artt. 139 e 300).
+  Il comma senza numero dell'art. 211 diventa il comma "1". In tutto **1.114 commi**, tutti con un numero.
+  Design: [`docs/2026-12-08-commi-incollati-design.md`](docs/2026-12-08-commi-incollati-design.md).
+- **Allegati**: numero nella forma del contratto (`I-bis`, `3A`, `XLIII-ter`), testo intero con gli a capo
+  (la divisione in blocchi di righe è di `chunk.py`; la prima riga "ALLEGATO X" si toglie solo dopo averla controllata,
+  altrimenti resta e va negli avvisi), nome dalla prima riga con 4 correzioni a mano (XXII, XXVIII,
+  XLIII-ter, XLIX). `solo_immagini` sugli allegati elencati nel contratto, `abrogato` su XXXIX.
+- **Avvisi**: ciò che non si interpreta con certezza va in `Decreto.avvisi`, mai scartato in silenzio. Oggi
+  ci sono 3 avvisi, tutti verificati e corretti: nel Titolo IX, Capo II l'XML apre la Sezione II senza una
+  Sezione I (gli artt. 233–234 restano senza sezione); `((20))` nell'art. 138 e `((5))` nell'Allegato I-bis
+  sono tenuti come valori perché non hanno una nota (vedi "Pulizia"). Un avviso nuovo va guardato a mano.
+- **Da sapere per il chunking**: alcune lettere sono scritte dentro il testo del comma, senza struttura
+  nell'XML (es. art. 37, comma 11: "contenuti minimi:a) ... b) ..."); restano nel testo del comma.
+
+### Chunking (`ingest/chunk.py`)
+
+`crea_frammenti(decreto)` trasforma il decreto letto da `parse.py` nei **frammenti** che `index.py` trasformerà in
+vettori: ognuno è un `Frammento` (dataclass `frozen`) con tutti i campi del contratto tranne `punteggio`, con gli
+stessi nomi (`index.py` userà `asdict`). Il `testo` comincia sempre con un'intestazione (`"Art. 73 - Informazione,
+formazione e addestramento"` oppure `"Allegato IV - Requisiti dei luoghi di lavoro"`), così ogni frammento si
+capisce da solo anche senza i metadati. Design: [`docs/2026-12-08-chunk-design.md`](docs/2026-12-08-chunk-design.md);
+piano: [`docs/2026-12-08-chunk-piano.md`](docs/2026-12-08-chunk-piano.md).
+
+| Caso | `id` | `fonte` |
+|---|---|---|
+| Comma | `art73_c4` | `D.Lgs. 81/2008, art. 73, comma 4` |
+| Lettera (un frammento per lettera, con l'introduzione del comma ripetuta) | `art2_c1_aa` | `D.Lgs. 81/2008, art. 2, comma 1, lettera aa)` |
+| Parte di un comma lungo (dalla seconda: `"1. [...] "` davanti) | `art19_c1_p2` | quella del comma |
+| Blocco di righe di un allegato | `allIV_p12` | `D.Lgs. 81/2008, Allegato IV` |
+
+`url` è la pagina Normattiva dell'articolo con il numero senza trattini (`~art3bis`: con `~art3-bis` Normattiva
+aprirebbe l'art. 3); `None` per gli allegati, che non hanno un indirizzo stabile.
+
+`versione` è la data del testo consolidato (`"2026-04-07"`, l'ultima modifica incorporata), uguale per tutti i
+frammenti: `parse.py` la legge dall'XML (`act/meta/identification/FRBRExpression/FRBRdate`, vedi
+[`data/raw/README.md`](../data/raw/README.md)) e la mette in `Decreto.versione`; se manca, la lettura si ferma con
+un errore invece di scrivere frammenti senza versione.
+
+- **Limite**: `LIMITE_CARATTERI = 1500`, intestazione compresa (al massimo un token per carattere con
+  `bge-m3`, quindi sotto i 2.048 token di contesto con cui LM Studio lo carica: vedi "Indicizzazione").
+  Unica eccezione voluta: la lettera a) dell'art. 2 c.1 (1.780 caratteri), lasciata intera.
+- **Commi lunghi** (13, senza lettere): divisi per frasi (dopo `.` `;` `:` seguiti da maiuscola, virgoletta,
+  parentesi o marcatore di lettera come `b) `; non dopo `D.Lgs. 81` o `art. 3`), poi alle virgole, poi tra
+  le parole; le frasi si rimettono insieme finché stanno nel limite.
+- **Allegati**: blocchi di righe consecutive, le righe vuote saltate; una riga non si spezza mai.
+- **Esclusi** (l'agente li citerebbe come norma in vigore): 6 articoli abrogati, 7 commi "COMMA ABROGATO",
+  9 lettere "SOPPRESSA"/"ABROGATA", l'Allegato XXXIX (abrogato) e i 7 allegati pubblicati solo come immagine.
+- **Stabilità degli `id`**: dipendono solo dai numeri e dall'ordine di parti e blocchi; a parità di XML e di
+  limite sono sempre uguali. Se cambia il testo vigente o il limite, i `_p{k}` possono spostarsi: si rifà
+  l'ingestion completa.
+
+Comando di controllo (conteggi; `--id` stampa un frammento con tutti i campi, `--articolo` i frammenti di un
+articolo, testi interi):
+
+```bash
+.venv/Scripts/python -m retrieval.ingest.chunk
+.venv/Scripts/python -m retrieval.ingest.chunk --id art19_c1_p2
+.venv/Scripts/python -m retrieval.ingest.chunk --articolo 29
+```
+
+```text
+Frammenti: 2322
+  commi interi: 876
+  lettere: 1065
+  parti di commi lunghi: 30
+  blocchi di allegato: 351
+Oltre il limite di 1500 caratteri: art2_c1_a (1780)
+```
+
+Limiti noti:
+
+- Art. 34 c.1: il testo finisce con `"1- bis. COMMA ABROGATO ..."`, un comma abrogato rimasto dentro il comma 1
+  nell'XML; finisce nel frammento `art34_c1` (non sposta testo vigente).
+- Annotazioni redazionali dentro testi vigenti: `"PERIODO SOPPRESSO ..."` (artt. 51 c.8, 93 c.1, 235 c.3),
+  `"2) NUMERO SOPPRESSO"` (art. 222 c.1), due righe `"NUMERO SOPPRESSO"` nell'Allegato I-bis: restano nei frammenti.
+- I rinvii a nota tra parentesi singole (`"(14)"`) restano nel testo.
+- Il contenuto dei 7 allegati solo immagini non è ricercabile.
+- Gli allegati si citano per intero (`"Allegato IV"`), non al punto (`"Allegato IV, punto 1.3.1"`).
+- Un comma senza numero oltre il limite non si dividerebbe (il contratto non ha un `id` per le sue parti), e uno
+  con lettere darebbe un frammento solo `art5` con tutte le lettere (nemmeno per loro c'è un formato di `id`); nel
+  decreto vigente non ce ne sono. Se due frammenti avessero lo stesso `id` (es. due commi senza numero nello
+  stesso articolo) `crea_frammenti` si ferma con un `ValueError`: in Qdrant il secondo sovrascriverebbe il primo.
+- I tagli per frase non sempre cadono in un punto elegante: nell'art. 300 c.1 (testo citato con numerazione
+  interna) `art300_c1_p1` finisce con `" 3."` e la p2 comincia dal testo di quel punto; nell'art. 3 c.2 la frase
+  troppo lunga si divide a una virgola (`"... articolo 17, comma 3,"` | `"della legge 23 agosto 1988 ..."`).
+  Nessun testo si perde.
+- `test_nessun_testo_abrogato` riconosce anche varianti di abrogazione che `chunk.py` oggi non esclude
+  (`"COMMA SOPPRESSO"`, `"NUMERO ABROGATO"`...): se un XML aggiornato le introduce, il test fallisce e va
+  aggiornato l'elenco in `chunk.py`.
+
+### Indicizzazione (`ingest/index.py`)
+
+Design: [`docs/2026-12-08-indicizzazione-ricerca-design.md`](docs/2026-12-08-indicizzazione-ricerca-design.md).
+
+Legge il decreto, crea i frammenti, calcola gli embedding con **LM Studio** (modello `bge-m3`, sull'host) a
+lotti di 32 e li scrive in una collezione **Qdrant**:
+
+- **id del punto**: `uuid5` calcolato dall'`id` del frammento (Qdrant accetta solo interi o UUID), sempre lo
+  stesso a ogni ingestion;
+- **vettore**: l'embedding del testo; dimensione ricavata dal primo embedding (1.024 per `bge-m3`), distanza
+  coseno;
+- **payload**: tutti i campi del frammento (quelli del contratto tranne `punteggio`, quindi anche `versione`), con
+  un indice `keyword` su `titolo` e `allegato` per i filtri;
+- **metadati della collezione**: `{"modello_embedding": <EMBEDDING_MODEL>, "versione": <versione del testo>}`,
+  registrati alla creazione (servono `qdrant-client` ≥ 1.16 e un Qdrant che li conservi). Stanno nella collezione
+  e non in un file a parte, così nascono e spariscono con i vettori. Li usano l'idempotenza (qui sotto) e il
+  controllo del modello di `cerca_normativa`. Per vederli:
+  `curl -s http://127.0.0.1:6333/collections/dlgs81_2008` (campo `result.config.metadata`).
+
+```bash
+python -m retrieval.ingest.index            # salta se la collezione è già completa
+python -m retrieval.ingest.index --ricrea   # rifà tutto comunque
+```
+
+Variabili d'ambiente obbligatorie (nessun valore predefinito nel codice: se ne manca una, si ferma subito e dice
+quale): `QDRANT_URL`, `QDRANT_COLLECTION`, `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`. I comandi per lanciarla da
+Windows sul sistema vero sono più sotto ("Prova sul sistema vero").
+
+**Idempotenza: "salta solo se completa".** Se la collezione esiste, ha tanti punti quanti frammenti **e** i suoi
+metadati coincidono (stesso `EMBEDDING_MODEL`, stessa versione del testo), non fa niente (un `docker compose up`
+ripetuto non ricalcola gli embedding). Altrimenti la cancella e la rifà da zero: dopo un'ingestion interrotta a
+metà, dopo un cambio di modello o di testo vigente, e per una collezione creata prima dei metadati (non ne ha).
+Alla fine controlla che i punti siano tanti quanti i frammenti e stampa
+`Modello: text-embedding-bge-m3. Versione del testo: 2026-04-07.`
+
+Limiti noti:
+
+- Serve LM Studio acceso con `bge-m3` caricato, con un contesto di **almeno 2.048 token** (il predefinito):
+  oltre, LM Studio tronca il testo **in silenzio**.
+- "Completa" non vede un cambio di chunking che non cambia il numero di frammenti: lì serve `--ricrea`.
+- Il modello registrato è il **nome** in `EMBEDDING_MODEL`: LM Studio calcola con il modello caricato, qualunque
+  nome riceva. Se è caricato un altro modello, nessun controllo se ne accorge (a dimensione diversa, la ricerca
+  dà `SERVIZIO_NON_DISPONIBILE`).
+- Durante una ricreazione la ricerca vede una collezione parziale o assente.
+
+### Prova sul sistema vero (da Windows, fuori dai container)
+
+Servono **Docker Desktop** acceso (per Qdrant) e **LM Studio** acceso sull'host con `text-embedding-bge-m3`
+caricato (contesto ≥ 2.048 token). Fuori dai container gli indirizzi sono `127.0.0.1` (dentro sarebbero `qdrant`
+e `host.docker.internal`). Tutto dalla radice della repo.
+
+**`127.0.0.1`, non `localhost`**: su Windows `localhost` prova prima l'indirizzo IPv6 `::1`, ma LM Studio ascolta
+solo su IPv4 (`127.0.0.1`); la connessione è rifiutata e Windows rinuncia dopo circa 2 s, poi passa a IPv4. Ogni
+ricerca costava così ~2,7 s invece di ~0,65 s (misurato il 2026-12-10, `docs/valutazione-ricerca.md` §6). Nei
+container non succede: `host.docker.internal` è IPv4.
+
+```bash
+# Git Bash
+docker compose up -d qdrant        # solo Qdrant (porta 6333, dati nel volume qdrant_data)
+curl -s http://127.0.0.1:6333/collections
+export QDRANT_URL=http://127.0.0.1:6333 QDRANT_COLLECTION=dlgs81_2008 \
+       EMBEDDING_BASE_URL=http://127.0.0.1:1234/v1 EMBEDDING_MODEL=text-embedding-bge-m3
+export PYTHONIOENCODING=utf-8      # facoltativo: senza, Git Bash stampa "gi�" invece di "già"
+.venv/Scripts/python -m retrieval.ingest.index                                  # ingestion
+.venv/Scripts/python -m pytest retrieval/tests/test_sistema_vero.py -v -rs      # test sul sistema vero
+```
+
+```powershell
+# PowerShell
+docker compose up -d qdrant
+$env:QDRANT_URL="http://127.0.0.1:6333"; $env:QDRANT_COLLECTION="dlgs81_2008"
+$env:EMBEDDING_BASE_URL="http://127.0.0.1:1234/v1"; $env:EMBEDDING_MODEL="text-embedding-bge-m3"
+.venv/Scripts/python -m retrieval.ingest.index
+.venv/Scripts/python -m pytest retrieval/tests/test_sistema_vero.py -v -rs
+```
+
+Misurato il 2026-12-09 (Qdrant 1.20.3, LM Studio con `bge-m3` Q8_0): **2.322 punti** da 1.024 dimensioni in
+**9 min 30 s** (73 lotti da 32); il rilancio vede la collezione completa e finisce in ~2 s. Il 2026-12-10, con i
+metadati: la collezione del giorno prima (senza metadati) è stata rifatta **da sola**, senza `--ricrea`, in
+**8 min 20 s**; il rilancio dice `già completa` in 0,4 s (Qdrant 1.20.3 conserva i metadati). I 4 test di
+[`tests/test_sistema_vero.py`](tests/test_sistema_vero.py) **leggono soltanto** e si **saltano da soli**
+(`skipped`, con il motivo se si usa `-rs`) se manca una variabile, LM Studio o Qdrant non rispondono o la
+collezione non è completa: senza servizi la suite resta verde. Con una variabile impostata e un servizio spento
+il salto impiega 10–20 s (misurato con `localhost`, che su Windows prova prima IPv6 e poi IPv4).
+
+Anche da qui l'ingestion **aspetta Qdrant**: se è spento non si ferma subito, ma stampa
+`In attesa di Qdrant (http://127.0.0.1:6333)...` e dà l'errore dopo circa 30 s (vedi "Attesa di Qdrant" nella
+sezione seguente).
+
+### Con Docker (servizio `ingest`)
+
+Design: [`docs/2026-12-09-ingest-docker-design.md`](docs/2026-12-09-ingest-docker-design.md). L'immagine
+([`Dockerfile`](Dockerfile)) contiene il codice di `retrieval/` e il testo del decreto (`data/raw/`, vigenza
+2026-11-30) e lancia `python -m retrieval.ingest.index`: legge il decreto, crea i frammenti, chiede gli embedding a
+LM Studio sull'host e li scrive in Qdrant, poi **esce** (esecuzione singola, `restart: "no"`).
+
+Prima di cominciare serve:
+
+- **Docker Desktop** acceso;
+- **LM Studio** acceso sull'host con `text-embedding-bge-m3` **caricato a mano** (contesto ≥ 2.048 token);
+- un **`.env`** con le variabili di [`.env.example`](../.env.example), comprese `EMBEDDING_BASE_URL` e
+  `EMBEDDING_MODEL` (PR #5). Con un `.env` vecchio `ingest` si ferma subito e dice quale variabile manca:
+  `Errore: Variabile d'ambiente EMBEDDING_BASE_URL mancante o vuota: impostarla nel file .env (vedi .env.example).`
+
+```bash
+docker compose up --build                   # tutto il sistema: ingest parte insieme a Qdrant
+docker compose run --rm ingest              # solo l'ingestion (fa partire anche Qdrant se è spento)
+docker compose run --rm ingest --ricrea     # rifà tutto anche se la collezione è completa
+docker compose logs ingest                  # i messaggi dell'ultima esecuzione
+```
+
+Misurato il 2026-12-09 (Windows 11, Docker Desktop, Qdrant 1.20.3, LM Studio con `bge-m3`):
+
+- immagine di **346 MB** (125 MB di dipendenze: `qdrant-client` porta con sé `numpy` e `grpcio`; niente PyTorch,
+  gli embedding li calcola LM Studio);
+- prima ingestion (o `--ricrea`): **2.322 punti** da 1.024 dimensioni in **6 min 40 s** (73 lotti da 32);
+- collezione già completa: `Collezione dlgs81_2008 già completa (2322 punti): niente da fare.` in **~3 s**.
+
+**Attesa di Qdrant.** `depends_on` fa partire prima il container di Qdrant, ma non aspetta che risponda: per
+questo `index.py` controlla `GET /readyz` ogni 2 s, per al massimo **circa 30 s** (stampa una volta
+`In attesa di Qdrant (http://qdrant:6333)...`). Se Qdrant non arriva:
+`Errore: Qdrant non pronto dopo circa 30 s (http://qdrant:6333).` (provato con `--no-deps` e Qdrant fermo: 35 s,
+avvio del container compreso). Il limite è sul tempo e non sul numero di tentativi, perché con Qdrant spento ogni
+tentativo dura ~8 s (il DNS di Docker impiega tanto a dire che il nome `qdrant` non esiste).
+
+Errori tipici e cosa fare:
+
+| Messaggio | Cosa fare |
+|---|---|
+| `Errore: Variabile d'ambiente ... mancante o vuota` | aggiungerla al `.env` (vedi `.env.example`) |
+| `Errore: Servizio di embedding non raggiungibile ...` o `... ha risposto con un errore ...` | accendere LM Studio, caricare `bge-m3`, controllare `EMBEDDING_MODEL` |
+| `Errore: Risposta non valida dal servizio di embedding ...` | la risposta non ha il formato degli embedding: controllare che `EMBEDDING_BASE_URL` sia l'indirizzo di LM Studio con `/v1` e che sia caricato `bge-m3` |
+| `Errore: Qdrant non pronto dopo circa 30 s ...` | `docker compose up -d qdrant`, poi rilanciare |
+| `Errore: Qdrant non ha conservato i metadati della collezione ...` | l'immagine di Qdrant è più vecchia dei metadati delle collezioni (succede con un `qdrant:latest` vecchio in cache): `docker compose pull qdrant` (o una versione fissata, es. 1.20.3), poi rilanciare. L'ingestion si ferma al primo lotto |
+| `Errore: Qdrant non raggiungibile o in errore ...` | Qdrant era pronto ma è caduto durante l'ingestion: `docker compose up -d qdrant`, poi rilanciare `ingest` (rifà la collezione parziale) |
+
+Limiti noti:
+
+- **Ingestion interrotta** (Ctrl+C, LM Studio spento a metà...): resta una collezione **parziale** che
+  `cerca_normativa` usa **in silenzio** (meno risultati, nessun errore) finché non si rilancia `ingest`, che se ne
+  accorge (meno punti dei frammenti) e la rifà da zero.
+- **Linux**: `host.docker.internal` funziona solo con `extra_hosts: ["host.docker.internal:host-gateway"]`,
+  già presente in `docker-compose.yml` per `ingest` e `mcp_server` (PR #6). Su Windows e Mac con Docker Desktop
+  non servirebbe.
 
 ## Query per la valutazione
 
-Domande **pertinenti ma non coperte** dal D.Lgs. 81/2008: il sistema deve rispondere che il decreto non
-contiene la risposta (`NESSUN_RISULTATO`), senza inventare articoli. Serviranno al compito 8 (rapporto di
-valutazione), insieme alle domande coperte.
+Le domande di prova sono **31 casi fissi** in [`valutazione/casi.py`](valutazione/casi.py) (design:
+[`docs/2026-12-09-valutazione-ricerca-design.md`](docs/2026-12-09-valutazione-ricerca-design.md)): 12 argomenti
+**coperti** dal decreto, ognuno in forma **utente** e in forma **agente**, 3 **non coperti** e 4 **fuori tema**. Le
+domande non si ritoccano dopo aver visto i risultati (regole fisse, design §3).
 
-- Quanti giorni di ferie spettano? (materia del contratto collettivo, non del decreto)
-- Si può fumare in ufficio? (divieto di fumo: legge n. 3/2003, non il D.Lgs. 81/2008)
-- Quante ore dura il corso per il carrello elevatore? (durata fissata dall'Accordo Stato-Regioni richiamato
-  dall'art. 73, comma 5: il decreto dice **chi** la stabilisce, non **quanto** dura)
+La misura si lancia con Qdrant e LM Studio accesi e le 4 variabili d'ambiente di "Prova sul sistema vero":
+
+```bash
+.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta base
+```
+
+Stampa la tabella e la scrive in `valutazione/risultati/AAAA-MM-GG-base.md` (se il file esiste già si ferma: le
+misure non si sovrascrivono). In testa al file c'è il commit del codice misurato: se finisce con `-modificato`, il
+codice in `retrieval/` aveva modifiche non ancora committate (risultati e documenti esclusi). Il commento dei
+risultati, la decisione sulla soglia e i limiti sono in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md).
+
+Non coperte: il sistema deve rispondere che il decreto non contiene la risposta, senza inventare articoli. Con la
+ricerca vera di solito **non** arriva `NESSUN_RISULTATO` (punteggi fino a 0,58, sopra la soglia): arrivano passaggi
+poco pertinenti e deve accorgersene l'agente.
+
+- Quanti giorni di ferie spettano a un lavoratore? (materia del contratto collettivo, non del decreto)
+- Si può fumare in ufficio? (divieto di fumo: legge n. 3/2003; il decreto vieta di fumare solo in zone
+  particolari, artt. 238, 257, 273)
+- Cosa prevede l'accordo Stato-Regioni del 2025? (non è nel decreto)
+
+**"Quante ore di formazione servono per il carrello elevatore?" è invece coperta** (design §6.1): la risposta giusta
+dell'agente è citare l'art. 73, comma 5 (la durata la stabilisce la Conferenza Stato-Regioni) e dire che il numero
+di ore non è nel decreto. Per farlo la ricerca deve trovare `art73_c5`, e oggi non lo trova tra i primi 50
+(`docs/valutazione-ricerca.md`, §3.2).
+
+### Query reali dell'agente (`valutazione/query_reali.py`)
+
+La forma **agente** dei casi è un'ipotesi su come l'agente riformula la domanda. Questo comando la sostituisce con
+il dato vero: fa all'agente le 12 domande coperte **in forma utente** (una conversazione nuova per ognuna,
+`POST /chat`, contratto §3), legge dalla risposta gli `argomenti` delle chiamate a `cerca_normativa` e misura
+dove finisce l'atteso con **quelle** query e **quei** filtri (stessa ricerca della valutazione: 50 candidati,
+niente soglia). Nella stessa esecuzione misura anche le forme utente e agente del caso, per il confronto. Design:
+[`docs/2026-12-12-query-reali-design.md`](docs/2026-12-12-query-reali-design.md).
+
+Con agente, Qdrant e LM Studio accesi e le variabili di "Prova sul sistema vero":
+
+```bash
+.venv/Scripts/python -m retrieval.valutazione.query_reali --nome prompt-attuale
+# stesse query, misurate con il reranker (senza richiamare l'agente):
+.venv/Scripts/python -m retrieval.valutazione.query_reali --nome prompt-attuale --etichetta reranker \
+    --da-file retrieval/valutazione/risultati/AAAA-MM-GG-query-reali-prompt-attuale.json
+```
+
+Opzioni: `--nome` (obbligatorio: minuscole, cifre e trattini), `--etichetta` (`base` predefinita, oppure
+`reranker`), `--agente` (predefinito `http://127.0.0.1:8002`, la porta dell'agente dall'host), `--da-file`.
+
+Scrive due file in `valutazione/risultati/`, mai sovrascritti:
+
+- `AAAA-MM-GG-query-reali-<nome>.json`: la **raccolta** (domanda, ricerche con esito e argomenti, anche quelli
+  **grezzi** così come li ha scritti il modello, errore, secondi per caso). Si scrive subito dopo le domande,
+  prima delle misure: se una ricerca fallisce, si riparte con `--da-file` senza rifare le domande (ognuna può
+  costare fino a 150 s).
+- `AAAA-MM-GG-query-reali-<nome>-<etichetta>.md`: una riga per ricerca (query, se è **copiata** dalla domanda,
+  filtri, `k`, esito per l'agente, posizione dell'atteso e accanto le posizioni delle forme utente e agente) e un
+  riepilogo: atteso al 1° posto, nei primi 5, MRR (sulla posizione **migliore** del caso, se l'agente ha cercato
+  più volte), casi senza ricerche, query copiate, tempi dell'agente.
+
+Prima di cominciare il comando controlla tutto quello che può fallire in fretta: argomenti, `--da-file`, Qdrant e
+collezione, file già esistenti, una ricerca di prova (embedding e, con `reranker`, il reranker) e
+`GET /health` dell'agente. Così non si perdono minuti di domande per un servizio spento.
+
+Un errore dell'agente in un caso (`TEMPO_ESAURITO`, connessione rifiutata, HTTP 500) **non** ferma la raccolta:
+il caso compare con l'errore. Se però **tutti** i casi sono in errore (per esempio il modello di chat non è
+caricato), la raccolta resta salvata ma la tabella **non** si scrive: non sarebbe una misura, e il nome resterebbe
+occupato per tutto il giorno. Un errore della ricerca invece ferma tutto, come in `valuta.py`. Le ricerche con
+argomenti che `cerca_normativa` avrebbe rifiutato (argomenti non JSON, filtro inesistente, due filtri, query
+vuota) non si misurano: la tabella dice perché.
+
+Limiti: il modello non risponde sempre allo stesso modo, quindi **una passata è un campione**, non una certezza.
+L'agente riceve solo i primi `k` risultati con coseno sopra la soglia (0,35), mentre qui si misura senza soglia:
+"Punteggio max" è il punteggio del **primo** risultato, non dell'atteso. Se è sotto la soglia l'agente non ha
+ricevuto niente (esito `vuoto`); un atteso nei primi 5 ma con coseno sotto la soglia non gli sarebbe arrivato, e
+questa tabella non lo mostra. Solo domande a un turno.
 
 ## Metadati minimi per frammento (traccia §2.2)
 
@@ -102,8 +535,34 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       della struttura (note in [`data/raw/README.md`](../data/raw/README.md))
 - [x] mock di `cerca_normativa` (47 test verdi;
       piano: [`docs/2026-11-30-mock-cerca-normativa-piano.md`](docs/2026-11-30-mock-cerca-normativa-piano.md))
-- [ ] parsing
-- [ ] chunking e metadati
-- [ ] embedding e indicizzazione
-- [ ] ricerca con filtri, soglia ed errori
-- [ ] Dockerfile reale
+- [x] parsing (`ingest/parse.py`, 140 test verdi in tutto; piani:
+      [`docs/2026-12-01-parse-piano.md`](docs/2026-12-01-parse-piano.md),
+      [`docs/2026-12-08-commi-incollati-piano.md`](docs/2026-12-08-commi-incollati-piano.md))
+- [x] chunking e metadati (`ingest/chunk.py`, 182 test verdi in tutto; piano:
+      [`docs/2026-12-08-chunk-piano.md`](docs/2026-12-08-chunk-piano.md)); i formati di `id` e `fonte` di
+      lettere e parti aspettano l'approvazione della PR #4 sul contratto
+- [x] embedding e indicizzazione (`embedding.py`, `ingest/index.py`) e ricerca vera con filtri, soglia ed
+      errori (`search.py`): 204 test verdi senza servizi, più 4 sul sistema vero (saltati senza servizi);
+      piano: [`docs/2026-12-08-indicizzazione-ricerca-piano.md`](docs/2026-12-08-indicizzazione-ricerca-piano.md);
+      prova sul sistema vero fatta il 2026-12-09 (2.322 punti, 4 test verdi); soglia 0,35 ricontrollata,
+      da fissare nel compito 8
+- [x] Dockerfile reale del servizio `ingest` con attesa di Qdrant (217 test verdi senza servizi; piano:
+      [`docs/2026-12-09-ingest-docker-piano.md`](docs/2026-12-09-ingest-docker-piano.md)); provato il 2026-12-09
+      con `docker compose`: ingestion completa nel container in 6 min 40 s, poi 4 test sul sistema vero verdi.
+- [x] versione del testo in ogni frammento e metadati della collezione (modello di embedding, versione): l'ingestion
+      rifà la collezione se cambiano, `cerca_normativa` rifiuta una collezione calcolata con un altro modello
+      (238 test verdi senza servizi; piano:
+      [`docs/2026-12-10-metadati-versione-modello-piano.md`](docs/2026-12-10-metadati-versione-modello-piano.md));
+      campo `versione` nel contratto sul branch `docs/contratto-versione` (PR da aprire)
+- [ ] compito 8, valutazione della ricerca e prova del reranker (design:
+      [`docs/2026-12-09-valutazione-ricerca-design.md`](docs/2026-12-09-valutazione-ricerca-design.md)):
+      - [x] fase 1, misura della ricerca di oggi (`valutazione/`; piano:
+            [`docs/2026-12-10-valutazione-ricerca-piano.md`](docs/2026-12-10-valutazione-ricerca-piano.md)):
+            prima misura il 2026-12-10, commento in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md),
+            soglia 0,35 confermata come provvisoria (definitiva dal 2026-12-13)
+      - [x] fase 2, scelta del reranker: `bge-reranker-v2-m3` su `llama-server` (LM Studio non fa reranking)
+      - [x] fase 3, riordino in `retrieval/` acceso da `RERANK_BASE_URL` (`rerank.py`, `search.py`, etichetta
+            `reranker` nella valutazione; design:
+            [`docs/2026-12-11-reranker-design.md`](docs/2026-12-11-reranker-design.md)); 307 test verdi senza
+            servizi, più 5 sul sistema vero (il quinto è il reranker)
+      - [ ] fase 4: misure `base` e `reranker` dello stesso giorno, confronto e scelta

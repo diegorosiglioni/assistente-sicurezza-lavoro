@@ -1,0 +1,187 @@
+# Domande di verifica: retrieval (Diego)
+
+Da fare **tutte alla fine del progetto** (Diego, 2026-12-09: "tutte le domande alla fine, dobbiamo finire il
+progetto prima"; non proporle a fine compito né a fine sessione), **una alla volta**, aspettando la risposta.
+Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A ogni `/chiudi-sessione` si aggiungono qui le domande nuove della sessione.
+
+- **mock**: la 4 (posta tre volte, senza risposta): perché `type(k) is int` e non `isinstance`
+  (`search.py:100`; con `isinstance`, `k=True` passerebbe come `k=1` perché `bool` è sottoclasse di `int`);
+  poi: perché `titolo` + `allegato` insieme è `PARAMETRI_NON_VALIDI`; perché la normalizzazione dei filtri
+  avviene prima dei controlli; come le parole chiave nascoste fanno trovare l'art. 73; perché "quanto dura il
+  corso per il carrello" deve dare `NESSUN_RISULTATO`;
+- **parser**: perché i `((N))` si trattano prima dei marcatori; regola degli accenti e apostrofo di apertura;
+  perché un `<chapter>` può aprire due livelli; perché `Posizione` è `frozen`; ordine dei controlli sui
+  paragrafi senza `<num>`; lettere isolate riattaccate; `solo_immagini` elenco fisso; artt. 233–234
+  `sezione=None`; test con valori indipendenti dal parser;
+- **correzione art. 138**: perché è sfuggito ai test; perché la regex del reviewer non bastava;
+- **commi incollati**: perché `"3."` non riconosce `"3.1."` né `"6."` `"6-bis."`; perché un elenco fisso e
+  non una regola automatica (artt. 139 e 300); perché se un marcatore compare due volte non si taglia;
+  perché la separazione va fatta **prima** del controllo "comma senza numero"; come funziona il test del
+  testo conservato (`monkeypatch` per leggere il decreto senza separazione);
+- **design del chunking**: perché un frammento per lettera e non per comma; perché l'introduzione si ripete;
+  perché il limite conta anche l'intestazione; perché l'`url` toglie il trattino; perché la copia del
+  contratto nel branch era vecchia;
+- **piano e Task 1**: perché `Frammento` è `frozen` e ha gli stessi nomi del contratto (`asdict`); perché i
+  formati stanno in `_id`/`_fonte`/`_url`; perché un comma con tutte le lettere soppresse non dà frammenti;
+  perché la regex delle frasi riconosce anche `b)` dopo il `;`; perché i test unitari usano valori scritti a
+  mano;
+- **Task 2–4**: perché `"ecc. e altro"` non taglia la frase e `"; c) sei"` sì; perché tutte le parti usano lo
+  stesso spazio (`"[...] "`); perché un comma senza numero lungo non si divide; perché gli allegati si
+  dividono per righe e non per frasi; perché in `raggruppa` un pezzo troppo lungo non crea un ciclo infinito;
+  perché `test_id_tutti_diversi` è importante per Qdrant; cosa vuol dire "rompere apposta" un test e cosa
+  sarebbe successo se la rottura (c) fosse passata senza `diff`;
+- **domanda di Diego (nona sessione)**: perché si lancia tutta la suite e non solo i test di ciò che cambia
+  (risposto: durante il lavoro solo il file toccato, a fine Task tutta la suite, perché costa un secondo e
+  copre chi usa il codice cambiato).
+- **design di indicizzazione e ricerca** (undicesima sessione): perché gli embedding da LM Studio e non una
+  libreria nel container (pensare a dove gira `search.py`); perché il point id è un `uuid5` e non un numero
+  progressivo; perché "salta solo se completa" e cosa non vede (cambio di modello con la stessa dimensione);
+  perché la soglia 0,45 andava abbassata; perché `art2_c1_a` non può superare i 2.048 token; perché il mock
+  resta in `main` fino al compito 7;
+- **revisione finale di `chunk.py`** (decima sessione): perché un comma senza numero con lettere dava id
+  duplicati e perché i test non se ne accorgevano; perché un frammento solo e non `art5_a`; perché un
+  `ValueError` in `crea_frammenti` va bene ma in `cerca_normativa` no (regola 5); perché il test M3 usa una
+  regex **più larga** di quella del codice (e cosa succede se un XML nuovo ha "COMMA SOPPRESSO"); perché il
+  parametro `id` nascondeva una funzione di Python.
+- **Task 1–3 di indicizzazione e ricerca** (dodicesima sessione): perché `variabile_obbligatoria` non ha un
+  valore predefinito (cosa vuol dire `localhost` dentro un container); perché le variabili si leggono a ogni
+  chiamata; perché l'ordine dei vettori si prende dal campo `index`; perché due timeout diversi (120 s e 15 s);
+  perché la collezione si crea **dopo** il primo lotto; cosa succede se un'ingestion si interrompe a metà e la
+  si rilancia; perché alla fine `indicizza` conta i punti (cosa farebbero due id uguali); come funziona
+  l'embedding finto e perché lo `0.1` (vettore nullo); calcolare a mano il punteggio 0.71 di "formazione"
+  su `art73_c4`; perché un coseno negativo diventa 0; perché la soglia si applica nel codice e non con
+  `score_threshold`; perché due livelli di `try/except` in `cerca_normativa` e cosa protegge quello esterno;
+  perché gli script di rottura scrivono in binario (CRLF).
+- **Task 4–5** (tredicesima sessione): perché `_AMBIENTE_ORIGINALE` si legge all'import di `conftest.py` e
+  cosa succederebbe leggendolo dentro la fixture; perché i test sul sistema vero si saltano invece di fallire;
+  perché forzano la soglia a 0; perché la prova su 9 frammenti (design §7) trovava l'art. 73 e il decreto
+  intero no; come abbiamo escluso che fosse un bug (coseno 1,0000); perché la strada B era la stessa cosa delle
+  parole chiave nascoste; perché nessuna soglia separa pertinenti e fuori tema ("patentino del muletto" 0,42 vs
+  "ferie" 0,50) e chi deve allora decidere; cosa prova la rottura con la carbonara.
+- **Task 6 e revisione finale** (quattordicesima sessione): perché `config/embedding` parte da `main` e non
+  dal nostro branch (cosa mostrerebbe la PR); perché `--no-track`; perché `EMBEDDING_BASE_URL` è separata da
+  `LLM_BASE_URL` anche se oggi coincidono; perché abbiamo controllato il mock di `main` prima di cambiare la
+  soglia in `.env.example`; perché la bozza dice all'agente di riformulare e non di "fidarsi" del primo
+  risultato; perché un 4xx di LM Studio non è "non raggiungibile" (differenza tra rete giù e servizio che
+  risponde con un errore); perché `check_compatibility=False` in `search.py` ma non in `index.py`; cosa vuol
+  dire rivalutare un problema "per effetto" e non per l'etichetta del revisore.
+- **correzioni della revisione finale** (quindicesima sessione): perché `except httpx.HTTPStatusError` deve
+  stare **prima** di `except httpx.HTTPError`; perché `httpx.InvalidURL` andava nominato a parte; perché il
+  test di `_crea_client` usa `_CREA_CLIENT_VERO` preso all'import; perché il test di Qdrant spento non usa un
+  Qdrant vero su una porta chiusa (2 s a tentativo) e perché è comunque onesto (eccezione vista davvero);
+  perché M2 sul sistema vero non scatta con un id sbagliato (LM Studio usa il modello caricato) e cosa
+  rischiamo per questo; perché `git commit-tree` invece di `checkout` + `--amend` per M8; perché i commenti
+  non hanno un test.
+- **design del compito 7** (sedicesima sessione): perché `depends_on` non basta (avvio del container ≠ servizio
+  pronto); perché l'attesa sta in `index.py` e non nel Compose o nel `CMD`; perché `/readyz` e non una
+  chiamata qualsiasi; perché l'XML dentro l'immagine e non in un volume; perché `ENTRYPOINT` e non `CMD`;
+  perché nei test l'attesa riceve `pronto` e `dormi` come parametri; perché la copia delle dipendenze va in uno
+  strato prima del codice; cosa manda a Docker una build senza `.dockerignore`.
+- **esecuzione del compito 7** (diciassettesima sessione): perché al Passo 3 i test rossi erano 9 e non 7;
+  perché l'attesa con 15 tentativi durava 1 min 49 s (cosa non copre il `timeout=2` di httpx); perché un limite
+  sul tempo e non sul numero di tentativi, e qual è il caso peggiore; perché `time.monotonic` e non
+  `time.time`; come fa `_OrologioFinto` a provare l'attesa senza aspettare; perché al Passo 6 "In attesa di
+  Qdrant" non è comparso e cosa resta quindi non provato dal vero; perché il contesto di build era 4 MB e non
+  124 MB; perché le modifiche al Compose sono in una PR a parte, da `main`, con revisore Gabriele; perché
+  `docker compose build` su un altro branch ha sovrascritto la nostra immagine `ingest`.
+- **revisione finale del compito 7** (diciottesima sessione): perché la nota su Linux era diventata falsa
+  senza che nessun test se ne accorgesse (e come l'abbiamo verificata invece); perché "Qdrant non raggiungibile"
+  ora vuol dire "caduto dopo l'attesa"; perché Python come PID 1 ignora SIGTERM e cosa fa `STOPSIGNAL SIGINT`;
+  perché un `QDRANT_URL` senza `http://` aspetta 30 s invece di fallire subito; perché il revisore lavora in sola
+  lettura e perché la sua etichetta "Minore"/"Importante" non è l'ultima parola (rivalutare per effetto); perché
+  la PR della ricerca vera non si apre oggi (cosa mostrerebbe).
+- **metadati e valutazione** (ventitreesima sessione): perché il controllo del modello si fa **prima**
+  dell'embedding e cosa prova `test_modello_controllato_prima_dell_embedding`; perché vettori di modelli diversi
+  non si confrontano anche con la stessa dimensione; perché i metadati stanno nella collezione e non in un file;
+  perché il controllo di `ErroreMetadati` sta al primo lotto e non alla fine; perché il revisore aveva detto
+  "minore" e noi "importante" (gravità per effetto); perché il contratto va in un branch a parte da `main` e
+  perché va in conflitto con la #4; perché `e_atteso` controlla il `"_"` (`art28_c20`, `art7`/`art73`); cos'è
+  l'MRR e perché 3 decimali; perché gli estranei contano per entrambe le forme; perché `search._cerca` e non
+  `cerca_normativa` nella valutazione; perché il riscaldamento; perché `open(..., "x")`; perché `open("w")`
+  con un `newline` sbagliato ha svuotato il file; cosa dicono i numeri della misura (utente contro agente,
+  soglia che separa solo per l'agente).
+- **fine della fase 1** (ventiquattresima sessione): perché `localhost` costava 2 s a ricerca e `127.0.0.1` no
+  (IPv6 `::1`, LM Studio solo su IPv4, connessione rifiutata riprovata da Windows) e perché nei container non
+  succede; come si è trovata la causa (misurare ogni passo separatamente invece di indovinare); perché la soglia
+  resta 0,35 (cosa cambierebbe a 0,42 e perché il reranker ha un'altra scala); perché non si aggiunge
+  `art2_c1_h` agli attesi di D07 anche se risponde (regola 1); cosa può e cosa non può fare un reranker
+  (riordina solo i candidati: D06 oltre il 50° resta perso); perché il cambio `art74`→`art75` andava dichiarato
+  anche se fatto prima della misura; perché l'indirizzo dei servizi va nell'intestazione dei risultati.
+- **minori della fase 1 e fase 2** (venticinquesima sessione): perché `e or ...` non ripiegava mai (un'eccezione
+  è sempre "vera"; cosa definiscono `__bool__`/`__len__`); perché il vecchio test del riscaldamento "fotografava"
+  il difetto; perché `trovato` è obbligatorio e non ha un valore predefinito; perché `:(top)` (da dove gira git)
+  e perché si escludono risultati e documenti; perché il test di `_commit` usa una repo git vera e non un
+  `subprocess` finto; perché un passo intermedio (solo il parametro) per vedere il rosso giusto; perché LM Studio
+  non può fare da reranker anche avendo il file (file ≠ programma; embedding = un testo → vettore, reranker =
+  coppia → voto; `--pooling rank`); perché il voto grezzo va passato per la sigmoide; perché Vulkan è più veloce
+  e perché abbiamo confrontato i voti con il processore; perché quanti candidati riordinare va deciso per
+  principio e non guardando le posizioni della misura `base`.
+- **design della fase 3** (ventiseiesima sessione): differenza tra `k` (lo sceglie l'agente) e candidati (fissi
+  nel codice); perché riordinare solo i `k` del top-k non serve; perché non candidati proporzionali a `k`;
+  perché la soglia sul coseno va **prima** del riordino e perché allora un `punteggio` può stare sotto la soglia;
+  perché niente ripiego silenzioso (e perché la lezione 8 invece ripiega); perché la sigmoide va scritta in due
+  forme (overflow di `e^x`); perché voti a 2 decimali anche nella misura; perché `RERANK_BASE_URL` va tolta in
+  `ambiente_pulito`; perché nella misura il reranker riordina tutti i 50 senza soglia e cosa non vede per questo.
+- **piano e Task 1 della fase 3** (ventisettesima sessione): perché `_RERANK_ORIGINALE` separato da
+  `_AMBIENTE_ORIGINALE`; perché `riordina` restituisce i voti nell'ordine dei testi e non riordina; perché un
+  indice `true` passerebbe senza `type(i) is int` (e perché il controllo dell'insieme non basta); perché
+  `len(risultati) != len(testi)` oltre all'insieme degli indici; perché `top_n` esplicito; perché
+  `except ErroreConfigurazione` e non `Exception` in `reranker_attivo`; come si prova che il test "reranker spento
+  nei test" serve (lanciarlo con la variabile impostata); perché `Infinity` in un corpo grezzo.
+- **Task 2 della fase 3** (ventottesima sessione): perché `reranker_attivo()` si legge una volta sola, prima della
+  ricerca (cosa succederebbe leggendolo due volte); perché `from retrieval import rerank` e non `from
+  retrieval.rerank import riordina` (nome e `monkeypatch`); perché `sorted(..., reverse=True)` lascia l'ordine del
+  coseno a parità di voto; perché si ordina sul voto non arrotondato; perché `_riordina` non taglia a `k`; perché 4
+  test erano verdi prima del codice e come la rottura li rende utili; perché la rottura (b) è stata rifatta con il
+  finto tollerante (un test che fallisce per il motivo sbagliato non prova niente); a cosa serve la spia su `_cerca`.
+- **Task 3 e 4 della fase 3, revisione finale** (ventinovesima sessione): perché nella misura `reranker` non si
+  contano i casi scartati (voti contro soglia sul coseno) e si rimanda alla misura `base` dello stesso giorno;
+  perché la riga `punteggio` nell'intestazione; perché con `base` `RERANK_BASE_URL` non si legge; perché nei test
+  `valuta.ricerca_reranker` e non l'import diretto (rosso test per test invece di un `ImportError`); perché un test
+  che al rosso cade per la firma sbagliata va poi rotto apposta; perché `_RERANK_ORIGINALE` sta separato da
+  `_AMBIENTE_ORIGINALE` (cosa succederebbe ai 4 test veri); perché il test vero usa un testo estraneo così lontano
+  e cosa prova che il finto non prova; perché con `llama-server` spento la risposta è `SERVIZIO_NON_DISPONIBILE` e
+  non l'ordine del coseno; perché il reranker ha portato `art73_c5` tra i primi 5 e perché una domanda sola non
+  basta per decidere; cosa fa `zip(..., strict=True)` e perché senza un candidato sparirebbe in silenzio; perché
+  `PUNTEGGI[etichetta]` va letto **prima** delle ricerche; perché un test che lega due costanti invece di derivarne
+  una dall'altra; perché `math.isfinite(10**400)` solleva invece di dare `False`; perché GitHub non blocca il merge
+  e perché la revisione serve lo stesso.
+- **fase 4 del compito 8** (trentesima sessione): perché LM Studio con un reranker caricato restituisce un vettore
+  e non un voto (cosa manca: l'ultimo strato; embedding contro cross-encoder); perché Qwen3-Reranker viene caricato
+  come `llm` e come darebbe il voto (probabilità di "yes"); perché si rilancia la `base` lo stesso giorno invece di
+  usare quella del 10/12; perché +0,065 di MRR nella forma agente non conta e +0,15 nella forma utente sì; perché i
+  voti del reranker sono bassissimi sulle domande colloquiali anche con la risposta giusta al 1° e cosa vuol dire
+  per una soglia sui voti; perché D06 e D09-u non potevano migliorare; perché un peggioramento come D04-a (2→5) può
+  essere innocuo; perché in `cerca_normativa` F02 darebbe `NESSUN_RISULTATO` anche se nella misura il reranker lo
+  riordina; quanto costerebbe accendere il reranker per l'agente e chi dovrebbe lavorarci.
+- **query reali dell'agente** (trentunesima sessione): perché la query di `cerca_normativa` non deve contenere i
+  commi; chi scrive davvero la query e perché oggi niente garantisce che sia riformulata; perché la "forma agente"
+  dei casi è un'ipotesi e come la si verifica (campo `argomenti` di `strumenti` in `/chat`); perché il reranker
+  recupera solo D04-u e D07-u e non D06-u e D09-u; perché riordinare solo i primi 20 non salverebbe D07-u; perché
+  l'esempio nella descrizione del parametro non deve venire dai casi di prova; perché un errore dell'agente non
+  ferma la raccolta ma un errore della ricerca sì; perché una sola passata con un modello linguistico è un
+  campione e non una certezza.
+- **comando delle query reali** (trentaduesima sessione): perché la raccolta salva il JSON prima di misurare e
+  perché con `--da-file` si rimisura senza richiamare l'agente; perché un errore dell'agente non ferma la raccolta
+  ma un errore della ricerca ferma la misura; perché i filtri dell'agente si normalizzano come in `cerca_normativa`
+  e perché un filtro non valido dà "non misurata" invece di una posizione; cosa vuol dire `esito` (`ok`, `vuoto`,
+  `errore`) e perché serve a leggere la tabella; perché il riepilogo usa la posizione **migliore** del caso; cos'è
+  l'MRR e come si calcola sui 4 casi di prova (0,375); perché la ricerca di riscaldamento va fatta **prima** delle
+  domande all'agente; perché si controlla `GET /health` e perché, se tutti i casi sono in errore, non si scrive la
+  tabella; perché il file si apre con la modalità `"x"`; perché D07-u copiata finisce al 37° e riformulata al 1°;
+  cosa sono gli argomenti `{"_testo": ...}`; perché i test sostituiscono `valuta.controlla_servizi` con monkeypatch
+  e cosa vuol dire chiamare le funzioni "attraverso il modulo"; perché "Punteggio max" non è il punteggio
+  dell'atteso.
+- **minori del compito 7, PR e merge** (trentatreesima sessione): perché Python come PID 1 in un container ignora
+  SIGTERM ma non SIGINT; cosa dicono i codici di uscita 137 e 130 (128 + numero del segnale); perché
+  `STOPSIGNAL SIGINT` e non `init: true` o un gestore di SIGTERM; perché il nuovo test sull'ordine delle variabili
+  passava subito e come si dimostra che sa fallire; perché `test_main_senza_variabili` non bastava; perché le PR
+  #9 e #10 sono finite nei branch di base e non in `main` (cosa fa GitHub con la base di una PR a pila); come si
+  risolve il conflitto della #4 e come si verifica che la soluzione non abbia perso niente (confronto delle righe
+  cambiate prima e dopo); cosa fa `git merge-tree` e perché la prova di merge si fa in un worktree temporaneo;
+  perché la #4 va unita prima della #12; perché GitHub permette il merge senza revisione e perché le regole 3 e 4
+  la chiedono lo stesso.
+- **stato delle PR e richiesta di revisione** (trentaquattresima sessione): cosa vuol dire "mergeable UNKNOWN" su
+  GitHub e come si verifica in locale che una PR (la #7) non ha conflitti con `main`; perché il commento con la
+  richiesta di revisione va su una sola PR e cita anche la #4; perché il piano di riserva ("unite senza
+  revisione") va scritto prima e non dopo il merge.

@@ -1,0 +1,80 @@
+"""Test dell'elenco dei casi della valutazione (retrieval/valutazione/casi.py).
+
+Controllano la forma dell'elenco, non la ricerca: quanti casi, codici, due forme per i coperti,
+filtri validi, attesi che esistono nel decreto. Che gli attesi siano GIUSTI (rispondono alla
+domanda) lo si è verificato leggendo il testo del decreto (piano, Task 1 Passo 5), non con un test.
+"""
+
+import re
+
+from retrieval.ingest.chunk import crea_frammenti
+from retrieval.ingest.parse import PERCORSO_PREDEFINITO, leggi_decreto
+from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI
+from retrieval.valutazione.casi import CASI
+
+
+def test_trentuno_casi() -> None:
+    assert len(CASI) == 31
+
+
+def test_codici_diversi() -> None:
+    codici = [caso.codice for caso in CASI]
+    assert len(codici) == len(set(codici))
+
+
+def test_coperti_in_due_forme() -> None:
+    coperti = {caso.codice: caso for caso in CASI if caso.tipo == "coperta"}
+    # Il numero dell'argomento: "D04-u" e "D04-a" -> "D04".
+    argomenti = {codice[:-2] for codice in coperti}
+    assert argomenti, "nessun caso coperto"
+    for argomento in argomenti:
+        utente = coperti.get(f"{argomento}-u")
+        agente = coperti.get(f"{argomento}-a")
+        assert utente is not None and agente is not None, f"{argomento}: manca una delle due forme"
+        assert utente.forma == "utente"
+        assert agente.forma == "agente"
+        assert utente.attesi, f"{argomento}: attesi vuoti"
+        # Stessi attesi nelle due forme: cambia solo come è scritta la domanda.
+        assert utente.attesi == agente.attesi, f"{argomento}: attesi diversi tra le due forme"
+
+
+def test_non_coperti_senza_attesi() -> None:
+    estranei = [caso for caso in CASI if caso.tipo in ("non_coperta", "fuori_tema")]
+    assert estranei
+    for caso in estranei:
+        assert caso.attesi == (), caso.codice
+        assert caso.forma == "utente", caso.codice
+
+
+def test_filtri_solo_forma_agente_e_validi() -> None:
+    for caso in CASI:
+        if caso.titolo is None and caso.allegato is None:
+            continue
+        # È l'agente che sceglie i filtri: la forma utente cerca su tutto il decreto.
+        assert caso.forma == "agente", caso.codice
+        assert not (caso.titolo and caso.allegato), f"{caso.codice}: titolo e allegato insieme"
+        if caso.titolo is not None:
+            assert caso.titolo in TITOLI_VALIDI, caso.codice
+        if caso.allegato is not None:
+            assert caso.allegato in ALLEGATI_VALIDI, caso.codice
+
+
+def test_attesi_esistono_nel_decreto() -> None:
+    """Ogni prefisso atteso prende almeno un frammento vero del decreto.
+
+    Senza questo controllo un errore di battitura in un atteso ("art71_c08") darebbe "—" in ogni
+    misura senza che nessuno se ne accorga. La regola del prefisso è riscritta qui a mano (stessa
+    regola del design §6.1), non presa da valuta.py.
+    """
+    ids = [f.id for f in crea_frammenti(leggi_decreto(PERCORSO_PREDEFINITO))]
+    for caso in CASI:
+        for prefisso in caso.attesi:
+            trovati = [i for i in ids if i == prefisso or i.startswith(prefisso + "_")]
+            assert trovati, f"{caso.codice}: nessun frammento per l'atteso {prefisso!r}"
+
+
+def test_codice_coerente_con_forma() -> None:
+    for caso in CASI:
+        assert re.fullmatch(r"[DNF]\d\d-[ua]", caso.codice), caso.codice
+        suffisso = caso.codice[-1]
+        assert caso.forma == {"u": "utente", "a": "agente"}[suffisso], caso.codice

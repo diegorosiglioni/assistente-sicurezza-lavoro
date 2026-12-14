@@ -3,19 +3,43 @@
 Contratto: ``docs/contratti.md``, sezione 1. Il server MCP (Federica) importa questa funzione con
 ``from retrieval.search import cerca_normativa`` e la espone all'agente senza cambiarne il formato.
 
-QUESTA È LA VERSIONE MOCK (provvisoria). Il file contiene due tipi di parti:
+Come funziona:
+1. si controlla che la collezione esista e che sia stata calcolata con il modello EMBEDDING_MODEL
+   (index.py lo registra nei metadati della collezione: vettori di modelli diversi non sono
+   confrontabili);
+2. la domanda diventa un vettore con lo stesso modello usato per i frammenti (bge-m3 via LM Studio,
+   ``retrieval/embedding.py``);
+3. Qdrant restituisce i frammenti con i vettori più vicini (somiglianza coseno), filtrati per titolo
+   o allegato;
+4. si tengono quelli sopra la soglia;
+5. se RERANK_BASE_URL è impostata (esperimento, spento nei container): al punto 3 si chiedono 50
+   candidati invece di k, e dopo la soglia un reranker (``retrieval/rerank.py``) dà un voto a ogni
+   candidato rimasto; si tengono i primi k dal voto più alto.
+I frammenti in Qdrant li scrive ``retrieval/ingest/index.py`` (ingestion).
 
-- parti VERE, che resteranno nella versione definitiva: valori validi dei filtri, controllo dei
-  parametri, soglia di punteggio, costruzione della risposta nel formato del contratto;
-- parti FINTE, che verranno sostituite da embedding + Qdrant: un piccolo corpus di commi scritto nel
-  codice e un punteggio calcolato contando le parole in comune tra domanda e testo.
+Variabili d'ambiente (lette a ogni chiamata): QDRANT_URL, QDRANT_COLLECTION, EMBEDDING_BASE_URL,
+EMBEDDING_MODEL (per l'embedding della domanda e per il controllo del modello),
+RETRIEVAL_SOGLIA_PUNTEGGIO (facoltativa), RERANK_BASE_URL (facoltativa: se manca o è vuota, niente
+riordino).
+
+Regola 5 di CLAUDE.md: questa funzione non solleva MAI eccezioni verso l'agente; ogni problema
+diventa un campo ``errore`` del risultato.
 """
 
 import math
 import os
-import re
 
-# --- Valori validi dei filtri (parte VERA) -------------------------------------------------
+# Import in cima (design §7-bis): se qdrant-client manca, il server MCP non parte e lo si vede
+# subito. È un errore di installazione, non un errore dello strumento durante una chiamata.
+from qdrant_client import QdrantClient, models
+
+# "from retrieval import rerank" e non "from retrieval.rerank import riordina": il nome non si
+# confonde con _riordina qui sotto, e i test sostituiscono rerank.riordina con un finto.
+from retrieval import rerank
+from retrieval.configurazione import ErroreConfigurazione, variabile_obbligatoria
+from retrieval.embedding import METADATO_MODELLO, TIMEOUT_RICERCA, ErroreEmbedding, calcola_embedding
+
+# --- Valori validi dei filtri ----------------------------------------------------------------
 # Ricavati dal testo vigente scaricato da Normattiva (data/raw/dlgs81_2008_akn.xml, vigenza
 # 2026-11-30) e riportati nel contratto. Scritti per esteso, nell'ordine del decreto: forme come
 # "X-bis" o "3A" non si possono generare con una semplice funzione per i numeri romani.
@@ -34,9 +58,13 @@ ALLEGATI_VALIDI: list[str] = [
     "XLIX", "L", "LI",
 ]
 
-# Soglia minima di punteggio: i passaggi sotto non sono restituiti.
-SOGLIA_PREDEFINITA: float = 0.45
-
+# Soglia minima di punteggio (coseno di bge-m3): i passaggi sotto non sono restituiti.
+# DEFINITIVA (Diego, 2026-12-13; numeri in docs/valutazione-ricerca.md, §5). Nessuna soglia separa le
+# domande coperte dal decreto da quelle non coperte: la coperta più bassa arriva a 0,44, le non coperte
+# fino a 0,66 ("accordo Stato-Regioni del 2025"). Alzarla scarterebbe solo i fuori tema (0,33–0,41),
+# con 2 centesimi di margine sulle coperte. 0,35 scarta solo il palesemente estraneo: la pertinenza la
+# giudica l'agente.
+SOGLIA_PREDEFINITA: float = 0.35
 
 
 def _soglia() -> float:
@@ -56,8 +84,15 @@ def _soglia() -> float:
 K_MINIMO: int = 1
 K_MASSIMO: int = 20
 
+# Candidati chiesti a Qdrant quando il reranker è acceso (design della fase 3, §4 D-E). Il reranker
+# può solo riordinare quello che riceve: più candidati, più occasioni di portare in alto un frammento
+# che il coseno aveva messo lontano. 50 invece di 20 (~7 s invece di ~3 s con Vulkan): decisione di
+# Diego, il tempo di risposta conta meno. FISSO, non proporzionale a k: con il k=5 predefinito un
+# 2×k darebbe al reranker solo 10 candidati.
+CANDIDATI_RERANK: int = 50
 
-# --- Costruzione della risposta (parte VERA) ---------------------------------------------
+
+# --- Costruzione della risposta -----------------------------------------------------------
 # Ogni uscita di cerca_normativa passa da qui: così la forma del dict è sempre quella del contratto.
 
 
@@ -85,7 +120,7 @@ def _risposta(
     }
 
 
-# --- Controllo dei parametri (parte VERA) -------------------------------------------------
+# --- Controllo dei parametri ----------------------------------------------------------------
 
 
 def _controlla_parametri(query: object, titolo: object, allegato: object, k: object) -> str | None:
@@ -108,7 +143,7 @@ def _controlla_parametri(query: object, titolo: object, allegato: object, k: obj
     return None
 
 
-# --- Filtri (parte VERA) ---------------------------------------------------------------------
+# --- Filtri -------------------------------------------------------------------------------------
 
 
 def _normalizza_filtro(valore: object, validi: list[str]) -> tuple[object, bool]:
@@ -135,320 +170,97 @@ def _messaggio_filtro(nome: str, valore: object) -> str:
     return messaggio
 
 
-# --- Corpus e punteggio (parte FINTA: verrà sostituita da embedding + Qdrant) ---------------
-# 10 frammenti VERI, copiati verbatim da data/raw/dlgs81_2008_akn.xml (vigenza 2026-11-30) con uno
-# script usa e getta: spazi compattati e tolti solo i marcatori di modifica "((" e "))".
-# Gli accenti restano scritti come apostrofi ("affinche'"), come nel testo Normattiva.
-# Ogni frammento ha tutti i campi del risultato del contratto tranne "punteggio", che si aggiunge
-# alla ricerca (su una copia, così il corpus non cambia mai).
+# --- Ricerca: embedding della domanda + Qdrant ------------------------------------------------
 
-_FRAMMENTI: list[dict] = [
-    {
-        "id": "art20_c1",
-        "testo": (
-            "Art. 20 - Obblighi dei lavoratori\n1. Ogni lavoratore deve prendersi cura della propria "
-            "salute e sicurezza e di quella delle altre persone presenti sul luogo di lavoro, su cui "
-            "ricadono gli effetti delle sue azioni o omissioni, conformemente alla sua formazione, "
-            "alle istruzioni e ai mezzi forniti dal datore di lavoro."
-        ),
-        "titolo": "I",
-        "titolo_nome": "Principi comuni",
-        "capo": "III",
-        "capo_nome": "Gestione della prevenzione nei luoghi di lavoro",
-        "sezione": "I",
-        "sezione_nome": "Misure di tutela e obblighi",
-        "articolo": "20",
-        "articolo_rubrica": "Obblighi dei lavoratori",
-        "comma": "1",
-        "allegato": None,
-        "fonte": "D.Lgs. 81/2008, art. 20, comma 1",
-        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art20",
-    },
-    {
-        "id": "art36_c1",
-        "testo": (
-            "Art. 36 - Informazione ai lavoratori\n1. Il datore di lavoro provvede affinche' ciascun "
-            "lavoratore riceva una adeguata informazione: a) sui rischi per la salute e sicurezza sul "
-            "lavoro connessi alla attivita' della impresa in generale; b) sulle procedure che "
-            "riguardano il primo soccorso, la lotta antincendio, l'evacuazione dei luoghi di lavoro; "
-            "c) sui nominativi dei lavoratori incaricati di applicare le misure di cui agli articoli "
-            "45 e 46; d) sui nominativi del responsabile e degli addetti del servizio di prevenzione "
-            "e protezione, e del medico competente."
-        ),
-        "titolo": "I",
-        "titolo_nome": "Principi comuni",
-        "capo": "III",
-        "capo_nome": "Gestione della prevenzione nei luoghi di lavoro",
-        "sezione": "IV",
-        "sezione_nome": "Formazione, informazione e addestramento",
-        "articolo": "36",
-        "articolo_rubrica": "Informazione ai lavoratori",
-        "comma": "1",
-        "allegato": None,
-        "fonte": "D.Lgs. 81/2008, art. 36, comma 1",
-        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art36",
-    },
-    {
-        "id": "art37_c1",
-        "testo": (
-            "Art. 37 - Formazione dei lavoratori e dei loro rappresentanti\n1. Il datore di lavoro "
-            "assicura che ciascun lavoratore riceva una formazione sufficiente ed adeguata in materia "
-            "di salute e sicurezza, anche rispetto alle conoscenze linguistiche, con particolare "
-            "riferimento a: a) concetti di rischio, danno, prevenzione, protezione, organizzazione "
-            "della prevenzione aziendale, diritti e doveri dei vari soggetti aziendali, organi di "
-            "vigilanza, controllo, assistenza; b) rischi riferiti alle mansioni e ai possibili danni "
-            "e alle conseguenti misure e procedure di prevenzione e protezione caratteristici del "
-            "settore o comparto di appartenenza dell'azienda."
-        ),
-        "titolo": "I",
-        "titolo_nome": "Principi comuni",
-        "capo": "III",
-        "capo_nome": "Gestione della prevenzione nei luoghi di lavoro",
-        "sezione": "IV",
-        "sezione_nome": "Formazione, informazione e addestramento",
-        "articolo": "37",
-        "articolo_rubrica": "Formazione dei lavoratori e dei loro rappresentanti",
-        "comma": "1",
-        "allegato": None,
-        "fonte": "D.Lgs. 81/2008, art. 37, comma 1",
-        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art37",
-    },
-    {
-        "id": "art37_c2",
-        "testo": (
-            "Art. 37 - Formazione dei lavoratori e dei loro rappresentanti\n2. La durata, i contenuti "
-            "minimi e le modalita' della formazione di cui al comma 1 sono definiti mediante accordo "
-            "in sede di Conferenza permanente per i rapporti tra lo Stato, le regioni e le province "
-            "autonome di Trento e di Bolzano adottato, previa consultazione delle parti sociali, "
-            "entro il termine di dodici mesi dalla data di entrata in vigore del presente decreto "
-            "legislativo. Entro il 30 giugno 2022, la Conferenza permanente per i rapporti tra lo "
-            "Stato, le regioni e le province autonome di Trento e di Bolzano adotta un accordo nel "
-            "quale provvede all'accorpamento, alla rivisitazione e alla modifica degli accordi "
-            "attuativi del presente decreto in materia di formazione, in modo da garantire: a) "
-            "l'individuazione della durata, dei contenuti minimi e delle modalita' della formazione "
-            "obbligatoria a carico del datore di lavoro; b) l'individuazione delle modalita' della "
-            "verifica finale di apprendimento obbligatoria per i discenti di tutti i percorsi "
-            "formativi e di aggiornamento obbligatori in materia di salute e sicurezza sul lavoro e "
-            "delle modalita' delle verifiche di efficacia della formazione durante lo svolgimento "
-            "della prestazione lavorativa; b-bis) il monitoraggio dell'applicazione degli accordi in "
-            "materia di formazione, nonche' il controllo sulle attivita' formative e sul rispetto "
-            "della normativa di riferimento, sia da parte dei soggetti che erogano la formazione, sia "
-            "da parte dei soggetti destinatari della stessa."
-        ),
-        "titolo": "I",
-        "titolo_nome": "Principi comuni",
-        "capo": "III",
-        "capo_nome": "Gestione della prevenzione nei luoghi di lavoro",
-        "sezione": "IV",
-        "sezione_nome": "Formazione, informazione e addestramento",
-        "articolo": "37",
-        "articolo_rubrica": "Formazione dei lavoratori e dei loro rappresentanti",
-        "comma": "2",
-        "allegato": None,
-        "fonte": "D.Lgs. 81/2008, art. 37, comma 2",
-        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art37",
-    },
-    {
-        "id": "art71_c7",
-        "testo": (
-            "Art. 71 - Obblighi del datore di lavoro\n7. Qualora le attrezzature richiedano per il "
-            "loro impiego conoscenze o responsabilita' particolari in relazione ai loro rischi "
-            "specifici, il datore di lavoro prende le misure necessarie affinche': a) l'uso "
-            "dell'attrezzatura di lavoro sia riservato ai lavoratori allo scopo incaricati che "
-            "abbiano ricevuto una informazione, formazione ed addestramento adeguati; b) in caso di "
-            "riparazione, di trasformazione o manutenzione, i lavoratori interessati siano "
-            "qualificati in maniera specifica per svolgere detti compiti."
-        ),
-        "titolo": "III",
-        "titolo_nome": "Uso delle attrezzature di lavoro e dei dispositivi di protezione individuale",
-        "capo": "I",
-        "capo_nome": "Uso delle attrezzature di lavoro",
-        "sezione": None,
-        "sezione_nome": None,
-        "articolo": "71",
-        "articolo_rubrica": "Obblighi del datore di lavoro",
-        "comma": "7",
-        "allegato": None,
-        "fonte": "D.Lgs. 81/2008, art. 71, comma 7",
-        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art71",
-    },
-    {
-        "id": "art73_c4",
-        "testo": (
-            "Art. 73 - Informazione, formazione e addestramento\n4. Il datore di lavoro provvede "
-            "affinche' i lavoratori incaricati dell'uso delle attrezzature che richiedono conoscenze "
-            "e responsabilita' particolari di cui all'articolo 71, comma 7, ricevano una formazione, "
-            "informazione ed addestramento adeguati e specifici, tali da consentire l'utilizzo delle "
-            "attrezzature in modo idoneo e sicuro, anche in relazione ai rischi che possano essere "
-            "causati ad altre persone."
-        ),
-        "titolo": "III",
-        "titolo_nome": "Uso delle attrezzature di lavoro e dei dispositivi di protezione individuale",
-        "capo": "I",
-        "capo_nome": "Uso delle attrezzature di lavoro",
-        "sezione": None,
-        "sezione_nome": None,
-        "articolo": "73",
-        "articolo_rubrica": "Informazione, formazione e addestramento",
-        "comma": "4",
-        "allegato": None,
-        "fonte": "D.Lgs. 81/2008, art. 73, comma 4",
-        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art73",
-    },
-    {
-        "id": "art73_c5",
-        "testo": (
-            "Art. 73 - Informazione, formazione e addestramento\n5. In sede di Conferenza permanente "
-            "per i rapporti tra Stato, le regioni e le province autonome di Trento e di Bolzano sono "
-            "individuate le attrezzature di lavoro per le quali e' richiesta una specifica "
-            "abilitazione degli operatori nonche' le modalita' per il riconoscimento di tale "
-            "abilitazione, i soggetti formatori, la durata, gli indirizzi ed i requisiti minimi di "
-            "validita' della formazione e le condizioni considerate equivalenti alla specifica "
-            "abilitazione."
-        ),
-        "titolo": "III",
-        "titolo_nome": "Uso delle attrezzature di lavoro e dei dispositivi di protezione individuale",
-        "capo": "I",
-        "capo_nome": "Uso delle attrezzature di lavoro",
-        "sezione": None,
-        "sezione_nome": None,
-        "articolo": "73",
-        "articolo_rubrica": "Informazione, formazione e addestramento",
-        "comma": "5",
-        "allegato": None,
-        "fonte": "D.Lgs. 81/2008, art. 73, comma 5",
-        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art73",
-    },
-    {
-        "id": "art77_c5",
-        "testo": (
-            "Art. 77 - Obblighi del datore di lavoro\n5. In ogni caso l'addestramento e' "
-            "indispensabile: a) per ogni DPI che, ai sensi del decreto legislativo 4 dicembre 1992, "
-            "n. 475, appartenga alla terza categoria; b) per i dispositivi di protezione dell'udito."
-        ),
-        "titolo": "III",
-        "titolo_nome": "Uso delle attrezzature di lavoro e dei dispositivi di protezione individuale",
-        "capo": "II",
-        "capo_nome": "Uso dei dispositivi di protezione individuale",
-        "sezione": None,
-        "sezione_nome": None,
-        "articolo": "77",
-        "articolo_rubrica": "Obblighi del datore di lavoro",
-        "comma": "5",
-        "allegato": None,
-        "fonte": "D.Lgs. 81/2008, art. 77, comma 5",
-        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art77",
-    },
-    {
-        "id": "allVI_p1",
-        "testo": (
-            "Allegato VI - Disposizioni concernenti l'uso delle attrezzature di lavoro\n1.1 Le "
-            "attrezzature di lavoro devono essere installate, disposte e usate in maniera tale da "
-            "ridurre i rischi per i loro utilizzatori e per le altre persone, ad esempio facendo in "
-            "modo che vi sia sufficiente spazio disponibile tra i loro elementi mobili e gli elementi "
-            "fissi o mobili circostanti e che tutte le energie e sostanze utilizzate o prodotte "
-            "possano essere addotte e/o estratte in modo sicuro."
-        ),
-        "titolo": None,
-        "titolo_nome": None,
-        "capo": None,
-        "capo_nome": None,
-        "sezione": None,
-        "sezione_nome": None,
-        "articolo": None,
-        "articolo_rubrica": None,
-        "comma": None,
-        "allegato": "VI",
-        "fonte": "D.Lgs. 81/2008, Allegato VI, punto 1.1",
-        "url": None,
-    },
-    {
-        "id": "allXXXIII_p1",
-        "testo": (
-            "Allegato XXXIII - Movimentazione manuale dei carichi\n1. CARATTERISTICHE DEL CARICO La "
-            "movimentazione manuale di un carico puo' costituire un rischio di patologie da "
-            "sovraccarico biomeccanico, in particolare dorso-lombari nei seguenti casi: - il carico "
-            "e' troppo pesante; - e' ingombrante o difficile da afferrare; - e' in equilibrio "
-            "instabile o il suo contenuto rischia di spostarsi; - e' collocato in una posizione tale "
-            "per cui deve essere tenuto o maneggiato a una certa distanza dal tronco o con una "
-            "torsione o inclinazione del tronco; - puo', a motivo della struttura esterna e/o della "
-            "consistenza, comportare lesioni per il lavoratore, in particolare in caso di urto."
-        ),
-        "titolo": None,
-        "titolo_nome": None,
-        "capo": None,
-        "capo_nome": None,
-        "sezione": None,
-        "sezione_nome": None,
-        "articolo": None,
-        "articolo_rubrica": None,
-        "comma": None,
-        "allegato": "XXXIII",
-        "fonte": "D.Lgs. 81/2008, Allegato XXXIII, punto 1",
-        "url": None,
-    },
-]
 
-# Parole in più usate SOLO per il punteggio e mai restituite. Simulano la ricerca "per significato"
-# che farà l'embedding: "carrello" non compare in nessun articolo del decreto, ma la domanda tipica
-# della demo ("Bianchi può usare il carrello elevatore?") deve trovare gli artt. 71 e 73.
-_PAROLE_CHIAVE_FINTE: dict[str, str] = {
-    "art71_c7": "carrello elevatore muletto",
-    "art73_c4": "carrello elevatore muletto",
-    "art73_c5": "carrello elevatore muletto",
-    "art37_c1": "corso",
-}
+class ErroreServizio(Exception):
+    """Qdrant risponde, ma la ricerca non si può fare (es. collezione non ancora creata)."""
 
-# Parole troppo comuni per dire qualcosa sull'argomento della domanda (oltre a quelle di 1-2
-# lettere, già scartate dalla lunghezza): articoli, preposizioni articolate, parole interrogative.
-_PAROLE_VUOTE: frozenset[str] = frozenset(
+
+def _crea_client() -> QdrantClient:
+    """Client Qdrant, creato a ogni chiamata (semplice; costa poco rispetto all'embedding).
+
+    Funzione a parte perché i test la sostituiscono con un Qdrant in memoria.
+
+    check_compatibility=False: altrimenti ogni client avvia un thread che chiede la versione al
+    server, cioè una richiesta in più a OGNI ricerca (e un avviso in inglese se Qdrant è spento).
+    Il controllo di versione resta in index.py, che crea un solo client per tutta l'ingestion.
     """
-    il lo la gli le un uno una del dello della dei degli delle al allo alla ai agli alle
-    dal dallo dalla dai dagli dalle nel nello nella nei negli nelle sul sullo sulla sui sugli sulle
-    con per tra fra che chi cosa quale quali come quando quanto dove deve devono sono essere
-    puo può non anche suo sua suoi sue loro questo questa
-    """.split()
-)
-
-
-def _parole_significative(testo: str) -> set[str]:
-    """Parole del testo in minuscolo, senza quelle di 2 lettere o meno e senza le parole vuote.
-
-    La regex ``\\w+`` prende lettere e cifre, quindi "responsabilita'" diventa "responsabilita".
-    """
-    return {p for p in re.findall(r"\w+", testo.lower()) if len(p) > 2 and p not in _PAROLE_VUOTE}
-
-
-def _punteggio(query: str, frammento: dict) -> float:
-    """Quota delle parole significative della domanda presenti nel frammento (0..1, 2 decimali).
-
-    Esempio: "formazione carrello elevatore" sull'art. 73 c.4 → 3 parole su 3 (due grazie alle parole
-    chiave finte) → 1.0. Una domanda senza parole significative ("il di la") vale 0.0: niente
-    divisione per zero.
-    """
-    parole_query = _parole_significative(query)
-    if not parole_query:
-        return 0.0
-    parole_frammento = _parole_significative(
-        frammento["testo"] + " " + _PAROLE_CHIAVE_FINTE.get(frammento["id"], "")
+    return QdrantClient(
+        url=variabile_obbligatoria("QDRANT_URL"), timeout=int(TIMEOUT_RICERCA), check_compatibility=False
     )
-    return round(len(parole_query & parole_frammento) / len(parole_query), 2)
 
 
-def _cerca(query: str, titolo: str | None, allegato: str | None) -> list[dict]:
-    """Tutti i frammenti che rispettano i filtri, con il punteggio, dal più alto al più basso.
+def _controlla_modello(client: QdrantClient, nome: str) -> None:
+    """Solleva ErroreServizio se la collezione è stata calcolata con un modello diverso da EMBEDDING_MODEL.
 
-    Nella versione vera questa funzione diventerà: embedding della domanda + ricerca in Qdrant.
+    Vettori di modelli diversi non sono confrontabili, anche con la stessa dimensione: Qdrant
+    risponderebbe lo stesso, con risultati senza senso. Il modello lo registra index.py nei metadati
+    della collezione. Il controllo si fa PRIMA dell'embedding: con il modello sbagliato è inutile
+    chiamare LM Studio.
     """
-    candidati = [
-        f
-        for f in _FRAMMENTI
-        if (titolo is None or f["titolo"] == titolo) and (allegato is None or f["allegato"] == allegato)
-    ]
-    # {**f, ...} crea una COPIA del frammento: _FRAMMENTI non viene mai modificato.
-    risultati = [{**f, "punteggio": _punteggio(query, f)} for f in candidati]
-    # sorted() è stabile: a parità di punteggio resta l'ordine del decreto.
-    return sorted(risultati, key=lambda r: r["punteggio"], reverse=True)
+    # metadata è None per una collezione creata senza metadati (prima di questo controllo).
+    registrato = (client.get_collection(nome).config.metadata or {}).get(METADATO_MODELLO)
+    configurato = variabile_obbligatoria("EMBEDDING_MODEL")
+    if registrato is None:
+        raise ErroreServizio(
+            f"La collezione {nome} non indica il modello di embedding con cui è stata calcolata: "
+            "eseguire di nuovo l'ingestion (python -m retrieval.ingest.index)."
+        )
+    if registrato != configurato:
+        raise ErroreServizio(
+            f"La collezione {nome} è stata calcolata con il modello '{registrato}', ma EMBEDDING_MODEL è "
+            f"'{configurato}': eseguire di nuovo l'ingestion (python -m retrieval.ingest.index) oppure "
+            "correggere EMBEDDING_MODEL."
+        )
+
+
+def _cerca(query: str, titolo: str | None, allegato: str | None, k: int) -> list[dict]:
+    """I `k` frammenti più vicini alla domanda (filtrati), con il punteggio, dal più alto al più basso.
+
+    Solleva eccezioni (configurazione, embedding, Qdrant): le trasforma in errori cerca_normativa.
+    """
+    nome = variabile_obbligatoria("QDRANT_COLLECTION")
+    client = _crea_client()
+    # Controllo esplicito: senza, query_points darebbe un errore tecnico poco chiaro.
+    if not client.collection_exists(nome):
+        raise ErroreServizio(
+            f"Collezione {nome} inesistente in Qdrant: eseguire l'ingestion (python -m retrieval.ingest.index)."
+        )
+    _controlla_modello(client, nome)
+
+    # Stesso modello dei frammenti (vedi embedding.py), ma con il timeout corto della ricerca.
+    (vettore,) = calcola_embedding([query], timeout=TIMEOUT_RICERCA)
+
+    # Filtro sul payload (valore esatto, già in forma canonica). Al massimo uno dei due è valorizzato:
+    # _controlla_parametri rifiuta titolo e allegato insieme.
+    filtro = None
+    for campo, valore in (("titolo", titolo), ("allegato", allegato)):
+        if valore is not None:
+            filtro = models.Filter(must=[models.FieldCondition(key=campo, match=models.MatchValue(value=valore))])
+
+    punti = client.query_points(nome, query=vettore, query_filter=filtro, limit=k, with_payload=True).points
+    # Qdrant li restituisce già dal più vicino. Il coseno va da -1 a 1, il contratto vuole 0..1:
+    # un valore negativo (testo "opposto") diventa 0. Due decimali, come nel mock.
+    return [{**punto.payload, "punteggio": round(max(punto.score, 0.0), 2)} for punto in punti]
+
+
+def _riordina(query: str, risultati: list[dict]) -> list[dict]:
+    """I risultati riordinati dal voto del reranker più alto, con ``punteggio`` = voto (0..1, 2 decimali).
+
+    Restituisce una NUOVA lista (quella ricevuta non cambia) con tutti i risultati: il taglio a k lo
+    fa chi chiama. La usano cerca_normativa e la valutazione (etichetta "reranker"), così si misura
+    proprio quello che riceverebbe l'agente.
+    Solleva ErroreRerank / ErroreConfigurazione se il reranker non risponde o manca la variabile.
+    """
+    # Il reranker legge lo stesso testo da cui è stato calcolato l'embedding (intestazione compresa).
+    voti = rerank.riordina(query, [r["testo"] for r in risultati])
+    # Si ordina sul voto NON arrotondato (0,704 batte 0,701 anche se entrambi diventano 0,70).
+    # sorted è stabile anche con reverse=True: a parità di voto resta l'ordine del coseno.
+    # strict=True: se i voti non sono tanti quanti i risultati, ValueError (che cerca_normativa trasforma in
+    # SERVIZIO_NON_DISPONIBILE) invece di perdere in silenzio i risultati in più.
+    coppie = sorted(zip(voti, risultati, strict=True), key=lambda coppia: coppia[0], reverse=True)
+    return [{**risultato, "punteggio": round(voto, 2)} for voto, risultato in coppie]
 
 
 # --- Funzione pubblica ----------------------------------------------------------------------
@@ -463,7 +275,23 @@ def cerca_normativa(
     """Cerca passaggi del D.Lgs. 81/2008 (contratto: docs/contratti.md, sezione 1).
 
     Non solleva mai eccezioni: gli errori sono restituiti nel campo ``errore``.
-    Ordine dei controlli: parametri → filtri → servizio → ricerca → soglia.
+    Questo è il ``try/except`` di sicurezza: anche un errore imprevisto in una parte qualsiasi (un
+    caso a cui non abbiamo pensato) arriva all'agente come SERVIZIO_NON_DISPONIBILE, non come crash.
+    """
+    try:
+        return _cerca_normativa(query, titolo, allegato, k)
+    except Exception as e:  # noqa: BLE001 - voluto: è l'ultima rete di sicurezza
+        errore = _errore(
+            "SERVIZIO_NON_DISPONIBILE", f"Errore imprevisto nel servizio di ricerca: {type(e).__name__}."
+        )
+        return _risposta(query, titolo, allegato, [], errore)
+
+
+def _cerca_normativa(query: object, titolo: object, allegato: object, k: object) -> dict:
+    """Il corpo di cerca_normativa.
+
+    Ordine dei controlli: parametri → filtri → servizio e ricerca → soglia → riordino (solo se il
+    reranker è acceso).
     """
     # 0. Normalizzazione dei filtri, prima di tutto: così in "filtri" va sempre la forma canonica
     #    (o il valore ricevuto, se non è valido) e "" conta come nessun filtro in ogni controllo.
@@ -489,18 +317,20 @@ def cerca_normativa(
         )
         return _risposta(query, titolo, allegato, [], errore)
 
-    # 3. Servizio. PARTE FINTA: nella versione vera questo errore nasce quando Qdrant o il modello di
-    #    embedding non rispondono; qui si simula con RETRIEVAL_MOCK_GUASTO=1, così Federica può provare
-    #    come reagisce l'agente. Si legge a ogni chiamata, come la soglia.
-    if os.environ.get("RETRIEVAL_MOCK_GUASTO") == "1":
-        errore = _errore(
-            "SERVIZIO_NON_DISPONIBILE",
-            "Servizio di ricerca non disponibile (simulato con RETRIEVAL_MOCK_GUASTO=1).",
-        )
-        return _risposta(query, titolo, allegato, [], errore)
-
-    # 4. Ricerca.
-    trovati = _cerca(query, titolo, allegato)
+    # 3-4. Servizio e ricerca. Gli errori previsti hanno già un messaggio chiaro (quale variabile
+    #      manca, LM Studio non raggiungibile, ingestion non eseguita); per gli altri (Qdrant spento,
+    #      collezione incompatibile...) basta il tipo: il messaggio è letto dal modello, niente
+    #      dettagli tecnici lunghi.
+    #      Il reranker si guarda UNA volta, qui: decide quanti candidati chiedere e se riordinare,
+    #      così le due scelte non possono essere diverse nella stessa ricerca.
+    attivo = rerank.reranker_attivo()
+    try:
+        trovati = _cerca(query, titolo, allegato, CANDIDATI_RERANK if attivo else k)
+    except (ErroreConfigurazione, ErroreEmbedding, ErroreServizio) as e:
+        return _risposta(query, titolo, allegato, [], _errore("SERVIZIO_NON_DISPONIBILE", str(e)))
+    except Exception as e:  # noqa: BLE001
+        messaggio = f"Servizio di ricerca non disponibile (Qdrant o embedding): {type(e).__name__}."
+        return _risposta(query, titolo, allegato, [], _errore("SERVIZIO_NON_DISPONIBILE", messaggio))
 
     # 5. Soglia: meglio nessun risultato che un passaggio poco pertinente, che spingerebbe l'agente
     #    a citare un articolo che non risponde alla domanda (regola 6 di CLAUDE.md).
@@ -515,4 +345,15 @@ def cerca_normativa(
         )
         return _risposta(query, titolo, allegato, [], _errore("NESSUN_RISULTATO", messaggio))
 
-    return _risposta(query, titolo, allegato, sopra_soglia[:k], None)
+    if not attivo:
+        return _risposta(query, titolo, allegato, sopra_soglia, None)
+
+    # 6. Riordino (reranker acceso): solo i candidati sopra la soglia del coseno, poi i primi k.
+    #    Se il reranker non risponde, errore e NESSUN ripiego sull'ordine del coseno (design §4 C):
+    #    è un esperimento da misurare, un guasto nascosto falserebbe il confronto. Gli errori
+    #    imprevisti li prende la rete di sicurezza di cerca_normativa.
+    try:
+        riordinati = _riordina(query, sopra_soglia)[:k]
+    except (ErroreConfigurazione, rerank.ErroreRerank) as e:
+        return _risposta(query, titolo, allegato, [], _errore("SERVIZIO_NON_DISPONIBILE", str(e)))
+    return _risposta(query, titolo, allegato, riordinati, None)
