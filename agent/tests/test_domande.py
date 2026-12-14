@@ -80,3 +80,28 @@ def test_parte_normativa():
         "quali obblighi di formazione e addestramento prevede la norma per questi DPI?"
     assert parte_normativa("Quali obblighi ha il datore di lavoro?") == "Quali obblighi ha il datore di lavoro?"
     assert parte_normativa("Paolo") == "Paolo"                                     # nessuna frase normativa
+
+
+
+def test_riferimenti_senza_strumento():
+    from agent.domande import riferimenti_senza_strumento as senza
+    strumenti = {"registro_formazione", "calcola_scadenza", "cerca_normativa"}
+    assert senza("DIPENDENTE_INESISTENTE. Non trovo Anna Verdi.", strumenti, set()) == \
+        {"DIPENDENTE_INESISTENTE": "registro_formazione"}
+    assert senza('Chiama registro_formazione (dipendente: "Anna Verdi").', strumenti, set()) == \
+        {"registro_formazione": "registro_formazione"}
+    assert senza("Nessun risultato (NESSUN_RISULTATO).", strumenti, {"registro_formazione"}) == \
+        {"NESSUN_RISULTATO": "cerca_normativa"}
+    assert senza("Errore CHIAMATA_NON_VALIDA.", strumenti, set()) == {"CHIAMATA_NON_VALIDA": None}
+    # Con lo strumento chiamato in questa richiesta, codici e nomi sono ammessi.
+    assert senza("Neri non c'è (DIPENDENTE_INESISTENTE).", strumenti, {"registro_formazione"}) == {}
+    assert senza("Errore CHIAMATA_NON_VALIDA.", strumenti, {"calcola_scadenza"}) == {}
+    # Testo normale: maiuscole senza trattino basso, articoli, "NON in regola".
+    assert senza("**NON** in regola: art. 73, comma 4 del D.Lgs. 81/2008 (DPI).", strumenti, set()) == {}
+    assert senza("", strumenti, set()) == {}
+
+
+def test_regola_5_senza_codici():
+    from agent.prompt import ISTRUZIONI
+    from agent.domande import CODICI_PER_STRUMENTO
+    assert not any(c in ISTRUZIONI for codici in CODICI_PER_STRUMENTO.values() for c in codici)

@@ -2,6 +2,8 @@
 
 - `testo_domanda()`: la domanda da usare come query di cerca_normativa (con la precedente se l'ultima è corta);
 - `nome_nella_conversazione()`: il dipendente passato a registro_formazione è stato nominato dall'utente?
+- `riferimenti_senza_strumento()`: codici di errore e nomi di strumenti scritti nella risposta senza che lo
+  strumento sia stato chiamato in questa richiesta;
 - `atto_esterno()`: la domanda nomina un atto diverso dal D.Lgs. 81/2008 (accordo Stato-Regioni, codice civile o
   penale, legge o decreto con numero diverso da 81/2008). Nei casi di prova il modello 7B attribuiva a quell'atto il
   testo degli articoli del decreto (caso 4, "accordo Stato-Regioni del 2025"); la risposta la costruisce il codice.
@@ -107,3 +109,43 @@ def nome_nella_conversazione(dipendente: str, messaggi_utente: list[str]) -> boo
         return False
     presenti = {p for m in messaggi_utente for p in _parole(m)}
     return all(p in presenti for p in cercate)
+
+
+
+# --- Codici e strumenti nominati senza chiamata -------------------------------------------------------
+
+# Codici di errore di ciascuno strumento (contratto, mcp_server, retrieval e blocchi dell'agente). Prova del 14/12:
+# a «Chi è Anna Verdi?» il 7B ha risposto "DIPENDENTE_INESISTENTE" senza chiamare registro_formazione (il codice
+# lo prendeva dalla regola 5 del prompt), e a «Anna Verdi è in regola?» ha scritto "Chiama registro_formazione…"
+# nel testo invece di chiamarlo.
+CODICI_PER_STRUMENTO: dict[str, frozenset[str]] = {
+    "registro_formazione": frozenset({"DIPENDENTE_INESISTENTE", "NOME_AMBIGUO", "REGISTRO_NON_DISPONIBILE",
+                                      "DIPENDENTE_NON_INDICATO"}),
+    "calcola_scadenza": frozenset({"DATA_NON_VALIDA", "ARGOMENTI_NON_VALIDI"}),
+    "cerca_normativa": frozenset({"NESSUN_RISULTATO", "SERVIZIO_NON_DISPONIBILE", "FILTRO_NON_VALIDO",
+                                  "PARAMETRI_NON_VALIDI", "RICERCA_NON_NECESSARIA"}),
+}
+# Un codice in MAIUSCOLO con trattino basso ("NOME_AMBIGUO"). Quelli non in tabella (CHIAMATA_NON_VALIDA,
+# STRUMENTO_SCONOSCIUTO…) possono venire da qualsiasi strumento: basta che ne sia stato chiamato uno.
+_CODICE = re.compile(r"\b[A-Z]{2,}(?:_[A-Z]+)+\b")
+
+
+def riferimenti_senza_strumento(testo: str, strumenti: set[str], chiamati: set[str]) -> dict[str, str | None]:
+    """Codici e nomi di strumenti nel testo senza la chiamata dello strumento in questa richiesta.
+
+    `strumenti`: nomi degli strumenti disponibili; `chiamati`: quelli chiamati in questa richiesta (anche se
+    bloccati dal codice o forzati). Restituisce {riferimento: strumento che andava chiamato, oppure None se ne
+    bastava uno qualsiasi}.
+    """
+    testo = testo or ""
+    trovati: dict[str, str | None] = {}
+    for m in _CODICE.finditer(testo):
+        codice = m.group()
+        strumento = next((s for s, codici in CODICI_PER_STRUMENTO.items() if codice in codici), None)
+        mancante = (strumento not in chiamati) if strumento else not chiamati
+        if mancante:
+            trovati.setdefault(codice, strumento)
+    for nome in sorted(strumenti):
+        if nome not in chiamati and re.search(rf"\b{re.escape(nome)}\b", testo):
+            trovati.setdefault(nome, nome)
+    return trovati

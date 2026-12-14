@@ -89,6 +89,7 @@ class Stato(TypedDict, total=False):
     schede: list[dict]            # dipendenti trovati da registro_formazione, con le scadenze calcolate
     iterazioni: int               # chiamate al modello fatte
     correzioni: int               # correzioni delle citazioni chieste al modello
+    correzioni_strumenti: int     # nuovi giri chiesti per codici/strumenti scritti senza chiamata
     da_correggere: bool
     risposta: str
     fonti: list[dict]
@@ -277,8 +278,37 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
         return {"messaggi": messaggi, "registro": registro, "passaggi": passaggi, "schede": schede,
                 "ambigui": ambigui, "chiamate": []}
 
+    def strumenti_chiamati(stato: Stato) -> set[str]:
+        """Strumenti chiamati in questa richiesta: la cronologia di /chat non contiene tool call, quindi tutte
+        quelle nei messaggi sono di questa richiesta (comprese le bloccate e la ricerca forzata)."""
+        return {c["function"]["name"] for m in stato["messaggi"] for c in (m.get("tool_calls") or [])}
+
+    def controlla_strumenti_non_chiamati(stato: Stato, testo: str) -> Stato | None:
+        """Codici di errore o nomi di strumenti scritti senza aver chiamato lo strumento (prova del 14/12: il 7B
+        rispondeva "DIPENDENTE_INESISTENTE" a «Chi è Anna Verdi?» senza consultare il registro). La prima volta
+        un nuovo giro con il modello; se si ripete, o non c'è tempo, una risposta fissa al posto di quella
+        inventata."""
+        senza = domande.riferimenti_senza_strumento(testo, nomi_validi, strumenti_chiamati(stato))
+        if not senza:
+            return None
+        registro_saltato = "registro_formazione" in senza.values()
+        fatte = stato.get("correzioni_strumenti", 0)
+        if fatte == 0 and stato.get("iterazioni", 0) < imp.max_iterazioni \
+                and scadenza - time.monotonic() > MARGINE_CORREZIONE_SECONDI:
+            log.info("risposta con %s senza chiamare lo strumento: nuovo giro", list(senza))
+            richiesta = (prompt.CORREZIONE_REGISTRO_NON_CONSULTATO if registro_saltato else
+                         prompt.CORREZIONE_STRUMENTI_NON_CHIAMATI.format(elenco=", ".join(senza)))
+            # La risposta del modello è già nei messaggi (nodo_modello): si aggiunge solo la richiesta.
+            return {"messaggi": [*stato["messaggi"], {"role": "user", "content": richiesta}],
+                    "correzioni_strumenti": fatte + 1, "da_correggere": True}
+        log.info("risposta con %s senza chiamare lo strumento: risposta fissa", list(senza))
+        fissa = prompt.RISPOSTA_REGISTRO_NON_CONSULTATO if registro_saltato else prompt.RISPOSTA_STRUMENTI_NON_CHIAMATI
+        return {"risposta": citazioni.con_avvertenza(fissa), "fonti": [], "da_correggere": False}
+
     async def nodo_verifica(stato: Stato) -> Stato:
         testo = (stato.get("testo") or "").strip() or "Non sono riuscito a formulare una risposta."
+        if (esito_controllo := controlla_strumenti_non_chiamati(stato, testo)) is not None:
+            return esito_controllo
         fonti, non_verificate = citazioni.verifica(testo, stato.get("passaggi", []))
         correzioni = stato.get("correzioni", 0)
         if non_verificate and correzioni == 0 and stato.get("iterazioni", 0) < imp.max_iterazioni \

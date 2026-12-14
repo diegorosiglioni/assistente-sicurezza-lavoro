@@ -440,3 +440,64 @@ def test_domanda_combinata_parte_normativa_e_k5_solo_con_un_dipendente(apri_stru
     modello = ModelloFinto(strumento(chiamata("cerca_normativa", query="DPI anticaduta", k=3)), finale("Ecco."))
     r = esegui_sync(chat(domanda), modello, apri_strumenti, imp)
     assert r["strumenti"][0]["argomenti"] == {"query": domanda, "k": 3}
+
+
+
+# --- Codici e strumenti scritti senza chiamata (prova del 14/12) --------------------------------------
+
+def test_chi_e_anna_verdi_senza_registro_nuovo_giro(apri_strumenti, imp):
+    """Il 7B rispondeva "DIPENDENTE_INESISTENTE" senza chiamare registro_formazione: si chiede un nuovo giro."""
+    from agent import prompt
+    modello = ModelloFinto(finale("DIPENDENTE_INESISTENTE. Non trovo informazioni su Anna Verdi nel registro."),
+                           strumento(chiamata("registro_formazione", dipendente="Anna Verdi")),
+                           finale("Anna Verdi è addetta al montaggio."))
+    r = esegui_sync(chat("Chi è Anna Verdi?"), modello, apri_strumenti, imp)
+    assert r["errore"] is None
+    assert r["strumenti"][0]["nome"] == "registro_formazione"
+    assert r["strumenti"][0]["argomenti"] == {"dipendente": "Anna Verdi"}
+    assert modello.ricevuti[1][-1] == {"role": "user", "content": prompt.CORREZIONE_REGISTRO_NON_CONSULTATO}
+    assert "Anna Verdi (D004)" in r["risposta"] and "DIPENDENTE_INESISTENTE" not in r["risposta"]
+
+
+def test_strumento_scritto_nel_testo_nuovo_giro(apri_strumenti, imp):
+    """«Anna Verdi è in regola?»: il 7B scriveva la chiamata nel testo invece di farla."""
+    from agent import prompt
+    modello = ModelloFinto(finale('Chiama registro_formazione per ottenere i corsi (dipendente: "Anna Verdi").'),
+                           strumento(chiamata("registro_formazione", dipendente="Anna Verdi")),
+                           finale("Anna Verdi ha la formazione specifica scaduta."))
+    r = esegui_sync(chat("Anna Verdi è in regola?"), modello, apri_strumenti, imp)
+    assert modello.ricevuti[1][-1]["content"] == prompt.CORREZIONE_REGISTRO_NON_CONSULTATO
+    assert [s["nome"] for s in r["strumenti"]][0] == "registro_formazione"
+    assert "registro_formazione" not in r["risposta"] and "Anna Verdi (D004)" in r["risposta"]
+
+
+def test_due_risposte_senza_registro_danno_la_risposta_fissa(apri_strumenti, imp):
+    from agent import prompt
+    modello = ModelloFinto(finale("DIPENDENTE_INESISTENTE. Verdi non figura nel registro."),
+                           finale("Verdi non è nel registro (DIPENDENTE_INESISTENTE)."))
+    r = esegui_sync(chat("Chi è Verdi?"), modello, apri_strumenti, imp)
+    assert r["errore"] is None and r["strumenti"] == [] and r["fonti"] == []
+    assert r["risposta"].startswith(prompt.RISPOSTA_REGISTRO_NON_CONSULTATO)
+    assert "DIPENDENTE_INESISTENTE" not in r["risposta"] and AVVERTENZA in r["risposta"]
+    assert len(modello.ricevuti) == 2                          # un solo nuovo giro
+
+
+def test_codice_ricevuto_davvero_dallo_strumento_non_si_corregge(apri_strumenti, imp):
+    """Neri non è nel registro: lo strumento restituisce DIPENDENTE_INESISTENTE e il modello può riportarlo."""
+    modello = ModelloFinto(strumento(chiamata("registro_formazione", dipendente="Neri")),
+                           finale("Neri non è presente nel registro (DIPENDENTE_INESISTENTE)."))
+    r = esegui_sync(chat("Il dipendente Neri è in regola con la formazione?"), modello, apri_strumenti, imp)
+    assert len(modello.ricevuti) == 2
+    assert r["strumenti"][0]["esito"] == "errore"
+    assert r["risposta"].startswith("Neri non è presente nel registro")
+
+
+def test_fuori_ambito_e_atto_esterno_senza_nuovo_giro(apri_strumenti, imp):
+    from agent.domande import FRASE_ATTO_ESTERNO
+    modello = ModelloFinto(finale("Mi dispiace, non mi occupo di ricette: rispondo su sicurezza sul lavoro."))
+    r = esegui_sync(chat("Mi dai la ricetta della carbonara?"), modello, apri_strumenti, imp)
+    assert len(modello.ricevuti) == 1 and r["risposta"].startswith("Mi dispiace")
+    modello = ModelloFinto()                                   # caso 4: risposta costruita dal codice
+    r = esegui_sync(chat("Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi di formazione?"),
+                    modello, apri_strumenti, imp)
+    assert modello.ricevuti == [] and r["risposta"].startswith(FRASE_ATTO_ESTERNO)
