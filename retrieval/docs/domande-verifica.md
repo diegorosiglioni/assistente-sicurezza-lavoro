@@ -249,3 +249,17 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - perché in `cerca_normativa` c'è un ripiego e nella misura no;
   - perché il prompt non deve contenere esempi presi dai casi di prova;
   - perché la "forma agente" del §3.1 è un limite alto e non una previsione.
+- **riscrittura della query, codice** (quarantunesima sessione):
+  - perché la risposta del modello si legge due volte come JSON (corpo di `/chat/completions`, poi `content`);
+  - perché la pulizia delle query (doppioni, domanda stessa, massimo 3, 200 caratteri) sta nel codice e non nel
+    prompt (regola 4 di CLAUDE.md);
+  - perché un blocco ```` ```json ```` si rifiuta invece di "estrarre" il JSON;
+  - perché `conftest.py` toglie `RISCRITTURA_BASE_URL` e `RISCRITTURA_MODEL` in ogni test, e come lo si è provato;
+  - perché un solo `calcola_embedding` per tutte le query e non uno per query;
+  - perché con la fusione servono 50 candidati per lista anche a reranker spento;
+  - calcolare a mano la RRF di "formazione" + "attrezzature" con i dati finti (art73_c4 0,98, gli altri 0,5);
+  - perché la riscrittura sta fuori dal `try` che produce `SERVIZIO_NON_DISPONIBILE`, mentre un guasto
+    dell'embedding resta un errore;
+  - perché `sorted(..., reverse=True)` mantiene la prima comparsa a parità;
+  - perché alcuni test nuovi passavano già prima del codice (riscrittura spenta, nessuna query nuova) e a che
+    cosa servono lo stesso.

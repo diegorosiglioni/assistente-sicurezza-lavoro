@@ -4,6 +4,40 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantunesima sessione (15/12): riscrittura della query, Task 1 e 2
+
+**Novità della repo**: nessuna (`origin/main` = `49cf6b4`; il `main` locale era indietro di 4 commit, le PR #16 e #17).
+
+**Decisione di Diego**: piano della riscrittura **approvato** così com'era; executing-plans in sessione dal Task 1,
+pausa a fine Task. Ledger in `.superpowers/sdd/2026-12-15-riscrittura-query-piano/progress.md`.
+
+**Task 1** (`12a7814`): `retrieval/riscrittura.py` (`riscrittura_attiva`, `riscrivi`, `ErroreRiscrittura`; prompt del
+piano senza esempi dei casi; `temperature` 0; schema JSON `{"query": [...]}`; timeout 60 s; pulizia nel codice:
+non stringhe, vuote, doppioni e la domanda stessa scartati, confronto senza maiuscole e spazi ripetuti, massimo 3,
+200 caratteri; il blocco ```` ```json ```` si rifiuta). `conftest.py` toglie le due variabili in ogni test. 28 test;
+mutazioni (limite di 3, domanda non esclusa, HTTP 500 non catturato) tutte scoperte; tolta la protezione di
+`conftest.py`, 4 test falliscono. Suite 457 passed, 5 skipped.
+
+**Task 2** (`b497910`): in `search.py` `_cerca_piu` (un embedding per tutte le query, una ricerca Qdrant per query,
+stessi filtri), `_cerca` = `_cerca_piu([q])[0]` per la valutazione, `_query_riscritte` (ripiego con
+`log.warning`, `log.info` delle query usate), `_fondi_rrf` (costante 60, punteggio RRF / (liste/61), parità coseno
+poi prima comparsa), `COSTANTE_RRF`. Soglia sul coseno di ogni lista prima della fusione; 50 candidati con la
+fusione; reranker, se acceso, sui candidati fusi rispetto alla domanda originale. 19 test nuovi (esempio:
+"formazione" + "attrezzature" → art73_c4 0,98, art37_c1 0,5, allVI_p1 0,5). Mutazioni: 5 su 6 scoperte, la sesta
+(payload dell'ultima comparsa) innocua. Suite **476 passed, 5 skipped**.
+
+**Ruling** (nel ledger):
+- Task 1: test in più del piano (prompt senza parole dei casi, spazi interni, URL malformato, corpo non valido);
+  niente `"strict"` nello schema (non nel piano; se un server lo pretendesse → ripiego).
+- Task 2: la spia `_spia_su_cerca` avvolge `_cerca_piu` (cerca_normativa chiama sempre lei; il piano diceva che
+  `_cerca` restava per le spie); `_cerca_piu` introdotta prima dei test nuovi come refactor coperto dai test di oggi
+  (altrimenti la raccolta di `test_search.py` falliva tutta); 3 test in più (liste intatte, log, reranker +
+  riscrittura); mypy su `search.py` da 7 a 9 errori, stesso tipo di prima (parametri `object` di `_cerca_normativa`),
+  non corretto.
+
+**Resta**: Task 3 (etichetta `riscrittura` in `valuta.py`), Task 4 (misure), Task 5 (§8.3, decisione, README,
+revisione, PR); poi rapporto di valutazione e messaggio a Federica.
+
 ## Quarantesima sessione (15/12): riscrittura della query, design e piano
 
 **Lavoro fatto tra la trentanovesima e questa sessione, senza handoff** (ricostruito da git, non dalla chat):
