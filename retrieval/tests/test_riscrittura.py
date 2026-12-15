@@ -99,6 +99,44 @@ def test_prompt_senza_esempi_dei_casi_di_prova(riscrittura_finta):
         assert parola not in sistema
 
 
+def _prompt_inviato(riscrittura_finta) -> str:
+    riscrivi("domanda")
+    return riscrittura_finta["chiamate"][0]["json"]["messages"][0]["content"]
+
+
+def test_prompt_senza_domande_dei_casi_di_prova(riscrittura_finta):
+    # Guardia per l'esempio del prompt (prompt 2, 15/12): non deve copiare nessuna domanda dei casi di prova.
+    from retrieval.valutazione.casi import CASI, CASI_ESTESI
+
+    sistema = _prompt_inviato(riscrittura_finta).casefold()
+    for caso in [*CASI, *CASI_ESTESI]:
+        assert caso.domanda.casefold() not in sistema, caso.codice
+
+
+def test_prompt_chiede_frasi_complete(riscrittura_finta):
+    # Diagnosi del 15/12: con il primo prompt il modello spezzava la domanda in parole singole ("obbligo",
+    # "uso", "RSPP"), che trovano frammenti qualsiasi e con la RRF mettono in minoranza la domanda originale.
+    sistema = _prompt_inviato(riscrittura_finta).casefold()
+    assert "frase completa" in sistema
+    assert "non spezzare" in sistema
+    # Il vecchio invito "una query per parte" il modello lo leggeva come "una query per concetto".
+    assert "per parte" not in sistema
+
+
+def test_prompt_esempio_valido(riscrittura_finta):
+    # L'esempio deve rispettare lo schema che chiediamo (un modello imita l'esempio, anche negli errori)
+    # e mostrare frasi complete, non parole singole.
+    import re
+
+    sistema = _prompt_inviato(riscrittura_finta)
+    trovato = re.search(r'\{"query": \[.*?\]\}', sistema)
+    assert trovato, "nel prompt manca l'esempio di risposta JSON"
+    query = json.loads(trovato.group())["query"]
+    assert 1 <= len(query) <= riscrittura.MAX_QUERY
+    for q in query:
+        assert len(q.split()) >= 6, q
+
+
 def test_query_restituite(riscrittura_finta):
     assert riscrivi("domanda") == ["a", "b"]
 
