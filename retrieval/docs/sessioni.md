@@ -4,6 +4,54 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentottesima sessione (notte 14–15/12): validazione notturna e documento del retrieval
+
+Lavoro notturno senza Diego, su sue istruzioni: nessuna modifica al codice, unico commit ammesso il documento.
+
+**Novità del 14/12** (da Diego, non nell'HANDOFF precedente):
+
+- Federica ha la PR **#13** (`agent/integrazione`, `788f1c0`, codice dell'agente a `6de469e`); Diego l'ha rivista e
+  commentata.
+- Dal commit `5bbe91c` l'agente passa a `cerca_normativa` la **domanda dell'utente**, non la query del modello. Nelle
+  domande combinate passa solo la parte normativa, con k=5; la ricerca forzata usa k=3.
+- La misura del 13/12 (`9259c2b`) descrive quindi un comportamento superato.
+
+**Tre subagenti**, uscite nello scratchpad della sessione (`...\scratchpad\A`, `\B`, `\C`, fuori dalla repo):
+
+- **A, revisione in sola lettura**:
+  - contratto §1: 37 punti rispettati, 0 violati, 2 non verificabili;
+  - bug: 1 di gravità media (`ATTESA_AGENTE` 180 s contro i 240 s dell'agente), 6 bassi (soglia sul punteggio
+    arrotondato, client Qdrant mai chiuso, traceback in `index.py`, percorso assoluto in un risultato versionato,
+    "primi 5" contro il k, `type: ignore` non valido);
+  - ruff: 3 E741 nei test; mypy: 19 errori, tutti rumore;
+  - numeri dei documenti: coincidono con i risultati.
+  - Scoperto che il minore "`query_reali` esce con codice 0" è falso: esce con 1.
+- **B, verifica sul sistema vero**:
+  - suite: 377 passed e 5 skipped senza servizi; **382 passed** con i servizi;
+  - ingestion da capo con `--ricrea`: **5 min 36 s**, 2.322 punti da 1.024 dimensioni, metadati giusti;
+  - 29 prove del contratto, tutte conformi;
+  - valutazione base e reranker rifatte: **0 differenze** con l'11/12.
+- **C, agente vero `788f1c0`** (qwen 7B, 12 domande, 0 errori, 43 s medi a domanda):
+  - atteso entro il k: **7/12 base, 8/12 con il reranker** (+D10);
+  - MRR **0,433 → 0,486** (+0,053, sotto il rumore);
+  - D06, D07 e D11 senza ricerca; D07 cita "articolo IV, comma 1" con `fonti` vuote.
+  - Tutto spento alla fine. Restano accesi il server di LM Studio e Docker Desktop, che erano già accesi prima.
+  - Il worktree `../prova-agente` è in **detached HEAD su `788f1c0`**; `prova/agente-locale` è ancora a `5f884ea`.
+
+**Commit `11919be`**: `retrieval/docs/documento-retrieval.md`, con:
+
+- pipeline e alternative scartate;
+- contratto e requisiti;
+- valutazione e decisione sul reranker, dati a favore e contro;
+- validazione notturna;
+- 11 problemi con le proposte di correzione;
+- limiti, cose da fare, comandi, scheda per la presentazione.
+
+**Con il criterio proposto il 13/12**, applicato all'agente vero, il risultato sarebbe "spento". **La decisione
+resta di Diego.**
+
+Suite finale: **377 passed, 5 skipped** (codice invariato).
+
 ## Trentasettesima sessione (2026-12-13, sera): misura delle query reali con l'agente lanciato da noi
 
 - **Repo** (`git fetch`): nessuna novità. Issue #8 senza risposta di Federica; nessun branch nuovo (niente

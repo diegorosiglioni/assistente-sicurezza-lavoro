@@ -213,3 +213,14 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   utente (0,448) sia della forma agente (0,688), e cosa dice questo sulla leva del prompt; perché +1 caso e +0,07
   di MRR non bastano a giustificare il reranker; perché una sola raccolta è un limite (il modello non scrive
   sempre la stessa query).
+- **validazione notturna e agente nuovo** (trentottesima sessione):
+  - perché rifare l'ingestion da capo (`--ricrea`) e la valutazione dà posizioni identiche: embedding
+    deterministici, stessi frammenti, stessi id;
+  - che differenza c'è tra "entro il k", "restituito con soglia" e "nei primi 5", e perché con il reranker la soglia
+    sul coseno può togliere un atteso **prima** del riordino;
+  - perché con l'agente che passa la domanda intera l'MRR (0,433) si avvicina alla forma utente (0,448), e perché
+    il distacco è più grande con il reranker (D07 e D11 senza ricerca);
+  - perché una soglia confrontata sul punteggio arrotondato vale ~0,345 e non 0,35;
+  - perché un timeout del client più corto di quello dell'agente fa perdere le ricerche fatte davvero;
+  - perché i 5 test del sistema vero si saltano senza servizi e come si fanno girare;
+  - cosa controllano ruff (`F`, `E9`) e mypy, e perché molti errori di mypy sono "rumore".
