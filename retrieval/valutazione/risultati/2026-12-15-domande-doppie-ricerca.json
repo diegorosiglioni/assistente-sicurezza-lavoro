@@ -1,0 +1,254 @@
+[
+  {
+    "domanda": "Il datore di lavoro può delegare la valutazione dei rischi? E chi elegge il rappresentante dei lavoratori per la sicurezza?",
+    "errore": null,
+    "risultati": [
+      {
+        "posizione": 1,
+        "punteggio": 0.68,
+        "fonte": "D.Lgs. 81/2008, art. 47, comma 3",
+        "rubrica": "Rappresentante dei lavoratori per la sicurezza"
+      },
+      {
+        "posizione": 2,
+        "punteggio": 0.68,
+        "fonte": "D.Lgs. 81/2008, art. 47, comma 4",
+        "rubrica": "Rappresentante dei lavoratori per la sicurezza"
+      },
+      {
+        "posizione": 3,
+        "punteggio": 0.68,
+        "fonte": "D.Lgs. 81/2008, art. 50, comma 1, lettera c)",
+        "rubrica": "Attribuzioni del rappresentante dei lavoratori per la sicurezza"
+      },
+      {
+        "posizione": 4,
+        "punteggio": 0.67,
+        "fonte": "D.Lgs. 81/2008, art. 50, comma 1, lettera b)",
+        "rubrica": "Attribuzioni del rappresentante dei lavoratori per la sicurezza"
+      },
+      {
+        "posizione": 5,
+        "punteggio": 0.67,
+        "fonte": "D.Lgs. 81/2008, art. 47, comma 6",
+        "rubrica": "Rappresentante dei lavoratori per la sicurezza"
+      }
+    ]
+  },
+  {
+    "domanda": "Il datore di lavoro può delegare la valutazione dei rischi?",
+    "errore": null,
+    "risultati": [
+      {
+        "posizione": 1,
+        "punteggio": 0.71,
+        "fonte": "D.Lgs. 81/2008, art. 17, comma 1, lettera a)",
+        "rubrica": "Obblighi del datore di lavoro non delegabili"
+      },
+      {
+        "posizione": 2,
+        "punteggio": 0.69,
+        "fonte": "D.Lgs. 81/2008, art. 286-quinquies, comma 1",
+        "rubrica": "Valutazione dei rischi"
+      },
+      {
+        "posizione": 3,
+        "punteggio": 0.69,
+        "fonte": "D.Lgs. 81/2008, art. 29, comma 6",
+        "rubrica": "Modalità di effettuazione della valutazione dei rischi"
+      },
+      {
+        "posizione": 4,
+        "punteggio": 0.68,
+        "fonte": "D.Lgs. 81/2008, art. 181, comma 3",
+        "rubrica": "Valutazione dei rischi"
+      },
+      {
+        "posizione": 5,
+        "punteggio": 0.68,
+        "fonte": "D.Lgs. 81/2008, art. 286-quinquies, comma 2",
+        "rubrica": "Valutazione dei rischi"
+      }
+    ]
+  },
+  {
+    "domanda": "Chi elegge il rappresentante dei lavoratori per la sicurezza?",
+    "errore": null,
+    "risultati": [
+      {
+        "posizione": 1,
+        "punteggio": 0.74,
+        "fonte": "D.Lgs. 81/2008, art. 47, comma 4",
+        "rubrica": "Rappresentante dei lavoratori per la sicurezza"
+      },
+      {
+        "posizione": 2,
+        "punteggio": 0.73,
+        "fonte": "D.Lgs. 81/2008, art. 47, comma 6",
+        "rubrica": "Rappresentante dei lavoratori per la sicurezza"
+      },
+      {
+        "posizione": 3,
+        "punteggio": 0.73,
+        "fonte": "D.Lgs. 81/2008, art. 47, comma 3",
+        "rubrica": "Rappresentante dei lavoratori per la sicurezza"
+      },
+      {
+        "posizione": 4,
+        "punteggio": 0.73,
+        "fonte": "D.Lgs. 81/2008, art. 47, comma 1",
+        "rubrica": "Rappresentante dei lavoratori per la sicurezza"
+      },
+      {
+        "posizione": 5,
+        "punteggio": 0.7,
+        "fonte": "D.Lgs. 81/2008, art. 47, comma 2",
+        "rubrica": "Rappresentante dei lavoratori per la sicurezza"
+      }
+    ]
+  },
+  {
+    "domanda": "Ogni quanto va fatta la visita medica periodica e chi nomina il medico competente?",
+    "errore": null,
+    "risultati": [
+      {
+        "posizione": 1,
+        "punteggio": 0.68,
+        "fonte": "D.Lgs. 81/2008, art. 25, comma 1, lettera l)",
+        "rubrica": "Obblighi del medico competente"
+      },
+      {
+        "posizione": 2,
+        "punteggio": 0.61,
+        "fonte": "D.Lgs. 81/2008, art. 41, comma 2, lettera b)",
+        "rubrica": "Sorveglianza sanitaria"
+      },
+      {
+        "posizione": 3,
+        "punteggio": 0.61,
+        "fonte": "D.Lgs. 81/2008, art. 176, comma 3",
+        "rubrica": "Sorveglianza sanitaria"
+      },
+      {
+        "posizione": 4,
+        "punteggio": 0.59,
+        "fonte": "D.Lgs. 81/2008, art. 104, comma 2",
+        "rubrica": "Modalità attuative di particolari obblighi"
+      },
+      {
+        "posizione": 5,
+        "punteggio": 0.58,
+        "fonte": "D.Lgs. 81/2008, art. 211, comma 1",
+        "rubrica": "(Sorveglianza sanitaria)."
+      }
+    ]
+  },
+  {
+    "domanda": "Ogni quanto va fatta la visita medica periodica?",
+    "errore": null,
+    "risultati": [
+      {
+        "posizione": 1,
+        "punteggio": 0.63,
+        "fonte": "D.Lgs. 81/2008, art. 176, comma 3",
+        "rubrica": "Sorveglianza sanitaria"
+      },
+      {
+        "posizione": 2,
+        "punteggio": 0.63,
+        "fonte": "D.Lgs. 81/2008, art. 41, comma 2, lettera b)",
+        "rubrica": "Sorveglianza sanitaria"
+      },
+      {
+        "posizione": 3,
+        "punteggio": 0.61,
+        "fonte": "D.Lgs. 81/2008, art. 25, comma 1, lettera l)",
+        "rubrica": "Obblighi del medico competente"
+      },
+      {
+        "posizione": 4,
+        "punteggio": 0.6,
+        "fonte": "D.Lgs. 81/2008, art. 211, comma 1",
+        "rubrica": "(Sorveglianza sanitaria)."
+      },
+      {
+        "posizione": 5,
+        "punteggio": 0.58,
+        "fonte": "D.Lgs. 81/2008, art. 229, comma 2, lettera b)",
+        "rubrica": "Sorveglianza sanitaria"
+      }
+    ]
+  },
+  {
+    "domanda": "Chi nomina il medico competente?",
+    "errore": null,
+    "risultati": [
+      {
+        "posizione": 1,
+        "punteggio": 0.68,
+        "fonte": "D.Lgs. 81/2008, art. 2, comma 1, lettera h)",
+        "rubrica": "Definizioni"
+      },
+      {
+        "posizione": 2,
+        "punteggio": 0.66,
+        "fonte": "D.Lgs. 81/2008, art. 25, comma 1, lettera n-bis)",
+        "rubrica": "Obblighi del medico competente"
+      },
+      {
+        "posizione": 3,
+        "punteggio": 0.66,
+        "fonte": "D.Lgs. 81/2008, art. 25, comma 1, lettera a)",
+        "rubrica": "Obblighi del medico competente"
+      },
+      {
+        "posizione": 4,
+        "punteggio": 0.66,
+        "fonte": "D.Lgs. 81/2008, art. 25, comma 1, lettera b)",
+        "rubrica": "Obblighi del medico competente"
+      },
+      {
+        "posizione": 5,
+        "punteggio": 0.66,
+        "fonte": "D.Lgs. 81/2008, art. 38, comma 1, lettera c)",
+        "rubrica": "Titoli e requisiti del medico competente"
+      }
+    ]
+  },
+  {
+    "domanda": "Quali sono gli obblighi del preposto e quali sanzioni rischia se non li rispetta?",
+    "errore": null,
+    "risultati": [
+      {
+        "posizione": 1,
+        "punteggio": 0.67,
+        "fonte": "D.Lgs. 81/2008, art. 19, comma 1",
+        "rubrica": "Obblighi del preposto"
+      },
+      {
+        "posizione": 2,
+        "punteggio": 0.66,
+        "fonte": "D.Lgs. 81/2008, art. 19, comma 1",
+        "rubrica": "Obblighi del preposto"
+      },
+      {
+        "posizione": 3,
+        "punteggio": 0.64,
+        "fonte": "D.Lgs. 81/2008, art. 56, comma 1, lettera a)",
+        "rubrica": "Sanzioni per il preposto"
+      },
+      {
+        "posizione": 4,
+        "punteggio": 0.64,
+        "fonte": "D.Lgs. 81/2008, art. 56, comma 1, lettera b)",
+        "rubrica": "Sanzioni per il preposto"
+      },
+      {
+        "posizione": 5,
+        "punteggio": 0.63,
+        "fonte": "D.Lgs. 81/2008, art. 263, comma 1, lettera a)",
+        "rubrica": "(Sanzioni per il preposto)"
+      }
+    ]
+  }
+]

@@ -23,10 +23,13 @@ retrieval/
 │   ├── chunk.py           frammenti con metadati
 │   └── index.py           embedding + scrittura in Qdrant (idempotente)
 ├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (embedding + Qdrant)
+├── rerank.py              riordina: voti del reranker da llama-server (esperimento, spento)
+├── riscrittura.py         riscrivi: 0-3 query con il lessico del decreto da LM Studio (esperimento, spento)
 ├── valutazione/
 │   ├── casi.py            i 31 casi fissi della valutazione della ricerca (domande e frammenti attesi)
 │   ├── valuta.py          misura la ricerca sui casi e scrive una tabella Markdown (--etichetta base)
 │   ├── query_reali.py     chiede all'agente vero le domande utente e misura le query che passa alla ricerca
+│   ├── domande_doppie_*.py prova osservativa sulle domande doppie (ricerca diretta e agente), §8.4
 │   └── risultati/         un file per misura (AAAA-MM-GG-<etichetta>.md), mai sovrascritto
 └── tests/                 test pytest (conftest.py azzera le variabili del retrieval prima di ogni test)
 ```
@@ -90,6 +93,7 @@ imprevisti in `SERVIZIO_NON_DISPONIBILE`.
 | `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL` | LM Studio e modello (`text-embedding-bge-m3`): **gli stessi** dell'ingestion. `EMBEDDING_MODEL` si confronta (testo esatto) con il modello registrato nella collezione | nessuno: come sopra |
 | `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa il predefinito | `0.35` (definitiva: vedi sotto) |
 | `RERANK_BASE_URL` | indirizzo di `llama-server` con il reranker (es. `http://127.0.0.1:8081/v1`): se c'è, i candidati vengono riordinati, vedi "Reranker (esperimento)" | nessuno: **reranker spento** (anche vuota o di soli spazi) |
+| `RISCRITTURA_BASE_URL`, `RISCRITTURA_MODEL` | LM Studio e modello di chat che riscrive la domanda: se ci sono **tutte e due**, si cerca anche con le query riscritte, vedi "Riscrittura della query (esperimento)" | nessuno: **riscrittura spenta** (anche se ne manca una) |
 
 La soglia 0,35 viene da una prova su 9 frammenti (design §7). Ricontrollata su tutto il decreto (§7.1): nessuna
 soglia separa le domande pertinenti da quelle fuori tema ("quanti giorni di ferie spettano?" arriva a 0,50,
@@ -179,6 +183,62 @@ per "formazione carrello elevatore", 122°) resta perso.
 Stessi 31 casi e 50 candidati di `base`, riordinati dal reranker **senza soglia** (posizioni confrontabili con
 `base`); nel file la riga `punteggio` dice "voto del reranker (sigmoide)". Limite: qui il reranker riordina tutti i
 50, mentre `cerca_normativa` toglie prima quelli con coseno sotto la soglia.
+
+## Riscrittura della query (esperimento)
+
+Design: [`docs/2026-12-15-riscrittura-query-design.md`](docs/2026-12-15-riscrittura-query-design.md) (lezione 8,
+slide 10–11 e 25). È un **esperimento**, misurato il 2026-12-15 e **spento** per decisione di Diego: peggiora la
+ricerca (sulle 30 domande estese l'atteso nei primi 5 scende da 25 a 20) e costa ~5 s a ricerca. Numeri, diagnosi
+e decisione in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §8.3. Spenta, `cerca_normativa` è
+esattamente quella descritta sopra.
+
+**Cosa fa.** Molte domande non trovano il frammento perché usano **parole diverse** da quelle del decreto
+("respira i fumi" contro "agenti chimici"). Un modello di chat (LM Studio, `temperature` 0, risposta in JSON con
+schema) scrive da 1 a 3 query con il lessico del decreto ([`riscrittura.py`](riscrittura.py)); si cerca con la
+domanda originale **più** quelle query e si fondono le liste con la **Reciprocal Rank Fusion** (RRF): ogni lista dà
+a un frammento 1 / (60 + posto) e si sommano.
+
+**Come si accende** (dall'host, con il modello di chat caricato in LM Studio):
+
+```bash
+export RISCRITTURA_BASE_URL="http://127.0.0.1:1234/v1"
+export RISCRITTURA_MODEL="qwen2.5-7b-instruct-1m"
+```
+
+**Cosa cambia in `cerca_normativa`** con le due variabili impostate:
+
+1. la domanda va al modello, che restituisce 0..3 query (vuote, doppioni e la domanda stessa tolti; al massimo
+   200 caratteri ciascuna);
+2. si cerca con la domanda e con ogni query: **50 candidati** per lista (`CANDIDATI_RERANK`), con lo stesso filtro
+   `titolo`/`allegato` per tutte;
+3. la soglia si applica al **coseno** di ogni lista, **prima** della fusione;
+4. le liste si fondono con la RRF (ogni frammento una volta sola) e si tengono i primi `k`; `punteggio` = voto RRF
+   diviso il massimo possibile (1° in tutte le liste), quindi 0..1 come vuole il contratto, **ma non è un coseno**;
+5. se il reranker è acceso, riordina i candidati fusi rispetto alla domanda originale.
+
+Se il modello non dà query nuove resta una lista sola: niente fusione, i punteggi restano coseni. Se la riscrittura
+non riesce (modello spento, timeout di 60 s, risposta non valida) si cerca con la **sola domanda**, cioè la ricerca
+di oggi, e lo si scrive nel log (`riscrittura non riuscita, si cerca con la sola domanda`): la riscrittura non fa mai
+arrivare un errore all'agente. Il formato della risposta non cambia.
+
+**Dove è accesa.** Solo sul computer di chi imposta le due variabili: non sono in `.env.example` né nel Compose,
+quindi nei container è **spenta**; anche nei test (`conftest.py` le toglie a ogni test).
+
+**Perché va peggio** (§8.3.2): il modello 7B spezza spesso la domanda in parole singole (`obbligo`, `uso`,
+`RSPP`), che trovano frammenti qualsiasi; e con la RRF su 50 candidati conta più "in quante liste" che "a che
+posto", così tre liste rumorose mettono in minoranza il 1° posto della domanda. Un secondo prompt (frasi complete)
+ha fatto deragliare il modello ed è stato annullato.
+
+**La misura.** Con Qdrant e LM Studio accesi (embedding e modello di chat), le 4 variabili di "Prova sul sistema
+vero" e le due della riscrittura:
+
+```bash
+.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta riscrittura
+```
+
+Stessi 31 casi di `base`, 50 candidati per query, fusi, **senza soglia**; nel file la riga `punteggio` dice "RRF
+normalizzato (domanda + query riscritte)". Nella misura **non c'è ripiego**: se la riscrittura non riesce la misura
+si ferma dicendo il caso (ripiegare vorrebbe dire misurare `base` chiamandola "riscrittura").
 
 ## Ingestion
 
@@ -506,7 +566,7 @@ RERANK_BASE_URL=http://127.0.0.1:8081/v1 .venv/Scripts/python -m retrieval.valut
 
 Opzioni: `--nome` (obbligatorio: minuscole, cifre e trattini; un nome si usa una volta al giorno), `--casi`
 (`fissi` predefinito, le 12 domande coperte; `estesi`, le 30 domande nuove `E01-u`…`E30-u`), `--etichetta` (`base`
-predefinita, oppure `reranker`), `--agente` (predefinito `http://127.0.0.1:8002`, la porta dell'agente dall'host),
+predefinita, oppure `reranker` o `riscrittura`), `--agente` (predefinito `http://127.0.0.1:8002`, la porta dell'agente dall'host),
 `--da-file`. Con `--da-file` il gruppo `--casi` deve essere quello della raccolta: un codice che non è del gruppo
 dà un errore.
 
@@ -543,6 +603,13 @@ L'agente riceve solo i primi `k` risultati con coseno sopra la soglia (0,35), me
 ricevuto niente (esito `vuoto`); un atteso nei primi 5 ma con coseno sotto la soglia non gli sarebbe arrivato, e
 questa tabella non lo mostra (vale anche per "entro il k" e per i passi). Con `--casi estesi` il riepilogo "Forma
 agente" dà 0 su 30: i casi estesi non hanno la forma agente, quella riga non ha significato. Solo domande a un turno.
+
+### Domande doppie (`valutazione/domande_doppie_ricerca.py`, `domande_doppie_agente.py`)
+
+Prova osservativa del 15/12, senza criterio fissato prima: 3 domande che ne contengono due, cercate con
+`cerca_normativa` (domanda intera e metà) e mandate all'agente vero. Risultati in `valutazione/risultati/` e
+commento in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md) §8.4: la domanda intera copre le due
+parti in 1 caso su 3. Uso nella docstring di ciascuno script.
 
 ## Metadati minimi per frammento (traccia §2.2)
 
@@ -592,3 +659,10 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
             429 test verdi senza servizi, più 5 sul sistema vero; risultati in
             [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md) §8.1
       - [x] decisione sul reranker (Diego, 2026-12-15): **spento**; motivi e criterio in §8.2
+- [x] riscrittura della query, esperimento della lezione 8 (design:
+      [`docs/2026-12-15-riscrittura-query-design.md`](docs/2026-12-15-riscrittura-query-design.md); piano:
+      [`docs/2026-12-15-riscrittura-query-piano.md`](docs/2026-12-15-riscrittura-query-piano.md)):
+      `riscrittura.py`, fusione RRF in `search.py`, etichetta `riscrittura` nella valutazione; 484 test verdi
+      senza servizi, più 4 sul sistema vero verdi il 2026-12-15 (il quinto, del reranker, vuole `llama-server`);
+      misurata il 2026-12-15 e **spenta** (Diego): peggiora la ricerca,
+      numeri e diagnosi in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md) §8.3

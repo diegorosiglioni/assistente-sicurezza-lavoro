@@ -13,7 +13,7 @@ Due fasi separate, perché costano in modo molto diverso:
 L'agente è un PARAMETRO (tipo `Agente`): i test passano una funzione finta, il comando usa `agente_http`.
 
 Comando (dall'host, con agente, Qdrant e LM Studio accesi):
-    python -m retrieval.valutazione.query_reali --nome prompt-attuale [--etichetta base|reranker]
+    python -m retrieval.valutazione.query_reali --nome prompt-attuale [--etichetta base|reranker|riscrittura]
                                                 [--agente URL] [--da-file JSON] [--casi fissi|estesi]
 
 --casi sceglie il gruppo di domande: "fissi" (predefinito, i 12 coperti di CASI) o "estesi" (le 30 di
