@@ -48,6 +48,7 @@ app/
 | `GET /api/conversazioni` | elenco, dalla più recente |
 | `POST /api/conversazioni` | nuova conversazione vuota |
 | `GET /api/conversazioni/{id}` | conversazione con tutti i messaggi |
+| `PATCH /api/conversazioni/{id}` | rinomina: corpo `{"titolo": "..."}` (1–100 caratteri); non cambia l'ordine dell'elenco |
 | `DELETE /api/conversazioni/{id}` | elimina la conversazione |
 | `POST /api/conversazioni/{id}/messaggi` | salva la domanda, chiama l'agente, salva la risposta (o l'errore) |
 | `GET /api/health` | stato di app, database e agente |

@@ -10,8 +10,8 @@
   --bordo-forte: #cfd4dc;
   --testo: #1b1f27;
   --testo-2: #4b5361;
-  --testo-3: #5f6776;          /* testo secondario: contrasto ≥ 4,5:1 su bianco */
-  --accento: #123f80;          /* blu navy del logo: contrasto ≥ 9:1 su bianco */
+  --testo-3: #5f6776;          /* testo secondario: contrasto â‰¥ 4,5:1 su bianco */
+  --accento: #123f80;          /* blu navy del logo: contrasto â‰¥ 9:1 su bianco */
   --accento-hover: #0b2a5c;
   --accento-tenue: #e8eef8;
   --accento-anello: rgba(18, 63, 128, 0.20);
@@ -124,7 +124,7 @@ aside {
   border-bottom: 1px solid var(--bordo);
 }
 
-/* Il logo si usa com'è (PNG con sfondo quasi bianco): la colonna ha lo stesso tono di sfondo. */
+/* Il logo si usa com'Ã¨ (PNG con sfondo quasi bianco): la colonna ha lo stesso tono di sfondo. */
 .logo {
   display: block;
   height: 96px;
@@ -222,7 +222,8 @@ aside {
 }
 #elenco .data { font-size: var(--t-xs); color: var(--testo-3); }
 
-#elenco .elimina {
+/* Pulsanti di riga (rinomina, elimina): compaiono al passaggio del mouse */
+#elenco .azione {
   display: grid;
   place-items: center;
   width: 28px;
@@ -236,15 +237,16 @@ aside {
   opacity: 0;
   transition: opacity var(--transizione), background var(--transizione), color var(--transizione);
 }
-#elenco .elimina .icona { width: 16px; height: 16px; }
-#elenco li:hover .elimina,
-#elenco li.selezionata .elimina,
-#elenco .elimina:focus-visible { opacity: 1; }
+#elenco .azione .icona { width: 16px; height: 16px; }
+#elenco li:hover .azione,
+#elenco li.selezionata .azione,
+#elenco .azione:focus-visible { opacity: 1; }
+#elenco .azione:hover { background: var(--accento-tenue); color: var(--accento); }
 #elenco .elimina:hover { background: var(--errore-sfondo); color: var(--errore); }
 
-/* Su schermi touch non c'è hover: il pulsante resta sempre visibile */
+/* Su schermi touch non c'Ã¨ hover: i pulsanti restano sempre visibili */
 @media (hover: none) {
-  #elenco .elimina { opacity: 1; }
+  #elenco .azione { opacity: 1; }
 }
 
 /* ---------------------------------------------------------------- Colonna destra */

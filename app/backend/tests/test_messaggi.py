@@ -124,3 +124,10 @@ def test_health(client, monkeypatch):
         "database": True,
         "agente": False,
     }
+
+
+def test_primo_messaggio_non_sovrascrive_titolo_scelto(client, agente):
+    id = nuova(client)
+    client.patch(f"/api/conversazioni/{id}", json={"titolo": "Formazione Bianchi"})
+    invia(client, id, "Bianchi è in regola?")
+    assert client.get(f"/api/conversazioni/{id}").json()["titolo"] == "Formazione Bianchi"

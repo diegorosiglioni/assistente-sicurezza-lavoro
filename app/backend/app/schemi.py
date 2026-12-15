@@ -27,6 +27,20 @@ class ConversazioneCompleta(ConversazioneBreve):
     messaggi: list[MessaggioOut]
 
 
+class NuovoTitolo(BaseModel):
+    titolo: str
+
+    @field_validator("titolo")
+    @classmethod
+    def valido(cls, valore: str) -> str:
+        valore = valore.strip()
+        if not valore:
+            raise ValueError("il titolo non può essere vuoto")
+        if len(valore) > 100:  # lunghezza della colonna nel DB
+            raise ValueError("il titolo può avere al massimo 100 caratteri")
+        return valore
+
+
 class NuovoMessaggio(BaseModel):
     testo: str
 
