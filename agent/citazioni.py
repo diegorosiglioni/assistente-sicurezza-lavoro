@@ -13,9 +13,6 @@ from dataclasses import dataclass
 DOCUMENTO = "D.Lgs. 81/2008"
 _PREFISSO_FONTE = DOCUMENTO + ", "
 
-AVVERTENZA = ("_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza "
-              "di un professionista della sicurezza sul lavoro._")
-
 _SUFFISSO = r"(?:[\s-]?(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)\b)?"
 _NUM = r"\d+" + _SUFFISSO
 _LISTA = _NUM + r"(?:\s*(?:,|\be\b|\bed\b)\s*" + _NUM + r")*"
@@ -133,11 +130,3 @@ def nota_citazioni_non_verificate(non_verificate: list[Citazione]) -> str:
     elenco = ", ".join(str(c) for c in non_verificate)
     return (f"⚠️ **Attenzione:** questi riferimenti non compaiono nei passaggi del D.Lgs. 81/2008 recuperati "
             f"per questa domanda e non sono stati verificati: {elenco}.")
-
-
-def con_avvertenza(testo: str) -> str:
-    """Aggiunge sempre, una sola volta, l'avvertenza sul professionista."""
-    testo = (testo or "").rstrip()
-    if AVVERTENZA in testo:
-        return testo
-    return f"{testo}\n\n---\n{AVVERTENZA}" if testo else AVVERTENZA

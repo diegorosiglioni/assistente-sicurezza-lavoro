@@ -308,14 +308,14 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
                     "correzioni_strumenti": fatte + 1, "da_correggere": True}
         log.info("risposta con %s senza chiamare lo strumento: risposta fissa", list(senza))
         fissa = prompt.RISPOSTA_REGISTRO_NON_CONSULTATO if registro_saltato else prompt.RISPOSTA_STRUMENTI_NON_CHIAMATI
-        return {"risposta": citazioni.con_avvertenza(fissa), "fonti": [], "da_correggere": False}
+        return {"risposta": fissa, "fonti": [], "da_correggere": False}
 
     async def nodo_verifica(stato: Stato) -> Stato:
         if stato.get("ambigui") and not stato.get("schede"):
             # Nome ambiguo e nessun dipendente trovato: il testo del modello si scarta (caso 6.1 del 14/12: il 7B
             # inventava corsi e date per i candidati) e resta l'elenco costruito dal codice.
             log.info("nome ambiguo senza scheda: risposta con il solo elenco dei candidati")
-            return {"risposta": citazioni.con_avvertenza(elenco_candidati(stato["ambigui"])), "fonti": [],
+            return {"risposta": elenco_candidati(stato["ambigui"]), "fonti": [],
                     "da_correggere": False}
         testo = (stato.get("testo") or "").strip() or "Non sono riuscito a formulare una risposta."
         if (esito_controllo := controlla_strumenti_non_chiamati(stato, testo)) is not None:
@@ -333,7 +333,7 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
             testo = f"{testo}\n\n{citazioni.nota_citazioni_non_verificate(non_verificate)}"
         for scheda in stato.get("schede", []):
             testo = f"{testo}\n\n{tabella_registro(scheda)}"
-        return {"risposta": citazioni.con_avvertenza(testo), "fonti": fonti, "da_correggere": False}
+        return {"risposta": testo, "fonti": fonti, "da_correggere": False}
 
     def motivo_blocco(stato: Stato, nome: str, argomenti: dict, domanda: str, messaggi_utente: list[str],
                       registro: list[dict]) -> dict | None:
@@ -401,7 +401,7 @@ def costruisci_grafo(modello: Modello, strumenti: Strumenti, definizioni: list[d
         fonti, _ = citazioni.verifica(sezioni, passaggi)
         log.info("domanda su un atto esterno: risposta del codice con %d passaggi", len(passaggi))
         return {"registro": registro, "passaggi": passaggi, "domanda": domanda,
-                "risposta": citazioni.con_avvertenza(testo), "fonti": fonti}
+                "risposta": testo, "fonti": fonti}
 
     grafo = StateGraph(Stato)
     grafo.add_node("atto_esterno", nodo_atto_esterno)

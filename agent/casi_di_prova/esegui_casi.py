@@ -93,7 +93,8 @@ def dice(*parole: str) -> Controllo:
 
 
 def avvertenza() -> Controllo:
-    return ("avvertenza sul professionista", lambda r, d: AVVERTENZA in (r.get("risposta") or ""), True)
+    # L'avvertenza è fissa nell'interfaccia (app): nella risposta non deve più ripetersi.
+    return ("nessuna avvertenza ripetuta", lambda r, d: AVVERTENZA not in (r.get("risposta") or ""), True)
 
 
 def entro_il_limite() -> Controllo:
