@@ -125,7 +125,7 @@ def test_raccogli_registra_le_chiamate():
     assert raccolte == [
         Raccolta(caso.codice, caso.domanda, (Chiamata("obblighi non delegabili", None, None, 5, esito="ok",
                                                       argomenti={"query": "obblighi non delegabili", "k": 5}),),
-                 None, 2.5),
+                 None, 2.5, fonti=()),  # la risposta finta ha "fonti": []
     ]
 
 
@@ -424,7 +424,9 @@ def _sezione(testo: str, titolo: str) -> str:
 def test_tabella_query_reali_righe():
     testo = tabella_query_reali({"nome": "prova", "etichetta": "base"}, _righe_della_tabella())
     assert "- **nome**: prova" in testo
-    righe = [r for r in testo.splitlines() if r.startswith("| D0")]
+    # Solo la sezione "Ricerche": quella "Dove si ferma ogni domanda" ha una riga per caso.
+    ricerche = testo.split("## Ricerche")[1].split("## Riepilogo")[0]
+    righe = [r for r in ricerche.splitlines() if r.startswith("| D0")]
     assert len(righe) == 5  # una per ricerca, una per il caso senza ricerche
     assert "| D01-u |" in righe[0] and "| sì |" in righe[0] and "| 7 |" in righe[0] and "| 0.61 |" in righe[0]
     assert "obblighi / datore" in righe[1] and "| no |" in righe[1] and "titolo I" in righe[1]
@@ -718,3 +720,147 @@ def test_main_da_file_gruppo_sbagliato(servizi_finti, tmp_path):
 def test_attesa_agente_300():
     # L'agente si ferma da solo a AGENT_SCADENZA_SECONDI=240 s: chi misura deve aspettare di più.
     assert query_reali.ATTESA_AGENTE == 300.0
+
+
+# --- Fonti citate e "dove si ferma ogni domanda" (valutazione estesa, Task 3) -------------------
+
+
+@pytest.mark.parametrize("sezione, atteso", [
+    ("art. 17, comma 1, lettera a)", "art17_c1_a"),
+    ("art. 73, comma 4", "art73_c4"),
+    ("art. 3-bis", "art3-bis"),
+    ("art. 28, comma 3-bis", "art28_c3-bis"),
+    ("art. 2, comma 1, lettera b-bis)", "art2_c1_b-bis"),
+    ("Allegato IV", "allIV"),
+    ("Allegato XLIII-bis", "allXLIII-bis"),
+    ("Allegato 3A", "all3A"),
+    ("D.Lgs. 81/2008, art. 73, comma 4", "art73_c4"),  # anche con il documento davanti (campo `fonte`)
+    ("testo libero", None),
+    ("", None),
+])
+def test_id_da_fonte(sezione, atteso):
+    assert query_reali.id_da_fonte(sezione) == atteso
+
+
+@pytest.mark.parametrize("fonti, attesi, esito", [
+    (("art. 17, comma 1, lettera a)",), ("art17",), "sì"),
+    (("Allegato IV",), ("allIV_p2",), "sì"),  # gli allegati si citano per intero (contratto)
+    (("art. 28",), ("art28_c2",), "parziale"),
+    (("art. 17, comma 1",), ("art17_c1_a",), "parziale"),
+    (("art. 42, comma 1",), ("art37_c1",), "no"),
+    (("art. 73, comma 4",), ("art73_c4-bis",), "no"),  # regola del prefisso: c4 non è c4-bis
+    (("testo libero", "art. 35, comma 4"), ("art35_c1", "art35_c4"), "sì"),
+    (("Allegato V",), ("allIV_p2",), "no"),
+    ((), ("art17",), "no"),
+    (None, ("art17",), "—"),  # raccolte vecchie: fonti non salvate, non misurabile
+])
+def test_citazione(fonti, attesi, esito):
+    assert query_reali.citazione(fonti, attesi) == esito
+
+
+def _caso_esteso(codice: str) -> Caso:
+    from retrieval.valutazione.casi import CASI_ESTESI
+
+    return next(c for c in CASI_ESTESI if c.codice == codice)
+
+
+def _righe_caso(*ricerche: tuple[int | None, int | None], fonti: tuple[str, ...] | None = ("art. 35, comma 1",),
+                errore: str | None = None, non_misurata: bool = False) -> list[RigaQuery]:
+    """Le righe di E01-u (attesi art35_c1, art35_c4): una per ricerca (k, posizione), una sola se nessuna."""
+    caso = _caso_esteso("E01-u")
+    chiamate = tuple(Chiamata("riunione", None, None, k) for k, _ in ricerche)
+    raccolta = Raccolta("E01-u", caso.domanda, chiamate, errore, 1.0, fonti)
+    utente = _misura(caso, 2)
+    if not ricerche:
+        return [RigaQuery(raccolta, None, None, utente, None)]
+    return [RigaQuery(raccolta, c, None if non_misurata else _misura(caso, pos), utente, None,
+                      non_misurata="titolo non valido" if non_misurata else None)
+            for c, (_, pos) in zip(chiamate, ricerche)]
+
+
+def test_entro_il_k_piu_ricerche():
+    # k=3 con l'atteso al 4° non basta, ma la seconda ricerca (k assente = 5) lo ha al 5°.
+    assert query_reali.entro_il_k(_righe_caso((3, 4), (None, 5)))
+    assert not query_reali.entro_il_k(_righe_caso((3, 4)))
+    assert not query_reali.entro_il_k(_righe_caso((None, 6)))  # k assente vale 5, non "tutti i candidati"
+    assert not query_reali.entro_il_k(_righe_caso((5, None)))
+    assert not query_reali.entro_il_k(_righe_caso())
+
+
+@pytest.mark.parametrize("righe, passo", [
+    (_righe_caso((5, 1)), "ok"),
+    (_righe_caso((5, 1), fonti=None), "ok"),  # citazione non misurabile: ci si ferma alla ricerca
+    (_righe_caso((5, 1), fonti=("art. 35",)), "cita in parte"),
+    (_righe_caso((5, 1), fonti=("art. 42, comma 1",)), "non cita"),
+    (_righe_caso((5, 1), fonti=()), "non cita"),
+    (_righe_caso((3, 4)), "k troppo piccolo"),
+    (_righe_caso((5, 9)), "ricerca non trova"),
+    (_righe_caso((5, None)), "ricerca non trova"),
+    (_righe_caso((5, None), non_misurata=True), "argomenti non validi"),
+    (_righe_caso(), "agente non cerca"),
+    (_righe_caso(errore="TEMPO_ESAURITO: oltre 240 s", fonti=()), "errore dell'agente"),
+    # Errore DOPO una ricerca riuscita: conta la ricerca (le fonti vuote dicono "non cita").
+    (_righe_caso((5, 1), errore="TEMPO_ESAURITO: oltre 240 s", fonti=()), "non cita"),
+])
+def test_passo(righe, passo):
+    assert query_reali.passo(righe) == passo
+
+
+def test_estrai_fonti():
+    risposta = {"fonti": [{"documento": "D.Lgs. 81/2008", "sezione": "art. 17, comma 1"}, {"documento": "x"},
+                          "non un oggetto", {"sezione": 3}, {"sezione": "Allegato IV"}]}
+    assert query_reali.estrai_fonti(risposta) == ("art. 17, comma 1", "Allegato IV")
+    assert query_reali.estrai_fonti({}) == ()
+    assert query_reali.estrai_fonti({"fonti": "art. 17"}) == ()
+
+
+def test_raccogli_salva_le_fonti():
+    def agente(domanda):
+        if "rotto" in domanda:
+            raise httpx.ReadTimeout("scaduto")
+        return {**_risposta(), "fonti": [{"documento": "D.Lgs. 81/2008", "sezione": "art. 35, comma 1"}]}
+
+    casi = [replace_domanda(_caso_esteso("E01-u"), "riunione"), replace_domanda(_caso_esteso("E02-u"), "rotto")]
+    buona, rotta = raccogli(casi, agente, orologio=_orologio(0, 1, 1, 2))
+    assert buona.fonti == ("art. 35, comma 1",)
+    assert rotta.fonti is None  # nessuna risposta: non si sa che cosa avrebbe citato
+
+
+def replace_domanda(caso: Caso, domanda: str) -> Caso:
+    from dataclasses import replace
+
+    return replace(caso, domanda=domanda)
+
+
+def test_fonti_json_andata_e_ritorno():
+    raccolte = [Raccolta("E01-u", "d", (), None, 1.0, ("art. 35, comma 1",)), Raccolta("E02-u", "d", (), None, 1.0)]
+    assert raccolte_da_json(raccolte_in_json(raccolte, {})) == raccolte
+
+
+def test_json_vecchio_senza_fonti():
+    testo = json.dumps({"casi": [{"codice": "D01-u", "domanda": "d", "chiamate": [], "errore": None, "secondi": 1}]})
+    (raccolta,) = raccolte_da_json(testo)
+    assert raccolta.fonti is None
+
+
+@pytest.mark.parametrize("fonti", ["art. 17", [3], {"sezione": "art. 17"}])
+def test_json_fonti_non_valide(fonti):
+    testo = json.dumps({"casi": [{"codice": "D01-u", "domanda": "d", "chiamate": [], "errore": None, "secondi": 1,
+                                  "fonti": fonti}]})
+    with pytest.raises(ValueError, match="fonti"):
+        raccolte_da_json(testo)
+
+
+def test_tabella_dove_si_ferma():
+    # _righe_della_tabella: A entro il k (2° con k assente), B errore senza ricerche, C al 1°, D non misurata.
+    testo = tabella_query_reali({}, _righe_della_tabella())
+    assert "- atteso entro il k della chiamata: 2 (su 4 casi)" in _sezione(testo, "Query dell'agente")
+    sezione = testo.split("## Dove si ferma ogni domanda")[1]
+    righe = [r for r in sezione.splitlines() if r.startswith("| D0")]
+    assert len(righe) == 4  # una per caso, non per ricerca
+    assert righe[0] == "| D01-u | sì | sì | — | ok | 3 | sì |"
+    assert righe[1] == "| D02-u | no | — | — | errore dell'agente | — | no |"
+    assert righe[3] == "| D04-u | sì | no | — | argomenti non validi | 20 | no |"
+    for riga in ("- ok: 2", "- errore dell'agente: 1", "- argomenti non validi: 1", "- ricerca non trova: 0"):
+        assert riga in sezione
+    assert "senza soglia" in sezione
