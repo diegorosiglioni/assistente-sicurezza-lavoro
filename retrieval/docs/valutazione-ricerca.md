@@ -320,17 +320,44 @@ può fare più ricerche: con il reranker ognuna costa ~10 s in più.
 
 ## 8. Query reali dell'agente e decisione sul reranker
 
-### 8.1 Query reali (da misurare)
+### 8.1 Query reali
 
-La forma agente è una nostra stima (§9). Il comando `query_reali` (README, "Query reali dell'agente") fa
-all'agente di Federica le 12 domande coperte in forma utente e misura le query che il modello scrive davvero, con la
-ricerca base e poi con il reranker.
+La forma agente era una nostra stima (§9). Il comando `query_reali` (README, "Query reali dell'agente") fa le domande
+all'agente di Federica, una conversazione per domanda, e misura le ricerche che fa davvero: una raccolta con la
+ricerca base, poi la misura `reranker` sulla stessa raccolta (`--da-file`), così cambia solo l'ordine dei risultati.
+Le misure sono tre:
 
-**Da fare**, con l'agente acceso (`127.0.0.1:8002`), Qdrant e LM Studio:
+| | 13/12 | 15/12 notte | 15/12 valutazione estesa |
+|---|---|---|---|
+| agente | `5f884ea` (`agent/tempi-e-scadenze`) | `788f1c0` (PR #13) | `788f1c0` (PR #13) |
+| domande | 12 coperte, forma utente | le stesse 12 | **30 nuove** (`E01-u`…`E30-u`) |
+| un caso vale (MRR) | ~0,08 | ~0,08 | ~0,033 |
+| casi senza ricerca | 2 | 3 | **16** |
+| query uguale alla domanda | 2 su 10 | 8 su 9 | 14 su 14 |
+| atteso entro il k, base → reranker | 3 → 4 | 7 → 8 | 11 → 10 |
+| MRR delle query dell'agente, base → reranker | 0,234 → 0,304 | 0,433 → 0,486 | 0,325 → 0,310 |
+| domanda dell'utente così com'è: primi 5, base → reranker | 8 → 10 | 8 → 10 | 25 → 25 |
+| domanda dell'utente: MRR, base → reranker | 0,448 → 0,600 | 0,448 → 0,600 | 0,710 → 0,690 |
+| fonti | `risultati/2026-12-13-query-reali-prompt-attuale*` | `documento-retrieval.md` §5.5 | `risultati/2026-12-15-query-reali-estesi*`, §8.1.1 |
 
-- `query_reali --nome prompt-attuale` (base) e, con `llama-server` acceso, lo stesso con `--etichetta reranker
-  --da-file <json>`;
-- risultati e commento qui, caso per caso.
+- **13/12**: il modello scriveva query di 1–3 parole ("carrello", "fumi") e usava `k=3` in 7 chiamate su 10.
+  Avvertenze (`documento-retrieval.md` §5.4): il riepilogo del file conta "nei primi 5" (4 casi), non "entro il k":
+  il 3 è un conteggio a mano; il +D05 del reranker non considera la soglia sul coseno applicata prima del riordino.
+  Dal commit `5bbe91c` di Federica l'agente passa a `cerca_normativa` la domanda dell'utente (o la sua parte
+  normativa): questa misura descrive un comportamento **superato**.
+- **15/12 notte**: con l'agente nuovo le posizioni sono quelle della forma utente quando l'agente cerca; la
+  differenza viene dai casi senza ricerca (D06, D07, D11). Il reranker migliora 4 casi e ne peggiora 1 (D08); cambia
+  "entro il k" solo in D10 (`k=3`). Dettaglio caso per caso nel `documento-retrieval.md` §5.5 (i file grezzi di
+  quella notte non sono nella repo).
+- **15/12 valutazione estesa**: lettura nel §8.1.1.
+
+**Cosa resta, dalle tre misure.**
+
+- La forma agente del §7 **non si presenta più**: l'agente passa la domanda dell'utente. La forma che conta è
+  quella utente.
+- La perdita più grande è dell'**agente**: casi senza ricerca (3 su 12, 16 su 30), `k=3`, fonti che non citano
+  l'atteso ricevuto.
+- Con la domanda dell'utente la ricerca porta l'atteso nei primi 5 in 8 casi su 12 e in 25 su 30.
 
 #### 8.1.1 Valutazione estesa: 30 domande nuove con l'agente vero (2026-12-15)
 
@@ -415,22 +442,43 @@ non si ripete.
 mano con `cerca_normativa` (fuori da `query_reali`, base e reranker): posizioni, primo risultato e citazioni
 coincidono; i totali della tabella per passo ricontati a mano.
 
-### 8.2 Decisione sul reranker (da prendere, Diego)
+### 8.2 Decisione sul reranker
 
-Oggi il reranker è **spento** nella demo e nei container (`RERANK_BASE_URL` non impostata), come chiede Federica.
-Elementi per la decisione:
+**Decisione di Diego (2026-12-15): il reranker resta spento** nella demo e nei container (`RERANK_BASE_URL` non
+impostata), come chiedeva anche Federica. Il codice resta (`retrieval/rerank.py`, spento per predefinito) ed è
+documentato come esperimento (§7, §8.1).
 
-- guadagno vero solo nella **forma utente** (§7.1); nella forma agente è sotto il rumore;
-- ~**10 s** in più a ricerca (§7.4);
-- per accenderlo nei container servirebbe un servizio `llama-server` nel Compose (file di Gabriele) e la variabile
-  nel servizio di Federica: lavoro con altri due componenti a pochi giorni dalla consegna;
-- quale forma conta davvero lo dice la misura del §8.1: se il modello passa query simili alla forma agente, il
-  guadagno resta sotto il rumore; se copia la domanda dell'utente, si torna al caso della forma utente.
+**Criterio** (proposto da Claude il 13/12): acceso solo con **almeno 2 casi in più** e un **MRR più alto di più di
+un caso** (~0,08 su 12 casi, ~0,033 su 30). Applicato a tutti i dati:
+
+| Dati | casi in più | MRR | Il criterio direbbe |
+|---|---|---|---|
+| forma utente, 31 casi (§7.1) | +2 nei primi 5 (8 → 10) | +0,152 | acceso |
+| forma agente, 31 casi (§7.1, nostra stima) | +1 nei primi 5 | +0,065 | spento |
+| query reali del 13/12 (agente superato) | +1 entro il k (3 → 4) | +0,070 | spento |
+| agente vero, 15/12 notte, 12 casi | +1 entro il k (7 → 8) | +0,053 | spento |
+| agente vero, valutazione estesa, 30 casi | −1 entro il k (11 → 10) | −0,015 | spento |
+| domanda dell'utente, valutazione estesa, 30 casi | 0 nei primi 5 (25 → 25) | −0,020 | spento |
+
+**Perché spento:**
+
+- l'unico guadagno sopra il rumore (forma utente, 12 casi) **non si ripete** sulle 30 domande nuove: lì due casi
+  entrano nei primi 5 e due ne escono (§8.1.1);
+- sull'agente vero il guadagno è sotto il valore di un caso (15/12 notte) o negativo (valutazione estesa);
+- le perdite più grandi sono dell'agente (ricerche non fatte, `k=3`) o fuori dai 50 candidati (D06, D09, E05,
+  E17): il reranker non le recupera;
+- costa **~9 s in più a ricerca** (§7.4, `documento-retrieval.md` §5.2);
+- per accenderlo nei container servirebbero un servizio `llama-server` nel Compose (file di Gabriele) e la variabile
+  nel servizio di Federica, a un giorno dalla consegna.
+
+Per riaccenderlo (per esempio per una prova): `llama-server` con il reranker e `RERANK_BASE_URL` (README,
+"Reranker (esperimento)").
 
 ## 9. Limiti
 
-- La **forma agente è una nostra stima** di come riformulerà l'agente di Federica (design §6.1). Quando l'agente
-  funziona, le domande che passa davvero a `cerca_normativa` si possono misurare (§8.1).
+- La **forma agente era una nostra stima** di come riformula l'agente di Federica (design §6.1). Misurato con
+  l'agente vero (§8.1): oggi passa la domanda dell'utente, quindi la forma che conta è quella utente. Le misure con
+  l'agente sono una sola raccolta per volta (il modello non è deterministico) e l'agente è quello della PR #13.
 - **Pochi casi** (12 per forma): un caso sposta l'MRR di circa 0,08 e i conteggi di 1 su 12.
 - Gli **attesi** li abbiamo scelti noi: in due casi (§3.4) il primo risultato risponde ma non è tra gli attesi.
 - Non coperti e fuori tema esistono solo in forma utente: per la soglia si confrontano forme diverse.
