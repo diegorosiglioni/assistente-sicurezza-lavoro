@@ -119,8 +119,9 @@ parziale o assente; il client Qdrant si crea a ogni chiamata (semplice): costa ~
 Design: [`docs/2026-12-11-reranker-design.md`](docs/2026-12-11-reranker-design.md). È un **esperimento**,
 misurato il 2026-12-11 (compito 8, fase 4; confronto in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md),
 §7): si accende solo a mano, con una variabile d'ambiente; spento, `cerca_normativa` è esattamente quella descritta
-sopra. Nella demo e nei container è **spento**; se accenderlo lo decide Diego dopo la misura delle query reali
-dell'agente (§8 dello stesso documento).
+sopra. Nella demo e nei container è **spento**: decisione di Diego del 2026-12-15, dopo la misura delle query
+reali dell'agente (§8 dello stesso documento: sulle 30 domande nuove il guadagno della fase 4 non si ripete, e costa
+~9 s a ricerca).
 
 **Cosa fa.** La ricerca confronta due vettori calcolati separatamente: domanda e frammento non si "vedono" mai
 insieme. Un **reranker** (cross-encoder, qui `bge-reranker-v2-m3`) legge domanda e frammento **insieme** e dà un
@@ -481,35 +482,49 @@ di ore non è nel decreto. Per farlo la ricerca deve trovare `art73_c5`, e oggi 
 
 ### Query reali dell'agente (`valutazione/query_reali.py`)
 
-La forma **agente** dei casi è un'ipotesi su come l'agente riformula la domanda. Questo comando la sostituisce con
-il dato vero: fa all'agente le 12 domande coperte **in forma utente** (una conversazione nuova per ognuna,
-`POST /chat`, contratto §3), legge dalla risposta gli `argomenti` delle chiamate a `cerca_normativa` e misura
+La forma **agente** dei casi era un'ipotesi su come l'agente riformula la domanda. Questo comando la sostituisce con
+il dato vero: fa all'agente le domande **in forma utente** (una conversazione nuova per ognuna, `POST /chat`,
+contratto §3), legge dalla risposta gli `argomenti` delle chiamate a `cerca_normativa` e le `fonti` citate, e misura
 dove finisce l'atteso con **quelle** query e **quei** filtri (stessa ricerca della valutazione: 50 candidati,
 niente soglia). Nella stessa esecuzione misura anche le forme utente e agente del caso, per il confronto. Design:
-[`docs/2026-12-12-query-reali-design.md`](docs/2026-12-12-query-reali-design.md).
+[`docs/2026-12-12-query-reali-design.md`](docs/2026-12-12-query-reali-design.md) e, per i casi estesi,
+[`docs/2026-12-15-valutazione-estesa-design.md`](docs/2026-12-15-valutazione-estesa-design.md). Risultati e
+commento: [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md) §8.1 (oggi l'agente passa la domanda
+dell'utente così com'è).
 
-Con agente, Qdrant e LM Studio accesi e le variabili di "Prova sul sistema vero":
+Con agente, Qdrant e LM Studio accesi e le quattro variabili di "Prova sul sistema vero" (tutte su `127.0.0.1`);
+per la misura `base` `RERANK_BASE_URL` va lasciata vuota o non impostata:
 
 ```bash
-.venv/Scripts/python -m retrieval.valutazione.query_reali --nome prompt-attuale
-# stesse query, misurate con il reranker (senza richiamare l'agente):
-.venv/Scripts/python -m retrieval.valutazione.query_reali --nome prompt-attuale --etichetta reranker \
-    --da-file retrieval/valutazione/risultati/AAAA-MM-GG-query-reali-prompt-attuale.json
+export PYTHONIOENCODING=utf-8 RERANK_BASE_URL=""
+.venv/Scripts/python -m retrieval.valutazione.query_reali --nome estesi --casi estesi
+# stesse query, misurate con il reranker (senza richiamare l'agente; serve llama-server, "Reranker (esperimento)"):
+RERANK_BASE_URL=http://127.0.0.1:8081/v1 .venv/Scripts/python -m retrieval.valutazione.query_reali \
+    --nome estesi --casi estesi --etichetta reranker \
+    --da-file retrieval/valutazione/risultati/AAAA-MM-GG-query-reali-estesi.json
 ```
 
-Opzioni: `--nome` (obbligatorio: minuscole, cifre e trattini), `--etichetta` (`base` predefinita, oppure
-`reranker`), `--agente` (predefinito `http://127.0.0.1:8002`, la porta dell'agente dall'host), `--da-file`.
+Opzioni: `--nome` (obbligatorio: minuscole, cifre e trattini; un nome si usa una volta al giorno), `--casi`
+(`fissi` predefinito, le 12 domande coperte; `estesi`, le 30 domande nuove `E01-u`…`E30-u`), `--etichetta` (`base`
+predefinita, oppure `reranker`), `--agente` (predefinito `http://127.0.0.1:8002`, la porta dell'agente dall'host),
+`--da-file`. Con `--da-file` il gruppo `--casi` deve essere quello della raccolta: un codice che non è del gruppo
+dà un errore.
 
 Scrive due file in `valutazione/risultati/`, mai sovrascritti:
 
 - `AAAA-MM-GG-query-reali-<nome>.json`: la **raccolta** (domanda, ricerche con esito e argomenti, anche quelli
-  **grezzi** così come li ha scritti il modello, errore, secondi per caso). Si scrive subito dopo le domande,
-  prima delle misure: se una ricerca fallisce, si riparte con `--da-file` senza rifare le domande (ognuna può
-  costare fino a 150 s).
+  **grezzi** così come li ha scritti il modello, `fonti` della risposta, errore, secondi per caso). Si scrive subito
+  dopo le domande, prima delle misure: se una ricerca fallisce, si riparte con `--da-file` senza rifare le domande
+  (ognuna può costare fino a 300 s, l'attesa massima, la stessa dell'app). Il testo della risposta non si salva.
+  Le raccolte vecchie senza `fonti` si leggono ancora: la citazione risulta "—", non misurabile.
 - `AAAA-MM-GG-query-reali-<nome>-<etichetta>.md`: una riga per ricerca (query, se è **copiata** dalla domanda,
-  filtri, `k`, esito per l'agente, posizione dell'atteso e accanto le posizioni delle forme utente e agente) e un
-  riepilogo: atteso al 1° posto, nei primi 5, MRR (sulla posizione **migliore** del caso, se l'agente ha cercato
-  più volte), casi senza ricerche, query copiate, tempi dell'agente.
+  filtri, `k`, esito per l'agente, posizione dell'atteso e accanto le posizioni delle forme utente e agente), un
+  riepilogo (atteso al 1° posto, nei primi 5, entro il `k` della chiamata, MRR sulla posizione **migliore** del
+  caso se l'agente ha cercato più volte, casi senza ricerche, query copiate, tempi dell'agente) e la tabella
+  **"Dove si ferma ogni domanda"**: per ogni caso se l'agente ha cercato, se l'atteso era entro il suo `k`, se le
+  `fonti` lo citano, e il **passo** in cui si perde (`ok`, `cita in parte`, `non cita`, `ricerca non trova`,
+  `k troppo piccolo`, `argomenti non validi`, `agente non cerca`, `errore dell'agente`), con accanto la ricerca
+  forzata (la domanda dell'utente, misurata anche quando l'agente non ha cercato).
 
 Prima di cominciare il comando controlla tutto quello che può fallire in fretta: argomenti, `--da-file`, Qdrant e
 collezione, file già esistenti, una ricerca di prova (embedding e, con `reranker`, il reranker) e
@@ -526,7 +541,8 @@ Limiti: il modello non risponde sempre allo stesso modo, quindi **una passata è
 L'agente riceve solo i primi `k` risultati con coseno sopra la soglia (0,35), mentre qui si misura senza soglia:
 "Punteggio max" è il punteggio del **primo** risultato, non dell'atteso. Se è sotto la soglia l'agente non ha
 ricevuto niente (esito `vuoto`); un atteso nei primi 5 ma con coseno sotto la soglia non gli sarebbe arrivato, e
-questa tabella non lo mostra. Solo domande a un turno.
+questa tabella non lo mostra (vale anche per "entro il k" e per i passi). Con `--casi estesi` il riepilogo "Forma
+agente" dà 0 su 30: i casi estesi non hanno la forma agente, quella riga non ha significato. Solo domande a un turno.
 
 ## Metadati minimi per frammento (traccia §2.2)
 
@@ -557,7 +573,7 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
       (238 test verdi senza servizi; piano:
       [`docs/2026-12-10-metadati-versione-modello-piano.md`](docs/2026-12-10-metadati-versione-modello-piano.md));
       campo `versione` nel contratto (PR #11, unita)
-- [ ] compito 8, valutazione della ricerca e prova del reranker (design:
+- [x] compito 8, valutazione della ricerca e prova del reranker (design:
       [`docs/2026-12-09-valutazione-ricerca-design.md`](docs/2026-12-09-valutazione-ricerca-design.md)):
       - [x] fase 1, misura della ricerca di oggi (`valutazione/`; piano:
             [`docs/2026-12-10-valutazione-ricerca-piano.md`](docs/2026-12-10-valutazione-ricerca-piano.md)):
@@ -568,6 +584,11 @@ titolo, capo, articolo, comma **oppure** allegato. Filtri obbligatori: per **tit
             `reranker` nella valutazione; design:
             [`docs/2026-12-11-reranker-design.md`](docs/2026-12-11-reranker-design.md)); 307 test verdi senza
             servizi, più 5 sul sistema vero (il quinto è il reranker)
-      - [ ] fase 4: misure `base` e `reranker` dello stesso giorno (fatte il 2026-12-11) e confronto
-            (commentato in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §7); restano la misura
-            delle query reali dell'agente e la scelta sul reranker (§8)
+      - [x] fase 4: misure `base` e `reranker` dello stesso giorno (fatte il 2026-12-11) e confronto
+            (commentato in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §7)
+      - [x] query reali dell'agente (`valutazione/query_reali.py`): 12 domande il 2026-12-13 (agente di
+            allora) e il 2026-12-15 (agente della PR #13), poi 30 domande nuove con lo stesso agente (`--casi estesi`; piano:
+            [`docs/2026-12-15-valutazione-estesa-piano.md`](docs/2026-12-15-valutazione-estesa-piano.md));
+            429 test verdi senza servizi, più 5 sul sistema vero; risultati in
+            [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md) §8.1
+      - [x] decisione sul reranker (Diego, 2026-12-15): **spento**; motivi e criterio in §8.2
