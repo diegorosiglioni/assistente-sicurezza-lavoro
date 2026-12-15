@@ -304,3 +304,13 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - perché `art83_c1` non è atteso per "a che distanza minima?" e che effetto ha sulla misura un atteso che è una
     tabella;
   - a che cosa serve la prova di mutazione su un atteso scritto male, e che cosa proverebbe se il test non fallisse.
+- **domande doppie: `divisione.py` e il prompt** (quarantaseiesima sessione):
+  - perché `max_tokens` piccolo e timeout breve sono una difesa contro il 7B che deraglia, e che cosa succede alla
+    ricerca se scattano;
+  - perché "doppia: true" con una parte sola, o con parti uguali alla domanda, si tratta come domanda singola;
+  - perché `doppia: "sì"` (stringa) è un errore e non si interpreta come vero;
+  - perché un modulo autonomo e non una funzione HTTP in comune con `riscrittura.py`;
+  - che cosa è andato storto con le versioni A, B e C del prompt, e perché l'esempio di D è di un altro campo;
+  - perché scegliere il prompt su poche domande è rischioso, e che effetto può avere la sovrapposizione di
+    argomenti con M04, E15-u e D05 sulla misura;
+  - che cosa dimostra una prova di mutazione sul controllo "almeno 2 parti".

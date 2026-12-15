@@ -4,6 +4,42 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantaseiesima sessione (15/12): Task 2 delle domande doppie (`divisione.py`, prompt scelto a mano)
+
+**Novità della repo**: nessuna. `origin/main` ancora `e0d904e`, nessuna PR nuova dopo la #22; issue #8 aperta.
+
+**Fatto**:
+- **Task 2 completo** (`9ac961d`): `retrieval/divisione.py` (`dividi`, `divisione_attiva`, `ErroreDivisione`),
+  modulo autonomo sul modello di `riscrittura.py`: `POST {LLM_BASE_URL}/chat/completions`, `temperature` 0,
+  `max_tokens` 150, timeout 20 s, schema JSON `{doppia, parti}`; parti pulite (non stringhe, vuote, doppioni e
+  uguali alla domanda scartate; max 3, max 200 caratteri); meno di 2 parti = singola; `doppia` non booleano o
+  `parti` non lista = `ErroreDivisione`. Accesa con le due `LLM_*` e `RETRIEVAL_DIVIDI_DOMANDE` diverso da `"0"`.
+  `conftest.py` azzera anche le tre variabili. 30 test in `test_divisione.py`, visti fallire (ImportError) e poi
+  verdi; 4 prove di mutazione (minimo di 2 parti, interruttore, controllo di `doppia`, `max_tokens`) tutte prese.
+  Suite **519 passed, 5 skipped**; ruff pulito.
+- **Prova a mano col 7B e scelta del prompt** (decisione di Diego: "sì, porta il prompt D"). 4 versioni su 7
+  domande (2 del §8.4, 2 doppie con parte dipendente e 3 singole scritte apposta):
+  - **A** (generico, "ripeti l'argomento"): 2 singole su 3 divise per sbaglio (sotto-domande inventate:
+    "formazione continua / iniziale"), "Ogni quanto va fatta" → "Quanto tempo fa", "medico competente" perso;
+  - **B** (stretto: "non inventare domande", "con le parole dell'utente"): singole giuste, ma le parti dipendenti
+    restano mezze domande ("E quando va aggiornato?");
+  - **C** (B + schema astratto "Chi fa <argomento>?"): il 7B **copia l'esempio** come parte ("E chi lo fa?");
+  - **D** (B + esempio completo di un altro campo, il contratto d'affitto): **6 su 7**; resta "Chi li controlla?".
+    3,7–8,3 s a chiamata (media ≈ 6,3 s). Temperatura 0: due giri identici.
+
+**Scoperte**:
+- Il 7B copia alla lettera un esempio-schema nel prompt; un esempio completo e fuori campo funziona meglio.
+- Senza "non inventare domande" il 7B divide in aspetti anche le domande singole.
+- **Sovrapposizione di argomenti** (vista alla chiusura): le domande della prova hanno testo diverso da `casi.py`,
+  ma "scale portatili / chi li controlla" ha l'argomento di **M04** parte 2, "uscita di emergenza" quello di
+  **E15-u** (singola del criterio 2), "formazione dei lavoratori" quello di **D05**. Il testo di M01–M12 non è stato
+  guardato e su M04 il prompt D non cambia nulla; il commento sopra `PROMPT_SISTEMA` e il messaggio di `9ac961d`
+  dicono però "fuori da M01–M12 e da casi.py": da correggere e da citare nella misura.
+
+**Ruling** (ledger): test in più rispetto al brief; prova a mano estesa da 3 a 7 domande e prompt da A a D.
+
+**Resta**: Task 3 (`cerca_normativa`), 4 (valutazione), 5 (misura e decisione); correzione del commento.
+
 ## Quarantacinquesima sessione (15/12): piano delle domande doppie approvato, Task 1 (12 domande doppie)
 
 **Novità della repo**: su `main` (ora `e0d904e`, il `main` locale è ancora a `b36fdc7`) sono unite tre PR nuove:
