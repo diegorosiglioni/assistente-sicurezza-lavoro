@@ -43,8 +43,10 @@ MAX_CARATTERI: int = 200
 # premierebbe un prompt adattato alle domande che già conosciamo. L'unico esempio è di un altro campo (un contratto
 # d'affitto): se il modello lo copiasse si vedrebbe subito, e non suggerisce parole del decreto.
 #
-# Scelto da Diego (2026-12-15) dopo una prova a mano con qwen2.5-7b-instruct-1m su 7 domande fuori dalle 12 di
-# misura (M01-M12) e da casi.py; 4 versioni provate:
+# Scelto da Diego (2026-12-15) dopo una prova a mano con qwen2.5-7b-instruct-1m su 7 domande con testo diverso
+# dalle 12 di misura (M01-M12) e da casi.py; 3 però hanno lo stesso argomento di casi della misura (scale
+# portatili ~ M04 parte 2, uscita di emergenza ~ E15-u, formazione dei lavoratori ~ D05): lo si cita nella
+# misura. 4 versioni provate:
 # - una prima versione generica ("ripeti l'argomento in ogni parte") divideva per sbaglio 2 domande singole su 3
 #   (inventava sotto-domande) e riformulava male ("Ogni quanto va fatta" -> "Quanto tempo fa");
 #   da qui "non inventare domande" e "con le sue parole";
