@@ -224,3 +224,17 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - perché un timeout del client più corto di quello dell'agente fa perdere le ricerche fatte davvero;
   - perché i 5 test del sistema vero si saltano senza servizi e come si fanno girare;
   - cosa controllano ruff (`F`, `E9`) e mypy, e perché molti errori di mypy sono "rumore".
+- **valutazione estesa e "dove si ferma ogni domanda"** (trentanovesima sessione):
+  - quali sono i tre passi di una domanda (l'agente decide se cercare e con che k, la ricerca restituisce, l'agente
+    cita) e di chi è ciascuno; perché sui 12 casi la maggior parte delle perdite è dell'agente;
+  - perché per giudicare la ricerca serve la "ricerca forzata" sulla domanda dell'utente anche quando l'agente non
+    cerca;
+  - perché D09 ("chi salda respira i fumi") non trova l'art. 223 mentre D09-a sì, e perché un dizionario di
+    sinonimi scritto guardando i casi renderebbe i numeri disonesti;
+  - perché D06 non si può risolvere con la ricerca (le ore non sono nel decreto);
+  - perché con 30 casi un caso vale ~0,033 di MRR e con 12 ~0,08;
+  - perché gli attesi si fissano leggendo il testo dei frammenti **prima** della ricerca, e perché attesi "larghi"
+    (un articolo intero) rendono un caso più facile;
+  - come `id_da_fonte` e `citazione` decidono "sì", "parziale" e "no", e perché un allegato citato per intero conta
+    "sì";
+  - che cos'è una prova di mutazione e che cosa ha scoperto qui (k predefinito 50 non preso dai test).

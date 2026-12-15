@@ -4,6 +4,47 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentanovesima sessione (15/12): valutazione estesa con 30 domande nuove (Task 1–3 di 5)
+
+**Novità della repo**: PR #7 di Gabriele **unita** in `main` il 14/12 (`main` = `09e0251`: interfaccia web, back-end
+conversazioni, agente finto, timeout verso l'agente 300 s; nessun file del retrieval). PR #13 di Federica ancora
+aperta a `788f1c0`, senza risposta al commento di Diego del 14/12 (che **non** contiene D07, D06/D11, D09). Merge di
+`retrieval/chiusura-valutazione` con `origin/main`: pulito.
+
+**Analisi chiesta da Diego** ("con quante domande va a buon fine la ricerca?"), sui 12 casi con l'agente vero:
+
+- passo in cui si ferma ogni domanda (ricerca base): ok D01, D02, D03, D04, D08 (D12 in parte); l'agente non cerca
+  D06, D07, D11; `k=3` con l'atteso al 4° D10; la ricerca non trova D09; l'agente riceve l'atteso e cita altro D05;
+- per la sola ricerca (domanda dell'utente, k=5): 8/12 base, 10/12 reranker (recupera D04 15°→5° e D07 37°→2°);
+- **D09**: l'art. 223 non nomina la saldatura ("saldatura" solo negli allegati); con termini tecnici (D09-a) è 1°;
+- **D06**: le ore del carrello non sono nel decreto (art. 73 c.5 rinvia all'accordo Stato-Regioni): limite;
+- scartati per la ricerca: parole chiave (le parole dell'utente non sono negli attesi), dizionario di sinonimi
+  (tarato sul test), ingestion nuova a un giorno dalla consegna. La "doppia ricerca" (domanda + riformulazione) è
+  rimasta un'idea, non misurata;
+- corpus: c'è tutto il D.Lgs. 81/2008 (321 articoli, 55 allegati, 2.322 frammenti); non gli atti a cui rinvia né le
+  guide INAIL (facoltative): non si aggiungono.
+
+**Decisione di Diego**: misura più precisa con **30 domande nuove** in forma utente (scelte da Claude, approvate),
+tutta la pipeline dell'agente, **ricerca forzata** anche quando l'agente non cerca, base e reranker. La decisione sul
+reranker aspetta questi numeri (proposta di Claude, non confermata: criterio sulla ricerca, non sull'agente).
+
+**Fatto** (design `2026-12-15-valutazione-estesa-design.md`, piano `2026-12-15-valutazione-estesa-piano.md`,
+executing-plans in sessione):
+
+- Task 1 `435bf3b`: `CASI_ESTESI` (E01-u…E30-u) in `casi.py`; attesi fissati leggendo i frammenti, approvati da Diego
+  (tabella con i motivi nei commenti di `casi.py`); 4 test.
+- Task 2 `118b933`: `query_reali --casi fissi|estesi` (predefinito `fissi`), `GRUPPI`, `ATTESA_AGENTE` 300 s; 6 test.
+- Task 3 `3ab8c61`: `Raccolta.fonti` (facoltativo, JSON vecchi leggibili), `estrai_fonti`, `id_da_fonte`,
+  `citazione` (sì/parziale/no/—), `entro_il_k`, `passo`, riga "entro il k della chiamata" e sezione "Dove si ferma
+  ogni domanda"; verificati anche con 3 mutazioni (una sopravvissuta → test aggiunto).
+- Suite: **429 passed, 5 skipped**.
+
+**Ruling** (ledger del piano): passo "argomenti non validi" aggiunto (colpa dell'agente, non della ricerca); due test
+vecchi adattati all'effetto voluto (`fonti=()`, conteggio solo nella sezione "Ricerche").
+
+**Resta**: Task 4 (misura vera, servizi da accendere), Task 5 (lettura in `valutazione-ricerca.md`), poi decisione
+sul reranker e il resto del compito 8.
+
 ## Trentottesima sessione (notte 14–15/12): validazione notturna e documento del retrieval
 
 Lavoro notturno senza Diego, su sue istruzioni: nessuna modifica al codice, unico commit ammesso il documento.
