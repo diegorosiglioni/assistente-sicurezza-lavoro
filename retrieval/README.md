@@ -269,8 +269,8 @@ ricerca di oggi.
 
 Poi `cerca_normativa`:
 
-1. fa una ricerca per **parte** (la domanda intera si cerca solo al posto di una parte incompleta), `k` candidati per lista, con lo stesso filtro
-   `titolo`/`allegato` per tutte e un solo embedding per tutte le parti;
+1. fa una ricerca per **parte** (la domanda intera si cerca solo al posto di una parte incompleta), `k`
+   candidati per lista, con lo stesso filtro `titolo`/`allegato` per tutte e un solo embedding per tutte le parti;
 2. applica la soglia al coseno di ogni lista; se **tutte** sono vuote, `NESSUN_RISULTATO` come oggi (una parte
    senza risultati lascia i posti alle altre);
 3. sceglie i `k` risultati **a turno** (`_scegli_a_turno`): il 1° di ogni parte, poi il 2° di ogni parte, e così
@@ -683,9 +683,30 @@ export LLM_MODEL="qwen2.5-7b-instruct-1m"
 .venv/Scripts/python -m retrieval.valutazione.doppie --etichetta doppie
 # 2. domande singole: i 31 casi fissi e le 30 estese con la divisione accesa
 .venv/Scripts/python -m retrieval.valutazione.valuta --etichetta doppie
-.venv/Scripts/python -m retrieval.valutazione.query_reali --nome doppie --etichetta doppie --casi estesi
+#    (le 30 estese si rileggono dalla raccolta già salvata, senza richiamare l'agente)
+.venv/Scripts/python -m retrieval.valutazione.query_reali --nome estesi --casi estesi --etichetta doppie \
+    --da-file retrieval/valutazione/risultati/2026-12-15-query-reali-estesi.json
 # 3. quante delle 42 singole in forma utente il modello giudica doppie (informazione, non criterio)
 .venv/Scripts/python -m retrieval.valutazione.doppie --giudizi
+```
+
+**Regola sulle parti incomplete** (design
+[`docs/2026-12-15-domande-doppie-regola-design.md`](docs/2026-12-15-domande-doppie-regola-design.md), criterio
+doppio). Decidono le **23 domande nuove** congelate nel design (`CASI_DOPPI_NUOVI` P01–P08, `CASI_SINGOLI_NUOVI`
+S01–S15 in `casi.py`); le vecchie si rimisurano con la regola. `--suffisso` (in `valuta.py` e `doppie.py`) aggiunge
+un pezzo al nome del file, per rifare una misura lo stesso giorno senza sovrascrivere la prima.
+
+```bash
+# domande nuove: copertura delle 8 doppie e posizioni delle 15 singole, poi i giudizi sulle 15 singole
+.venv/Scripts/python -m retrieval.valutazione.doppie --gruppo nuove --etichetta base
+.venv/Scripts/python -m retrieval.valutazione.doppie --gruppo nuove --etichetta doppie
+.venv/Scripts/python -m retrieval.valutazione.doppie --gruppo nuove --giudizi
+# domande vecchie con la regola (le basi non cambiano: la regola non tocca la ricerca di oggi)
+.venv/Scripts/python -m retrieval.valutazione.doppie --etichetta doppie --suffisso regola
+.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta doppie --suffisso regola
+.venv/Scripts/python -m retrieval.valutazione.query_reali --nome estesi-regola --casi estesi --etichetta doppie \
+    --da-file retrieval/valutazione/risultati/2026-12-15-query-reali-estesi.json
+.venv/Scripts/python -m retrieval.valutazione.doppie --giudizi --suffisso regola
 ```
 
 - **Copertura** (`AAAA-MM-GG-copertura-<etichetta>.md`): per ogni domanda doppia la posizione del primo atteso di

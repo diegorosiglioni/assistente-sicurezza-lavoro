@@ -299,6 +299,26 @@ def test_main_non_sovrascrive(ricerca_finta, tmp_path):
     assert vecchio.read_text(encoding="utf-8") == "misura di stamattina"
 
 
+def test_main_suffisso(ricerca_finta, tmp_path):
+    # Una seconda misura della stessa etichetta nello stesso giorno (es. con la regola sulle parti incomplete).
+    scritto = main(["--etichetta", "base", "--suffisso", "regola"], cartella=tmp_path, oggi=OGGI)
+    assert scritto == tmp_path / "2026-12-10-base-regola.md"
+    # Anche con il suffisso una misura non si sovrascrive, e ci si ferma PRIMA di cercare.
+    ricerca_finta.clear()
+    with pytest.raises(SystemExit, match="esiste già"):
+        main(["--etichetta", "base", "--suffisso", "regola"], cartella=tmp_path, oggi=OGGI)
+    assert ricerca_finta == []
+
+
+@pytest.mark.parametrize("suffisso", ["a/b", "Regola", "due parole", "-regola", ""])
+def test_main_suffisso_non_valido(ricerca_finta, tmp_path, suffisso):
+    # Il suffisso finisce nel nome del file: solo minuscole, cifre e trattini interni (come --nome di query_reali).
+    with pytest.raises(SystemExit):
+        main(["--etichetta", "base", "--suffisso", suffisso], cartella=tmp_path, oggi=OGGI)
+    assert ricerca_finta == []
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_main_etichetta_sconosciuta(ricerca_finta, tmp_path):
     with pytest.raises(SystemExit):
         main(["--etichetta", "pippo"], cartella=tmp_path, oggi=OGGI)

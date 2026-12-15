@@ -13,6 +13,7 @@ orologi finti.
 """
 
 import argparse
+import re
 import subprocess
 import sys
 import time
@@ -426,6 +427,25 @@ def _cerca_o_fermati(caso: Caso, ricerca: Ricerca, riscaldamento: bool = False) 
         raise SystemExit(f"Errore durante la ricerca ({dove}): {str(e) or type(e).__name__}") from e
 
 
+# Il suffisso finisce nel nome del file: solo minuscole, cifre e trattini interni (niente "../", spazi, "_"), la
+# stessa regola di --nome di query_reali.py (ripetuta qui: query_reali importa valuta, non il contrario).
+_SUFFISSO_VALIDO = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+
+
+def suffisso_valido(valore: str) -> str:
+    """Tipo argparse per --suffisso: un valore non valido ferma il comando con un messaggio (SystemExit)."""
+    if not _SUFFISSO_VALIDO.fullmatch(valore):
+        raise argparse.ArgumentTypeError(
+            f"{valore!r} non valido: solo lettere minuscole, cifre e trattini (es. regola)"
+        )
+    return valore
+
+
+def con_suffisso(nome: str, suffisso: str | None) -> str:
+    """`nome` o `nome-suffisso`: serve a rifare una misura lo stesso giorno senza sovrascrivere la prima."""
+    return f"{nome}-{suffisso}" if suffisso else nome
+
+
 def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, oggi: date | None = None) -> Path:
     """Misura la ricerca scelta da --etichetta su tutti i CASI e scrive il file dei risultati.
 
@@ -434,7 +454,10 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
     """
     parser = argparse.ArgumentParser(description="Valutazione della ricerca sui casi fissi (design §6-§7).")
     parser.add_argument("--etichetta", required=True, choices=RICERCHE, help="quale ricerca misurare")
-    etichetta = parser.parse_args(argv).etichetta
+    parser.add_argument("--suffisso", type=suffisso_valido, default=None,
+                        help="aggiunto al nome del file, per rifare una misura lo stesso giorno (es. regola)")
+    argomenti = parser.parse_args(argv)
+    etichetta = argomenti.etichetta
     ricerca = RICERCHE[etichetta]
     # Letto SUBITO (dalla revisione finale): un'etichetta senza tipo di punteggio ferma tutto qui, non dopo
     # tutte le ricerche (minuti con il reranker) perdendo la misura.
@@ -442,7 +465,7 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
     oggi = oggi or date.today()
 
     servizi = controlla_servizi(etichetta)
-    percorso = cartella / f"{oggi.isoformat()}-{etichetta}.md"
+    percorso = cartella / f"{oggi.isoformat()}-{con_suffisso(etichetta, argomenti.suffisso)}.md"
     if percorso.exists():  # PRIMA di qualunque ricerca: regola 4, mai sovrascrivere una misura
         raise SystemExit(f"Errore: {percorso} esiste già: le misure non si sovrascrivono (regola 4 del design).")
 

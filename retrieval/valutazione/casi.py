@@ -313,3 +313,70 @@ CASI_DOPPI: list[CasoDoppio] = [
     CasoDoppio("M12", "Si può lavorare vicino alle linee elettriche aeree? A che distanza minima?",
                (("art83_c1", "art117_c1"), ("allIX_p2",))),
 ]
+
+
+# --- Casi nuovi della regola sulle parti incomplete -----------------------------------------------------------
+# Design retrieval/docs/2026-12-15-domande-doppie-regola-design.md, "Domande nuove (congelate)". Scritte DOPO aver
+# visto la misura senza regola, ma congelate con il commit del design (d3b1fe6) PRIMA di qualunque prova della
+# regola: sono queste a decidere la misura (la regola è nata guardando M01-M12 e le singole vecchie). Argomenti non
+# presenti nei casi sopra; attesi verificati sul testo dei frammenti. Copiate alla lettera dal design (un test lo
+# controlla): stesse regole fisse dei casi sopra.
+
+CASI_DOPPI_NUOVI: list[CasoDoppio] = [
+    # --- Due "?" con parti indipendenti
+    CasoDoppio("P01", "Quali titoli deve avere il medico competente? Si possono usare come luogo di lavoro i locali "
+               "sotterranei?",
+               (("art38_c1",), ("art65_c1", "art65_c2"))),
+    CasoDoppio("P02", "Cosa bisogna controllare prima di far entrare un operaio in una fogna o in un pozzo nero? Il "
+               "cantiere deve essere recintato?",
+               (("art66_c1",), ("art109_c1",))),
+    CasoDoppio("P03", "Quanti rappresentanti dei lavoratori per la sicurezza servono in un'azienda con 300 dipendenti? "
+               "Chi deve proteggere gli edifici dai fulmini?",
+               (("art47_c7_b",), ("art84_c1",))),
+    # --- Seconda parte dipendente in una frase a sé (P05 "E se sono stranieri?": 4 parole e maiuscola, la regola
+    # non la prende)
+    CasoDoppio("P04", "I lavoratori esposti ad agenti chimici pericolosi devono fare la sorveglianza sanitaria? Con "
+               "che frequenza?",
+               (("art229_c1",), ("art229_c2_b",))),
+    CasoDoppio("P05", "Bisogna informare i lavoratori sui rischi? E se sono stranieri?",
+               (("art36_c1_a", "art36_c2_a"), ("art36_c4",))),
+    CasoDoppio("P06", "Prima di lavorare su un tetto cosa si deve verificare? E se la resistenza non è sicura?",
+               (("art148_c1",), ("art148_c2",))),
+    # --- Una frase sola con "e"
+    CasoDoppio("P07", "Come devono essere le porte dei locali di lavoro e chi deve valutare i rischi delle radiazioni "
+               "ottiche artificiali?",
+               (("allIV_p15", "allIV_p16", "allIV_p17"), ("art216_c1",))),
+    CasoDoppio("P08", "Entro quanto tempo va comunicato un infortunio all'INAIL e chi deve sorvegliare i lavori di "
+               "demolizione?",
+               (("art18_c1_r",), ("art151_c1",))),
+]
+
+# Singole nuove: domanda semplice; "e" dentro un solo argomento (S02, S08); nome e due punti (S03, S12); relativa
+# (S05); contesto e domanda (S11). Codici senza "-u" come nel design: sono tutte in forma utente.
+CASI_SINGOLI_NUOVI: list[Caso] = [
+    Caso("S01", "coperta", "utente", "I luoghi di lavoro devono essere accessibili ai lavoratori disabili?",
+         ("art63_c2",)),
+    Caso("S02", "coperta", "utente", "Chi deve occuparsi della pulizia e della manutenzione dei luoghi di lavoro?",
+         ("art64_c1_c", "art64_c1_d")),
+    Caso("S03", "coperta", "utente", "Luca Esposito fa lavori elettrici in officina: da quali rischi lo deve "
+         "proteggere il datore di lavoro?", ("art80_c1",)),
+    Caso("S04", "coperta", "utente", "Si possono lasciare i materiali sul bordo di uno scavo?", ("art120_c1",)),
+    Caso("S05", "coperta", "utente", "Il materiale che viene dalla demolizione si può buttare dall'alto?",
+         ("art153_c1",)),
+    Caso("S06", "coperta", "utente", "Cosa deve garantire il modello di organizzazione e di gestione della "
+         "sicurezza?", ("art30_c1",)),
+    Caso("S07", "coperta", "utente", "Il servizio di prevenzione e protezione può essere affidato a una società "
+         "esterna?", ("art31_c1",)),
+    Caso("S08", "coperta", "utente", "Nelle visite mediche si controlla anche se il lavoratore beve alcol o usa "
+         "droghe?", ("art41_c4",)),
+    Caso("S09", "coperta", "utente", "Il medico competente può fare una visita per sapere se una lavoratrice è "
+         "incinta?", ("art41_c3_b",)),
+    Caso("S10", "coperta", "utente", "Gli impianti elettrici vanno controllati periodicamente?", ("art86_c1",)),
+    Caso("S11", "coperta", "utente", "In magazzino d'inverno fa molto freddo. Che temperatura deve esserci nei "
+         "locali di lavoro?", ("allIV_p23", "allIV_p24")),
+    Caso("S12", "coperta", "utente", "Anna Ricci è appena stata assunta: la formazione sulla sicurezza si fa "
+         "durante l'orario di lavoro?", ("art37_c12",)),
+    Caso("S13", "coperta", "utente", "Quando un ponteggio deve avere un progetto?", ("art133_c1",)),
+    Caso("S14", "coperta", "utente", "Che cosa sono gli organismi paritetici?", ("art2_c1_ee", "art51")),
+    Caso("S15", "coperta", "utente", "Il medico competente deve visitare gli ambienti di lavoro?", ("art25_c1_l",)),
+]

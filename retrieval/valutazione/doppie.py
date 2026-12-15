@@ -15,6 +15,18 @@ per misura mai sovrascritto, un errore ferma la misura dicendo il caso).
     python -m retrieval.valutazione.doppie --etichetta base
     python -m retrieval.valutazione.doppie --etichetta doppie
     python -m retrieval.valutazione.doppie --giudizi
+
+Regola sulle parti incomplete (design retrieval/docs/2026-12-15-domande-doppie-regola-design.md):
+
+- ``--gruppo nuove``: le domande congelate in quel design. Con ``--etichetta`` la copertura delle 8 doppie
+  (P01-P08) e, con la stessa ricerca, la posizione dell'atteso delle 15 singole (S01-S15: nei primi 5, MRR); con
+  ``--giudizi`` le 15 singole. È la misura che decide (criterio 1 del design della regola).
+- ``--suffisso``: per rifare lo stesso giorno una misura del gruppo vecchio (con la regola) senza sovrascrivere.
+
+    python -m retrieval.valutazione.doppie --gruppo nuove --etichetta base
+    python -m retrieval.valutazione.doppie --gruppo nuove --etichetta doppie
+    python -m retrieval.valutazione.doppie --gruppo nuove --giudizi
+    python -m retrieval.valutazione.doppie --etichetta doppie --suffisso regola
 """
 
 import argparse
@@ -29,7 +41,15 @@ from statistics import mean
 
 from retrieval import divisione
 from retrieval.valutazione import valuta
-from retrieval.valutazione.casi import CASI, CASI_DOPPI, CASI_ESTESI, Caso, CasoDoppio
+from retrieval.valutazione.casi import (
+    CASI,
+    CASI_DOPPI,
+    CASI_DOPPI_NUOVI,
+    CASI_ESTESI,
+    CASI_SINGOLI_NUOVI,
+    Caso,
+    CasoDoppio,
+)
 from retrieval.valutazione.valuta import CANDIDATI, Ricerca, posizione
 
 # Il k dell'agente (copertura del criterio) e il k predefinito del contratto (riportato accanto).
@@ -38,6 +58,9 @@ K_CONTRATTO: int = 5
 
 # Solo queste due: il criterio confronta la ricerca di oggi con la divisione (reranker e riscrittura spenti).
 ETICHETTE: tuple[str, ...] = ("base", "doppie")
+# "vecchie": le domande del design di partenza; "nuove": quelle congelate nel design della regola sulle parti
+# incomplete (2026-12-15-domande-doppie-regola-design.md), che decidono la misura della regola.
+GRUPPI: tuple[str, ...] = ("vecchie", "nuove")
 
 
 def copertura(posizioni: list[int | None] | tuple[int | None, ...], k: int) -> bool:
@@ -119,6 +142,28 @@ def tabella_copertura(intestazione: dict[str, str], misure: list[MisuraDoppia]) 
     return "\n".join(righe)
 
 
+def righe_singole(misure: list[valuta.Misura]) -> list[str]:
+    """La sezione delle singole nuove: posizione dell'atteso, riepilogo (nei primi 5, MRR) e tempi.
+
+    Niente righe sulla soglia di valuta.py: tra le nuove non ci sono domande non coperte o fuori tema.
+    """
+    righe = ["", "## Domande singole nuove", "", f"| Codice | Posizione | Nei primi {K_CONTRATTO} | s |",
+             "|---|---|---|---|"]
+    for m in misure:
+        dentro = m.posizione is not None and m.posizione <= K_CONTRATTO
+        righe.append(f"| {m.caso.codice} | {m.posizione or '—'} | {_si_no(dentro)} | {m.millisecondi / 1000:.1f} |")
+    r = valuta.riepilogo_forma(misure, "utente")
+    righe += [
+        "",
+        f"- atteso al 1° posto: {r.al_primo}, nei primi {K_CONTRATTO}: {r.nei_5}, nei primi {CANDIDATI}: "
+        f"{r.nei_50} (su {r.totale})",
+        f"- MRR: {r.mrr:.3f}",
+        *_righe_tempi([m.millisecondi / 1000 for m in misure], "secondi per domanda singola"),
+        "",
+    ]
+    return righe
+
+
 def tabella_giudizi(intestazione: dict[str, str], giudizi: list[tuple[Caso, list[str], float]]) -> str:
     """Il documento dei giudizi: per ogni domanda singola le parti date dal modello ("—" = singola)."""
     righe = _intestazione("Giudizi del modello sulle domande singole", intestazione)
@@ -145,11 +190,17 @@ def _fermati(dove: str, e: Exception) -> SystemExit:
     return SystemExit(f"Errore durante la misura ({dove}): {str(e) or type(e).__name__}")
 
 
-def _misura_copertura(etichetta: str, inizio: dict[str, str]) -> str:
-    """Misura la copertura con la ricerca `etichetta`; restituisce il testo del file (`inizio`: data e commit)."""
+def _misura_copertura(etichetta: str, inizio: dict[str, str], gruppo: str) -> str:
+    """Misura la copertura con la ricerca `etichetta`; restituisce il testo del file (`inizio`: data e commit).
+
+    Gruppo "vecchie": le 12 doppie di CASI_DOPPI. Gruppo "nuove": le 8 doppie di CASI_DOPPI_NUOVI e, con la stessa
+    ricerca, le 15 singole di CASI_SINGOLI_NUOVI (posizione del loro atteso, come valuta.py).
+    """
     ricerca = valuta.RICERCHE[etichetta]
     punteggio = valuta.PUNTEGGI[etichetta]
     servizi = valuta.controlla_servizi(etichetta)
+    doppie = CASI_DOPPI_NUOVI if gruppo == "nuove" else CASI_DOPPI
+    singole = CASI_SINGOLI_NUOVI if gruppo == "nuove" else []
 
     def misura_o_fermati(caso: CasoDoppio, dove: str) -> MisuraDoppia:
         try:
@@ -157,19 +208,33 @@ def _misura_copertura(etichetta: str, inizio: dict[str, str]) -> str:
         except Exception as e:  # noqa: BLE001 - qualunque errore: la misura non sarebbe completa
             raise _fermati(dove, e) from e
 
+    def misura_singola_o_fermati(caso: Caso) -> valuta.Misura:
+        try:
+            return valuta.misura_caso(caso, ricerca)
+        except Exception as e:  # noqa: BLE001
+            raise _fermati(f"caso {caso.codice}", e) from e
+
     # Riscaldamento (il primo embedding e la prima chiamata al modello possono essere lenti): non entra.
-    misura_o_fermati(CASI_DOPPI[0], "riscaldamento")
-    misure = [misura_o_fermati(caso, f"caso {caso.codice}") for caso in CASI_DOPPI]
-    intestazione = {**inizio, "etichetta": etichetta, "punteggio": punteggio, **servizi, "candidati": str(CANDIDATI)}
-    return tabella_copertura(intestazione, misure)
+    misura_o_fermati(doppie[0], "riscaldamento")
+    misure = [misura_o_fermati(caso, f"caso {caso.codice}") for caso in doppie]
+    misure_singole = [misura_singola_o_fermati(caso) for caso in singole]
+    intestazione = {
+        **inizio, "gruppo": gruppo, "etichetta": etichetta, "punteggio": punteggio, **servizi,
+        "candidati": str(CANDIDATI),
+    }
+    testo = tabella_copertura(intestazione, misure)
+    return testo + "\n".join(righe_singole(misure_singole)) if singole else testo
 
 
-def _singole() -> list[Caso]:
-    """Le domande singole giudicate da --giudizi: i casi coperti in forma utente, fissi ed estesi."""
+def _singole(gruppo: str) -> list[Caso]:
+    """Le domande singole giudicate da --giudizi: "vecchie" i casi coperti in forma utente, fissi ed estesi;
+    "nuove" le 15 di CASI_SINGOLI_NUOVI."""
+    if gruppo == "nuove":
+        return CASI_SINGOLI_NUOVI
     return [c for c in CASI + CASI_ESTESI if c.tipo == "coperta" and c.forma == "utente"]
 
 
-def _misura_giudizi(inizio: dict[str, str]) -> str:
+def _misura_giudizi(inizio: dict[str, str], gruppo: str) -> str:
     """Chiede al modello di dividere ogni domanda singola; restituisce il testo del file.
 
     Nessun ripiego: un errore del modello ferma la misura dicendo il caso.
@@ -178,7 +243,7 @@ def _misura_giudizi(inizio: dict[str, str]) -> str:
         raise SystemExit(
             "Errore: divisione spenta: servono LLM_BASE_URL e LLM_MODEL (e RETRIEVAL_DIVIDI_DOMANDE non a \"0\")."
         )
-    singole = _singole()
+    singole = _singole(gruppo)
 
     def dividi_o_fermati(caso: Caso, dove: str) -> tuple[list[str], float]:
         inizio = time.perf_counter()
@@ -204,17 +269,29 @@ def main(argv: list[str] | None = None, cartella: Path = valuta.CARTELLA_RISULTA
     scelta = parser.add_mutually_exclusive_group(required=True)
     scelta.add_argument("--etichetta", choices=ETICHETTE, help="copertura delle 12 domande doppie con questa ricerca")
     scelta.add_argument("--giudizi", action="store_true", help="quante domande singole il modello giudica doppie")
+    parser.add_argument("--gruppo", choices=GRUPPI, default="vecchie",
+                        help="vecchie: M01-M12 e le 42 singole; "
+                             "nuove: P01-P08 e S01-S15 (regola sulle parti incomplete)")
+    parser.add_argument("--suffisso", type=valuta.suffisso_valido, default=None,
+                        help="aggiunto al nome del file, per rifare una misura lo stesso giorno (es. regola)")
     argomenti = parser.parse_args(argv)
     oggi = oggi or date.today()
 
-    nome = "giudizi-singole" if argomenti.giudizi else f"copertura-{argomenti.etichetta}"
-    percorso = cartella / f"{oggi.isoformat()}-{nome}.md"
+    # "-nuove" nel nome del file per il gruppo nuovo: i file del gruppo vecchio mantengono i nomi di prima.
+    if argomenti.giudizi:
+        nome = "giudizi-nuove" if argomenti.gruppo == "nuove" else "giudizi-singole"
+    else:
+        nome = f"copertura-{'nuove-' if argomenti.gruppo == 'nuove' else ''}{argomenti.etichetta}"
+    percorso = cartella / f"{oggi.isoformat()}-{valuta.con_suffisso(nome, argomenti.suffisso)}.md"
     if percorso.exists():  # PRIMA di qualunque ricerca o chiamata: una misura non si sovrascrive
         raise SystemExit(f"Errore: {percorso} esiste già: le misure non si sovrascrivono (regola 4 del design).")
 
     # Data e commit in cima all'intestazione, come in valuta.py.
     inizio = {"data": oggi.isoformat(), "commit": valuta._commit()}
-    testo = _misura_giudizi(inizio) if argomenti.giudizi else _misura_copertura(argomenti.etichetta, inizio)
+    if argomenti.giudizi:
+        testo = _misura_giudizi(inizio, argomenti.gruppo)
+    else:
+        testo = _misura_copertura(argomenti.etichetta, inizio, argomenti.gruppo)
 
     cartella.mkdir(parents=True, exist_ok=True)
     # "x": fallisce se il file esiste già (seconda protezione); newline="\n": niente CRLF nel file versionato.
