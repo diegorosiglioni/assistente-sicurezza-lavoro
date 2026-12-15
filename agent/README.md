@@ -21,7 +21,7 @@ modello ──tool call──► strumenti ──► modello ──...──► 
 | [`main.py`](main.py) | API FastAPI: `POST /chat` (richiesta malformata → 422, ogni altro problema → 200 con `errore`), `GET /health` |
 | [`grafo.py`](grafo.py) | ciclo modello ↔ strumenti, limiti di iterazioni e tempo, registro degli strumenti |
 | [`prompt.py`](prompt.py) | istruzioni di sistema (citazioni, assenza di evidenze, chiarimenti, rifiuto fuori ambito) |
-| [`citazioni.py`](citazioni.py) | controllo nel codice di articoli, commi e allegati citati; costruzione di `fonti`; avvertenza |
+| [`citazioni.py`](citazioni.py) | controllo nel codice di articoli, commi e allegati citati; costruzione di `fonti` |
 | [`strumenti.py`](strumenti.py) | client MCP, regola del campo `esito`, risultati compattati per il modello |
 | [`modello.py`](modello.py) | chiamata a LM Studio (API OpenAI), errori → `MODELLO_NON_DISPONIBILE` |
 | [`config.py`](config.py) | configurazione da variabili d'ambiente |
@@ -32,7 +32,8 @@ Regole controllate **nel codice**, non solo chieste al modello:
   `cerca_normativa` di questa richiesta. Se no, si chiede **una** correzione al modello (solo se restano
   almeno 45 s); altrimenti la risposta riceve un avviso con i riferimenti non verificati. `fonti` contiene
   solo i passaggi effettivamente citati;
-- **avvertenza** "non sostituisce la consulenza di un professionista" sempre in fondo alla risposta;
+- **avvertenza** "non sostituisce la consulenza di un professionista": non è più in ogni risposta, è fissa
+  nell'interfaccia sotto la casella di testo (app, requisito F);
 - **date:** dopo ogni `registro_formazione` riuscito, il codice chiama `calcola_scadenza` via MCP per
   ogni corso con validità e aggiunge il campo `scadenza` al risultato passato al modello (le chiamate
   compaiono in `strumenti`). Nelle misure reali il modello, pur istruito, saltava il calcolo e sbagliava;
@@ -106,7 +107,7 @@ python agent/casi_di_prova/esegui_casi.py --url http://localhost:8002 --data-rif
 
 Esito: ✅ controlli superati, ⚠️ falliti solo controlli sul testo (da rivedere a mano), ❌ fallito un
 controllo essenziale (errore, strumento sbagliato, fonte mancante). In ogni caso si controllano anche
-l'assenza di errori, l'avvertenza e la durata entro 240 s.
+l'assenza di errori, che l'avvertenza non si ripeta nel testo e la durata entro 240 s.
 
 ## Stato
 

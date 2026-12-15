@@ -8,10 +8,12 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from agent.citazioni import AVVERTENZA
 from agent.grafo import MAX_MESSAGGI_STORIA, esegui, prepara_messaggi
 from agent.modello import ModelloOpenAI, RispostaModello
 from agent.strumenti import StrumentiMCP
+
+# L'avvertenza è fissa nell'interfaccia (app): non deve più comparire nelle risposte.
+AVVERTENZA = "non sostituiscono la consulenza"
 
 from .conftest import DATA_RIF, ModelloFinto, chiamata, finale, risultati_strumenti, strumento
 
@@ -60,10 +62,9 @@ def test_caso_combinato_bianchi(apri_strumenti, imp):
     assert r["strumenti"][3]["argomenti"] == {
         "query": "Quali obblighi di formazione prevede la norma per questa attrezzatura?", "k": 5}
     assert r["fonti"][0]["url"].startswith("https://www.normattiva.it/")
-    assert r["risposta"].endswith(AVVERTENZA) and "scaduto" in r["risposta"]
-    # Tabella del registro aggiunta dal codice, prima dell'avvertenza.
+    assert AVVERTENZA not in r["risposta"] and "scaduto" in r["risposta"]
+    # Tabella del registro aggiunta dal codice in fondo alla risposta.
     assert "Mario Bianchi (D007)" in r["risposta"] and "❌ SCADUTO il " in r["risposta"]
-    assert r["risposta"].index("Dal registro") < r["risposta"].index(AVVERTENZA)
     # Il modello riceve istruzioni con la data e la domanda dell'utente.
     assert modello.ricevuti[0][0]["role"] == "system" and DATA_RIF.isoformat() in modello.ricevuti[0][0]["content"]
     assert modello.ricevuti[0][-1] == {"role": "user", "content": DOMANDA_BIANCHI}
@@ -119,7 +120,7 @@ def test_richiesta_fuori_ambito_senza_strumenti(apri_strumenti, imp):
     modello = ModelloFinto(finale("Mi occupo solo di sicurezza sul lavoro e formazione: non posso aiutarti con ricette."))
     r = esegui_sync(chat("Mi dai la ricetta della carbonara?"), modello, apri_strumenti, imp)
     assert r == {"risposta": r["risposta"], "fonti": [], "strumenti": [], "errore": None}
-    assert r["risposta"].endswith(AVVERTENZA)
+    assert AVVERTENZA not in r["risposta"]
 
 
 def test_citazione_inventata_chiede_una_correzione(apri_strumenti, imp):
@@ -316,7 +317,7 @@ def test_atto_esterno_risposta_del_codice_senza_modello(apri_strumenti, imp):
     assert modello.ricevuti == [] and r["errore"] is None
     assert [s["nome"] for s in r["strumenti"]] == ["cerca_normativa"]
     assert r["strumenti"][0]["argomenti"] == {"query": domanda, "k": 3}
-    assert r["risposta"].startswith(FRASE_ATTO_ESTERNO) and r["risposta"].endswith(AVVERTENZA)
+    assert r["risposta"].startswith(FRASE_ATTO_ESTERNO) and AVVERTENZA not in r["risposta"]
     assert "accordo stato-regioni del 2025 prevede" not in r["risposta"].lower()
     sezioni = [f["sezione"] for f in r["fonti"]]
     assert all(f"**{x}**" in r["risposta"] for x in sezioni)
@@ -344,7 +345,7 @@ def test_nome_ambiguo_elenco_dei_candidati_e_scadenze_vuote_bloccate(apri_strume
     testo = r["risposta"]
     assert "Luca Rossi (D002" in testo and "Paolo Rossi (D003" in testo
     assert testo.count("Luca Rossi") == 1                       # stesso NOME_AMBIGUO ripetuto: un solo elenco
-    assert testo.index("Paolo Rossi") < testo.index(AVVERTENZA)
+    assert AVVERTENZA not in testo
 
 
 def test_nessun_elenco_candidati_se_il_dipendente_e_stato_trovato(apri_strumenti, imp):
@@ -478,7 +479,7 @@ def test_due_risposte_senza_registro_danno_la_risposta_fissa(apri_strumenti, imp
     r = esegui_sync(chat("Chi è Verdi?"), modello, apri_strumenti, imp)
     assert r["errore"] is None and r["strumenti"] == [] and r["fonti"] == []
     assert r["risposta"].startswith(prompt.RISPOSTA_REGISTRO_NON_CONSULTATO)
-    assert "DIPENDENTE_INESISTENTE" not in r["risposta"] and AVVERTENZA in r["risposta"]
+    assert "DIPENDENTE_INESISTENTE" not in r["risposta"] and AVVERTENZA not in r["risposta"]
     assert len(modello.ricevuti) == 2                          # un solo nuovo giro
 
 
@@ -567,7 +568,7 @@ def test_nome_ambiguo_resta_solo_l_elenco_del_codice(apri_strumenti, imp):
     assert "2023-11-15" not in r["risposta"] and "completato" not in r["risposta"]
     assert r["risposta"].startswith('**Nel registro ci sono più dipendenti per "Rossi"**')
     assert "Luca Rossi (D002, Manutentore)" in r["risposta"] and "Paolo Rossi (D003, Saldatore)" in r["risposta"]
-    assert AVVERTENZA in r["risposta"] and r["fonti"] == []
+    assert AVVERTENZA not in r["risposta"] and r["fonti"] == []
 
 
 def test_dipendente_inesistente_il_testo_del_modello_resta(apri_strumenti, imp):

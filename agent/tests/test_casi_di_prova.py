@@ -5,7 +5,8 @@ from datetime import datetime
 
 from agent.casi_di_prova import esegui_casi as ec
 
-AVV = "\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._"
+# L'avvertenza è fissa nell'interfaccia (app): le risposte dell'agente non la contengono più.
+AVV = ""
 
 
 def s(nome, esito="ok", **argomenti):

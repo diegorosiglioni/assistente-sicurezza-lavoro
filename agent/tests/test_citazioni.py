@@ -2,7 +2,7 @@
 
 import pytest
 
-from agent.citazioni import AVVERTENZA, Citazione, con_avvertenza, estrai_citazioni, verifica
+from agent.citazioni import Citazione, estrai_citazioni, verifica
 
 A = lambda articolo, comma=None: Citazione(articolo=articolo, comma=comma)  # noqa: E731
 ALL = lambda x: Citazione(allegato=x)  # noqa: E731
@@ -65,10 +65,10 @@ def test_senza_passaggi_ogni_citazione_e_non_verificata():
     assert fonti == [] and non_verificate == [A("37")]
 
 
-def test_avvertenza_sempre_presente_una_volta():
-    assert con_avvertenza("Ciao").endswith(AVVERTENZA)
-    assert con_avvertenza(con_avvertenza("Ciao")).count(AVVERTENZA) == 1
-    assert con_avvertenza("") == AVVERTENZA
+def test_nessuna_avvertenza_aggiunta_dal_codice():
+    # L'avvertenza sul professionista è fissa nell'interfaccia (app), non in ogni risposta.
+    import agent.citazioni as c
+    assert not hasattr(c, "con_avvertenza") and not hasattr(c, "AVVERTENZA")
 
 
 def test_commi_numerati_con_il_punto_e_lettere():

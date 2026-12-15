@@ -5,7 +5,7 @@ Il prompt è breve di proposito: il contesto del modello è di 8192 token e sul 
 giornata (la data è l'unica parte variabile): così LM Studio riusa la cache del prefisso (istruzioni +
 strumenti) e non lo rielabora. Le risposte sono limitate a ~120 parole perché sul PC di prova il modello genera
 solo 2-4 token al secondo: la lunghezza della risposta è la voce di tempo più pesante. Le regole più importanti sono comunque controllate anche nel codice
-(date con calcola_scadenza, citazioni verificate, avvertenza sempre presente).
+(date con calcola_scadenza, citazioni verificate).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ Regole:
 6. Richiesta vaga: chiedi un chiarimento.
 7. Fuori ambito: rifiuta con cortesia, spiega di cosa ti occupi, non usare strumenti.
 8. Date negli argomenti in formato YYYY-MM-DD.
-Rispondi in italiano, in Markdown, in massimo 120 parole. Niente avvertenze legali: le aggiunge il sistema.
+Rispondi in italiano, in Markdown, in massimo 120 parole. Niente avvertenze legali: le mostra l'interfaccia.
 Oggi: {oggi}."""
 
 # Citazioni fatte senza aver mai cercato nella normativa: si chiede di cercare, non solo di riscrivere.
