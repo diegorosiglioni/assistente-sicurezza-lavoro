@@ -1,6 +1,6 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-15**, quarantatreesima sessione. Consegna ufficiale **16 dicembre 2026**, cioè
+Ultimo aggiornamento: **2026-12-15**, quarantaquattresima sessione. Consegna ufficiale **16 dicembre 2026**, cioè
 **domani**. Pesare la semplicità.
 
 Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni `/chiudi-sessione`. Altri file:
@@ -9,59 +9,48 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 - `retrieval/docs/domande-verifica.md`: le domande di verifica, da fare **tutte alla fine del progetto**.
 - `retrieval/docs/documento-retrieval.md`: documento completo sulla mia parte (numeri con le fonti, reranker,
   problemi, scheda per la presentazione).
-- `retrieval/docs/valutazione-ricerca.md`: tutte le misure; §8.1.1 valutazione estesa, §8.2 decisione sul reranker,
-  **§8.3 riscrittura della query** (numeri, diagnosi, decisione, cosa servirebbe per riprovarla).
+- `retrieval/docs/valutazione-ricerca.md`: tutte le misure; §8.2 reranker, §8.3 riscrittura, **§8.4 prova sulle
+  domande doppie** (1 su 3 coperta con una sola ricerca).
 
 ## Stato in breve
 
-- **Su `main` (`49cf6b4`) c'è tutto**: retrieval e compito 8 chiuso (PR #14, reranker **spento**), README radice
-  "Ingestion" (PR #15), agente di Federica (PR #13), avvertenza fissa nell'interfaccia (PR #16, #17).
-- **Riscrittura della query**: piano eseguito, misurata e **SPENTA** (decisione di Diego), **revisione finale fatta**
-  da un subagente: Ready to merge = Yes, 0 Critical, 0 Important, percorso spento equivalente a `main`. Minor 1–3
-  corretti (`6c37a5c`), Minor 4–5 e "Declined to judge" decisi nel ledger. **Manca solo finishing + PR.**
-  - Piano: `retrieval/docs/2026-12-15-riscrittura-query-piano.md`; design: `...-riscrittura-query-design.md`
-  - Ledger: `.superpowers/sdd/2026-12-15-riscrittura-query-piano/progress.md` (da cancellare a PR aperta)
+- **Su `main` (`b36fdc7`) c'è tutto il retrieval**: PR #18 (riscrittura spenta + prova delle domande doppie) e PR #19
+  (requisiti del retrieval spuntati) unite oggi. Il `main` locale è aggiornato.
+- **Lavoro in corso: domande doppie** sul branch `retrieval/domande-doppie` (solo locale, da `main` `b36fdc7`):
+  - design approvato: `retrieval/docs/2026-12-15-domande-doppie-design.md` (`57b8cda`);
+  - piano scritto, **da far approvare a Diego**: `retrieval/docs/2026-12-15-domande-doppie-piano.md` (`98c9326`),
+    5 Task, executing-plans in sessione con pausa alla fine di ogni Task. Nessun Task iniziato, nessun ledger.
+  - In breve: il 7B (variabili `LLM_*` che `mcp_server` vede già da `.env`) giudica ogni domanda; se è doppia, una
+    ricerca per parte, k posti a turno, poi ordine per punteggio (contratto invariato); ripiego sulla ricerca di oggi.
+    Accesa nella demo **solo se** passa il criterio del design (copertura delle 12 doppie +2 entro i primi 3; singole
+    non peggiori di un caso; al massimo ~10 s in più).
 - Suite **486 passed, 5 skipped**.
-- **Domande doppie** (prova del 15/12, numeri in `sessioni.md`, 43ª sessione): con una domanda doppia l'agente
-  spesso **non cerca** (2 su 3) e mette filtri `titolo` sbagliati; `cerca_normativa` con la domanda intera copre
-  tutte e due le parti in 1 caso su 3. Il lavoro "due ricerche" si fa **in un'altra chat** (prompt in fondo).
-- **Accesi**: tutto il sistema in Docker (`app`, `agent`, `mcp_server`, `qdrant`) e in LM Studio
-  `qwen2.5-7b-instruct-1m` e `text-embedding-bge-m3` (Diego: lasciarli accesi). Il container
-  `prenotazioni_campi-db-1` non è di questo progetto: non toccarlo.
+- **Federica**: 5 commit di documenti su `agent/integrazione` (rapporto di valutazione quasi completo, README),
+  senza PR. **Decisione di Diego: non toccarli e non scriverle.** Il codice dell'agente è congelato.
+- **Accesi**: sistema Docker (`app`, `agent`, `mcp_server`, `qdrant`) e in LM Studio `qwen2.5-7b-instruct-1m` e
+  `text-embedding-bge-m3`. Il container `prenotazioni_campi-db-1` non è di questo progetto: non toccarlo.
 
 ## Branch e PR
 
 | Branch | Cosa contiene | Stato |
 |---|---|---|
-| **`retrieval/riscrittura-query`** | riscrittura (spenta), misure, §8.3, revisione e correzioni (`6c37a5c`), handoff | solo locale, **pronto per la PR** |
-| `retrieval/chiusura-valutazione` | unito con la PR #14 | locale, cancellabile |
-| `prova/agente-locale` | worktree `../prova-agente` in detached HEAD su `788f1c0` | solo locale, da cancellare (Diego) |
-| `main` | tutto, PR #13–#17 unite | `49cf6b4` (il `main` locale `b7352f8` è indietro: `git pull` se serve) |
+| **`retrieval/domande-doppie`** | design e piano delle domande doppie | solo locale, **in corso** |
+| `retrieval/riscrittura-query` | unito con la PR #18 | locale e remoto, cancellabile |
+| `retrieval/chiusura-valutazione`, `docs/readme-ingestion`, `app/mock-interfaccia` | uniti | locali, cancellabili |
+| `prova/agente-locale` | worktree `../prova-agente` in detached HEAD su `788f1c0` | solo locale, da decidere (Diego) |
+| `main` | tutto, PR #13–#19 unite | `b36fdc7` |
 
-Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/12).
+Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/12). Nessuna PR aperta.
 
 ## Cose da fare, in ordine
 
-1. **Finishing di `retrieval/riscrittura-query`** (finishing-a-development-branch): **push e PR verso `main` solo
-   con il sì di Diego**. Nella PR scrivere chiaramente che con le variabili `RISCRITTURA_*` assenti
-   `cerca_normativa` è identica a `main` (nessuna variabile nuova nel Compose, contratto invariato). Poi cancellare
-   `.superpowers/sdd/2026-12-15-riscrittura-query-piano/`.
-2. **Prova delle domande doppie**: chiedere a Diego se salvarla nel repository (`retrieval/valutazione/risultati/`
-   e un paragrafo in `valutazione-ricerca.md`) o lasciarla nello scratchpad. Gli script stanno in
-   `C:\Users\diegorosiglioni\AppData\Local\Temp\claude\s\598737650478\scratchpad\` (`domande_doppie.py`,
-   `ricerca_doppie.py`, `domande_doppie.json`, `confronto.json`) e possono sparire: i numeri sono in `sessioni.md`.
-3. **Rapporto di valutazione** `docs/rapporto_valutazione.md`: è ancora lo scheletro (una sola riga del retrieval,
-   il carrello). Mettere i limiti del retrieval da `valutazione-ricerca.md` §9, più il **limite delle domande
-   doppie** (1 su 3 coperta con una query) come sviluppo futuro (file condiviso, PR). Requisito 62.
-4. **Messaggio a Federica** (testo da mostrare prima a Diego; **non mandato**): 16 domande su 30 senza ricerca,
-   `k=3` in 12 chiamate su 14 (E25-u perso), "non cita" (E02-u, E16-u), D07 senza ricerca; **nuovo**: con le
-   domande doppie il modello non cerca e cita a memoria (il ripiego non scatta se ci sono citazioni), alla
-   correzione scrive "cerca_normativa" nel testo, filtri `titolo` sbagliati ("III", "X"), `registro_formazione`
-   con un dipendente inventato ("D007"). Proposte (decide lei): cercare sempre prima di rispondere, togliere i filtri
-   non nominati dall'utente. Riscrittura spenta: nessuna variabile da aggiungere a `mcp_server`.
-5. **Decisione aperta**: spuntare le righe 13, 24, 25, 31 e 60 di `docs/requisiti.md` (file condiviso).
-6. Worktree di prova e branch locali uniti: tenerli o toglierli (Diego).
-7. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
+1. **Approvazione del piano** delle domande doppie da parte di Diego, poi executing-plans:
+   - **Task 1**: 12 domande doppie (Diego approva le domande **prima** che si leggano i frammenti, poi gli attesi);
+   - Task 2 `divisione.py`; Task 3 `cerca_normativa`; Task 4 valutazione; Task 5 misure e **decisione di Diego**.
+2. Revisione finale e finishing del branch: push e PR **solo con il sì di Diego**.
+3. Pulizia locale (Diego decide): worktree `../prova-agente` e branch uniti; ledger
+   `.superpowers/sdd/2026-12-15-valutazione-estesa-piano/` (di un piano chiuso).
+4. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
 
 ## Minori rimandati (aperti)
 
@@ -132,6 +121,11 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
   `git merge-tree --write-tree origin/main <branch>`.
 - **Normattiva**: `curl -sL -A "Mozilla/5.0" "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~artN"`.
   Molte richieste solo con l'ok di Diego.
+- **`env_file: .env`**: `mcp_server` e `agent` leggono tutto `.env`; una variabile già nel file (es. `LLM_BASE_URL`)
+  arriva anche a `cerca_normativa` senza toccare il Compose.
+- **Prova dentro il container**: `docker compose exec -T mcp_server python - < script.py` (script nello scratchpad)
+  esegue `cerca_normativa` con le variabili vere del container.
+- **Rapporto di valutazione**: la versione vera è quella di Federica su `agent/integrazione`, non lo scheletro su `main`.
 
 ## Come lavorare con Diego
 
@@ -144,54 +138,20 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
   "si continua" non basta).
 - Comandi: `.venv/Scripts/python -m pytest retrieval/tests -q`. Script Python in un file `.py` con `newline="\n"`,
   **mai** in un heredoc.
-- **Due chat in parallelo** (questa e quella delle domande doppie): l'HANDOFF è uno solo, chiuderle una alla volta
-  con `/chiudi-sessione` e rileggere l'HANDOFF prima di riscriverlo.
 
 ## Prompt per ripartire (da incollare all'inizio della prossima sessione)
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md.
-Branch retrieval/riscrittura-query (solo locale, da main 49cf6b4), HEAD con le correzioni della revisione 6c37a5c.
-Consegna 16/12. Fai git fetch e dimmi in breve se ci sono novità su main.
-La riscrittura della query è eseguita, misurata, SPENTA e revisionata (subagente: Ready to merge = Yes, Minor 1-3
-corretti, ledger .superpowers/sdd/2026-12-15-riscrittura-query-piano/progress.md). Non rifare niente.
-1. finishing-a-development-branch: mostrami il testo della PR (deve dire che con le variabili RISCRITTURA_* assenti
-   cerca_normativa è identica a main); push e PR solo con il mio sì.
-2. Chiedimi se salvare nel repository la prova delle domande doppie del 15/12 (numeri in sessioni.md, 43ª sessione).
-3. Rapporto di valutazione (limiti del retrieval, anche le domande doppie come sviluppo futuro).
-4. Messaggio a Federica (mostrami il testo prima), con le osservazioni nuove sull'agente.
-Il lavoro "due ricerche per una domanda doppia" si fa in un'altra chat (prompt nell'HANDOFF): qui non toccarlo.
-I servizi sono accesi: chiedimi se spegnerli. Le domande di verifica le facciamo tutte alla fine del progetto.
+Branch retrieval/domande-doppie (solo locale, da main b36fdc7), HEAD dopo 98c9326 (design e piano). Consegna 16/12.
+Fai git fetch e dimmi in breve se ci sono novità su main o PR nuove.
+Lavoro: domande doppie in cerca_normativa. Design approvato: retrieval/docs/2026-12-15-domande-doppie-design.md.
+Piano: retrieval/docs/2026-12-15-domande-doppie-piano.md (5 Task), NON ancora approvato: riassumimelo in breve e
+chiedimi l'approvazione. Poi executing-plans in sessione (niente subagenti), TDD, pausa alla fine di ogni Task.
+Task 1: scrivi le 12 domande doppie e mostramele PRIMA di leggere i frammenti; gli attesi dopo, con una seconda
+approvazione. Il criterio di misura è fissato nel design: non cambiarlo.
+Servono accesi LM Studio (qwen2.5-7b-instruct-1m e text-embedding-bge-m3) e Qdrant: controlla.
+Push e PR solo con il mio sì. Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md, sessioni.md e CLAUDE.local.md.
-```
-
-## Prompt per la chat delle domande doppie (lavoro separato, da incollare in una chat nuova, non `/riprendi`)
-
-```text
-Lavoro nuovo sulla mia parte (Documenti e retrieval): due ricerche quando una domanda ne contiene due.
-Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md (solo per il contesto: il suo "Prompt per ripartire" NON
-va eseguito in questa chat). Consegna 16/12: è uno sviluppo che faccio solo se la misura dice che migliora.
-
-Da dove parto: il branch retrieval/riscrittura-query (commit 6c37a5c, 486 passed, 5 skipped) contiene
-retrieval/riscrittura.py e _cerca_piu in search.py, che questo lavoro riusa; non è ancora su main. Chiedimi se
-partire da lì con un branch nuovo (retrieval/domande-doppie) o aspettare che la sua PR sia unita.
-
-Cosa ho visto il 15/12: retrieval/docs/sessioni.md, 43ª sessione, "Prova sulle domande doppie" (script nello
-scratchpad della chat precedente, C:\Users\diegorosiglioni\AppData\Local\Temp\claude\s\598737650478\scratchpad\,
-domande_doppie.py e ricerca_doppie.py: rifalli se non ci sono più). In breve: la domanda doppia intera copre le
-due parti in 1 caso su 3, le metà da sole vanno bene; nei nostri casi (casi.py) le domande doppie sono 4 e in tutte
-la seconda parte dipende dalla prima, quindi il taglio sui "?" non basta; l'agente (non è mio, resta questo)
-spesso non chiama cerca_normativa, e quando lo fa la query è la domanda intera dell'utente.
-
-Idee di partenza (da discutere nel brainstorming, NON decise): la domanda intera si cerca sempre e le parti si
-aggiungono; parti scritte dal modello solo se la domanda è davvero doppia (tetto ai token, ripiego sulla domanda
-intera); fusione a turno invece della RRF, così punteggio resta un coseno e il contratto §1 non cambia; spenta o
-accesa per predefinito da decidere. Perché la riscrittura è stata spenta: §8.3 di valutazione-ricerca.md.
-
-Come lavoriamo: superpowers in sessione (niente subagenti se non li chiedo): brainstorming prima di ogni scelta,
-writing-plans, executing-plans con pausa alla fine di ogni Task, TDD, misura con il criterio fissato PRIMA
-(casi fissi, 30 estesi e un insieme di domande doppie con l'articolo atteso per ogni parte, misura "copertura").
-Spiegami prima cosa e perché, con le alternative scartate. Push e PR solo con il mio sì esplicito.
-Le domande di verifica tutte alla fine del progetto.
 ```

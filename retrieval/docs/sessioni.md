@@ -4,6 +4,53 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantaquattresima sessione (15/12): PR #18 e #19 unite, design e piano delle domande doppie
+
+**Novità della repo**: Federica ha 5 commit nuovi su `agent/integrazione` (15/12 16:35, senza PR): README radice,
+`docs/rapporto_valutazione.md` quasi completo (casi del 15/12, modello, parametri, più di 20 limiti, §6.3 con gli
+esiti vuoti) e i risultati dei casi. Nel rapporto scrive che il codice dell'agente è **congelato**.
+`agent/tempi-e-scadenze` è già contenuto in `main`.
+
+**Fatto**:
+- **PR #18** (riscrittura della query, spenta) aperta e **unita** (`a59a987`). Dentro c'è anche la **prova delle
+  domande doppie** (`18105ca`): `retrieval/valutazione/domande_doppie_ricerca.py` e `domande_doppie_agente.py`,
+  risultati `2026-12-15-domande-doppie-*.json`, §8.4 di `valutazione-ricerca.md`, una riga nel §9 e il README. La
+  ricerca diretta è stata rieseguita per salvarne l'output: stessi numeri del 15/12 (1 doppia su 3 coperta). Le
+  risposte dell'agente salvate hanno ancora l'avvertenza: immagine del container delle 09:29, prima delle PR #16/#17.
+- **PR #19** (`docs/requisiti.md`, righe 13, 24, 25, 31, 60 spuntate) **unita** (`b36fdc7`). Verifica dentro il
+  container `mcp_server`: ricerca, filtri per titolo e allegato, `FILTRO_NON_VALIDO`, `NESSUN_RISULTATO`.
+- Ledger `.superpowers/sdd/2026-12-15-riscrittura-query-piano/` cancellato.
+- **Domande doppie**: brainstorming, design (`57b8cda`, `retrieval/docs/2026-12-15-domande-doppie-design.md`) e piano
+  (`98c9326`, `...-domande-doppie-piano.md`, 5 Task) sul branch nuovo `retrieval/domande-doppie` (da `main`
+  `b36fdc7`, solo locale).
+
+**Scoperte**:
+- `mcp_server` legge tutto `.env` (`env_file: .env`): vede già `LLM_BASE_URL` e `LLM_MODEL`. Una chiamata al modello
+  dentro `cerca_normativa` si può accendere nella demo **senza** toccare il Compose (la riscrittura usava variabili
+  sue per scelta).
+- Nel container "ricetta della carbonara" e una stringa senza senso passano la soglia 0,35 (5 risultati): già noto
+  (§5, fuori tema 0,33–0,41), nella demo li rifiuta l'agente.
+- `agent/domande.py` (`testo_domanda`): se l'ultima domanda ha meno di 4 parole l'agente passa la precedente più
+  l'ultima. Con la divisione potrebbe sembrare una domanda doppia (rischio nel design).
+
+**Decisioni di Diego**:
+- niente righe nel rapporto di valutazione e **niente messaggio a Federica** ("andiamo noi avanti");
+- il branch di Federica non si tocca;
+- domande doppie: **il modello giudica ogni domanda** (approccio A; scartati B "filtro a regole + modello" e C "solo
+  regole", che non completa "Ogni quanto?");
+- **al massimo k risultati** (non k per parte: contratto, 10–40 s di lettura in più per il 7B su CPU, contesto 8192);
+- **criterio** fissato prima: copertura delle 12 doppie entro i primi 3 almeno +2; sulle singole al massimo 1 caso in
+  meno nei primi 5 e MRR non peggiore del valore di un caso, su ogni misura; tempo al massimo ~10 s in più;
+- design approvato ("sì, approvo il design"). **Piano scritto, non ancora approvato.**
+
+**Scelte di Claude nel design** (presentate a Diego): con una domanda doppia si cercano solo le parti (non la
+domanda intera); scelta strettamente a turno poi ordine per punteggio (contratto §1 invariato); al massimo 3 parti;
+interruttore facoltativo `RETRIEVAL_DIVIDI_DOMANDE=0`; `max_tokens` ~150 e timeout ~20 s; divisione non usata con
+reranker o riscrittura accesi. Nel piano: nella misura la lista resta nell'ordine dei turni, così i primi k sono quelli
+che riceverebbe l'agente.
+
+**Resta**: approvazione del piano, poi Task 1 (12 domande, due approvazioni di Diego).
+
 ## Quarantatreesima sessione (15/12): revisione finale della riscrittura, prova sulle domande doppie
 
 **Novità della repo**: nessuna (`origin/main` = `49cf6b4`; il `main` locale `b7352f8` è indietro di 4 commit, ma è

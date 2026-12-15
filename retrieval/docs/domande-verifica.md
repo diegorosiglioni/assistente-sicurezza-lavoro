@@ -287,3 +287,13 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - perché una fusione a turno lascerebbe `punteggio` un coseno, mentre la RRF no;
   - perché le ripetizioni identiche con un modello a temperatura 0 non bastano a dire che il risultato è
     "giusto", e perché serviva il confronto con le metà.
+- **domande doppie: design** (quarantaquattresima sessione):
+  - perché la divisione con le regole sui "?" non basta nei nostri casi, e che cosa sa fare il modello in più;
+  - perché la chiamata al modello dentro `cerca_normativa` si può accendere nella demo senza toccare il Compose
+    (`env_file: .env`);
+  - perché si restituiscono al massimo k risultati e non k per parte (contratto, token da leggere per il 7B su CPU);
+  - come funziona la scelta a turno con k=3 e due parti, e perché dopo si riordina per punteggio;
+  - perché con una domanda doppia non si cerca anche la domanda intera;
+  - perché nella misura la lista resta nell'ordine dei turni e non per punteggio;
+  - perché il criterio si fissa prima della misura e perché le 12 domande si scrivono prima di leggere i frammenti;
+  - quale rischio porta `testo_domanda` dell'agente (domanda precedente più una corta) alla divisione.
