@@ -33,8 +33,10 @@ Avvio dell'agente finto e dell'app: vedi `app/README.md`, sezione "Prova con l'a
 | A15 | Scrivere **risposta lunga** | la conversazione scorre fino in fondo; 5 fonti e 4 strumenti | [ ] |
 | A16 | Spegnere l'agente finto e scrivere | "Impossibile contattare l'agente"; `/api/health` risponde `agente:false` | [ ] |
 | A17 | Riavviare l'app (stesso `CONVERSAZIONI_DB_PATH`) e ricaricare la pagina | le conversazioni ci sono ancora e si apre la più recente | [ ] |
-| A18 | Premere × su una conversazione | chiede conferma; dopo la conferma sparisce con i suoi messaggi | [ ] |
-| A19 | Finestra stretta (circa 400 px) | la pagina resta leggibile e utilizzabile | [ ] |
+| A18 | Premere l'icona del cestino su una conversazione | chiede conferma; dopo la conferma sparisce con i suoi messaggi | [ ] |
+| A19 | Finestra stretta (circa 400 px) | l'elenco si nasconde; il pulsante ☰ lo apre, il velo o Esc lo chiudono; la pagina resta leggibile e utilizzabile | [ ] |
+| A20 | Premere ✎ su una conversazione e scrivere un nuovo nome | il titolo cambia nell'elenco (e in alto se è aperta) senza cambiare l'ordine; un nome vuoto non cambia nulla | [ ] |
+| A21 | Rinominare una conversazione nuova e poi scriverci il primo messaggio | il titolo scelto resta, non diventa l'inizio del messaggio | [ ] |
 
 ## Parte B – Domande per l'agente
 
