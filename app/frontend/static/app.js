@@ -52,8 +52,18 @@ async function caricaElenco() {
     data.textContent = formattaData(c.aggiornata_il);
     descrizione.append(nome, data);
 
+    const rinomina = document.createElement("button");
+    rinomina.className = "azione";
+    rinomina.type = "button";
+    rinomina.title = "Rinomina conversazione";
+    rinomina.textContent = "✎";
+    rinomina.addEventListener("click", (evento) => {
+      evento.stopPropagation(); // come per l'eliminazione: non aprire la conversazione
+      eseguiConAvviso(() => rinominaConversazione(c.id, c.titolo));
+    });
+
     const elimina = document.createElement("button");
-    elimina.className = "elimina";
+    elimina.className = "azione";
     elimina.type = "button";
     elimina.title = "Elimina conversazione";
     elimina.textContent = "×";
@@ -62,7 +72,7 @@ async function caricaElenco() {
       eseguiConAvviso(() => eliminaConversazione(c.id));
     });
 
-    li.append(descrizione, elimina);
+    li.append(descrizione, rinomina, elimina);
     li.addEventListener("click", () => eseguiConAvviso(() => apriConversazione(c.id)));
     elenco.append(li);
   }
@@ -83,6 +93,16 @@ async function apriConversazione(id) {
 async function nuovaConversazione() {
   const nuova = await api("POST", "/conversazioni");
   await apriConversazione(nuova.id);
+}
+
+async function rinominaConversazione(id, titoloAttuale) {
+  const nuovo = prompt("Nuovo nome della conversazione:", titoloAttuale);
+  if (nuovo === null) return; // annullato
+  const pulito = nuovo.trim().slice(0, 100); // stesse regole del back-end
+  if (!pulito || pulito === titoloAttuale) return;
+  await api("PATCH", "/conversazioni/" + id, { titolo: pulito });
+  if (id === idAperta) titolo.textContent = pulito;
+  await caricaElenco();
 }
 
 async function eliminaConversazione(id) {

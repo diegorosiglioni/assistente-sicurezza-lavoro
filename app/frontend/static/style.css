@@ -43,7 +43,7 @@ aside {
 #elenco .testo { flex: 1; min-width: 0; }
 #elenco .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #elenco .data { font-size: 0.75rem; opacity: 0.75; }
-#elenco .elimina { border: none; background: none; color: inherit; font-size: 1.1rem; cursor: pointer; }
+#elenco .azione { border: none; background: none; color: inherit; font-size: 1.1rem; cursor: pointer; }
 
 /* Colonna destra: conversazione aperta */
 main {

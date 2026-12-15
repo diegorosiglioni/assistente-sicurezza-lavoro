@@ -9,8 +9,14 @@ from sqlalchemy.orm import Session
 from app.client_agente import AgenteNonDisponibile, chiama_agente, stato_agente
 from app.config import FRONTEND_DIR
 from app.db import Base, engine, get_db
-from app.modelli import Conversazione, Messaggio, adesso
-from app.schemi import ConversazioneBreve, ConversazioneCompleta, MessaggioOut, NuovoMessaggio
+from app.modelli import TITOLO_PREDEFINITO, Conversazione, Messaggio, adesso
+from app.schemi import (
+    ConversazioneBreve,
+    ConversazioneCompleta,
+    MessaggioOut,
+    NuovoMessaggio,
+    NuovoTitolo,
+)
 
 
 @asynccontextmanager
@@ -55,6 +61,16 @@ def dettaglio_conversazione(id: int, db: Session = Depends(get_db)):
     return trova_conversazione(db, id)
 
 
+@app.patch("/api/conversazioni/{id}", response_model=ConversazioneBreve)
+def rinomina_conversazione(id: int, nuovo: NuovoTitolo, db: Session = Depends(get_db)):
+    # aggiornata_il non cambia: rinominare non sposta la conversazione in cima all'elenco.
+    conversazione = trova_conversazione(db, id)
+    conversazione.titolo = nuovo.titolo
+    db.commit()
+    db.refresh(conversazione)
+    return conversazione
+
+
 @app.delete("/api/conversazioni/{id}", status_code=204)
 def elimina_conversazione(id: int, db: Session = Depends(get_db)):
     db.delete(trova_conversazione(db, id))
@@ -73,7 +89,8 @@ def invia_messaggio(id: int, nuovo: NuovoMessaggio, db: Session = Depends(get_db
     ]
     messaggi.append({"ruolo": "utente", "contenuto": nuovo.testo})
 
-    if not conversazione.messaggi:
+    # Titolo automatico dal primo messaggio, ma solo se l'utente non l'ha già rinominata.
+    if not conversazione.messaggi and conversazione.titolo == TITOLO_PREDEFINITO:
         conversazione.titolo = nuovo.testo[:50]
     utente = Messaggio(conversazione=conversazione, ruolo="user", contenuto=nuovo.testo)
     db.add(utente)

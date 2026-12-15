@@ -7,6 +7,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
 
+TITOLO_PREDEFINITO = "Nuova conversazione"
+
+
 def adesso():
     return datetime.now(timezone.utc)
 
@@ -15,7 +18,7 @@ class Conversazione(Base):
     __tablename__ = "conversazioni"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    titolo: Mapped[str] = mapped_column(String(100), default="Nuova conversazione")
+    titolo: Mapped[str] = mapped_column(String(100), default=TITOLO_PREDEFINITO)
     creata_il: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=adesso)
     aggiornata_il: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=adesso)
 
