@@ -103,3 +103,4 @@ main {
 #modulo { display: flex; gap: 8px; }
 #testo { flex: 1; padding: 8px; font: inherit; resize: vertical; }
 #invia { padding: 0 20px; font-size: 1rem; cursor: pointer; }
+#avvertenza { margin: 6px 0 0; font-size: 0.75rem; color: #666; text-align: center; }
