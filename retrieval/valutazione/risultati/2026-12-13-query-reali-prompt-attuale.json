@@ -1,0 +1,211 @@
+{
+  "intestazione": {
+    "data": "2026-12-13",
+    "commit": "e89177c",
+    "nome": "prompt-attuale",
+    "agente": "http://127.0.0.1:8002"
+  },
+  "casi": [
+    {
+      "codice": "D01-u",
+      "domanda": "Quali sono gli obblighi del datore di lavoro che non può delegare?",
+      "chiamate": [
+        {
+          "query": "Quali sono gli obblighi del datore di lavoro che non può delegare?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Quali sono gli obblighi del datore di lavoro che non può delegare?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 69.54671500000404
+    },
+    {
+      "codice": "D02-u",
+      "domanda": "Cosa deve contenere il documento di valutazione dei rischi?",
+      "chiamate": [
+        {
+          "query": "valutazione rischi",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "valutazione rischi",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 58.969688500015764
+    },
+    {
+      "codice": "D03-u",
+      "domanda": "Quando il lavoratore deve usare i DPI?",
+      "chiamate": [
+        {
+          "query": "dispositivi di protezione individuale",
+          "titolo": null,
+          "allegato": null,
+          "k": null,
+          "esito": "ok",
+          "argomenti": {
+            "query": "dispositivi di protezione individuale"
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 52.71339709998574
+    },
+    {
+      "codice": "D04-u",
+      "domanda": "Il dipendente Bianchi può continuare a utilizzare il carrello elevatore? Quali obblighi di formazione prevede la norma per questa attrezzatura?",
+      "chiamate": [
+        {
+          "query": "carrello",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "carrello",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 50.25278030001209
+    },
+    {
+      "codice": "D05-u",
+      "domanda": "Bianchi ha la formazione giusta per la sua mansione secondo il decreto?",
+      "chiamate": [
+        {
+          "query": "Bianchi ha la formazione giusta per la sua mansione secondo il decreto?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Bianchi ha la formazione giusta per la sua mansione secondo il decreto?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 78.13846459999331
+    },
+    {
+      "codice": "D06-u",
+      "domanda": "Quante ore di formazione servono per il carrello elevatore?",
+      "chiamate": [
+        {
+          "query": "carrello elevatore formazione",
+          "titolo": null,
+          "allegato": null,
+          "k": null,
+          "esito": "ok",
+          "argomenti": {
+            "query": "carrello elevatore formazione"
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 47.191129599988926
+    },
+    {
+      "codice": "D07-u",
+      "domanda": "Chi deve nominare il medico competente?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 10.948971700010588
+    },
+    {
+      "codice": "D08-u",
+      "domanda": "In officina c'è molto rumore, cosa deve fare l'azienda?",
+      "chiamate": [
+        {
+          "query": "rumori",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "rumori",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 44.7901568999805
+    },
+    {
+      "codice": "D09-u",
+      "domanda": "Chi salda in officina respira i fumi: cosa prevede la legge?",
+      "chiamate": [
+        {
+          "query": "fumi",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "fumi",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 41.18173949999618
+    },
+    {
+      "codice": "D10-u",
+      "domanda": "Gli operai usano smerigliatrici e trapani tutto il giorno, ci sono limiti per le vibrazioni?",
+      "chiamate": [
+        {
+          "query": "vibrazioni",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "vibrazioni",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 51.817327299999306
+    },
+    {
+      "codice": "D11-u",
+      "domanda": "Le macchine dell'officina vanno controllate? Ogni quanto?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 13.110307199996896
+    },
+    {
+      "codice": "D12-u",
+      "domanda": "Quanto devono essere alti i locali di un'officina?",
+      "chiamate": [
+        {
+          "query": "altezza locali officina",
+          "titolo": null,
+          "allegato": null,
+          "k": null,
+          "esito": "ok",
+          "argomenti": {
+            "query": "altezza locali officina"
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 45.620919800014235
+    }
+  ]
+}

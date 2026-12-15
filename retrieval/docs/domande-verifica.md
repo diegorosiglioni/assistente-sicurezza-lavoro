@@ -185,3 +185,56 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   GitHub e come si verifica in locale che una PR (la #7) non ha conflitti con `main`; perché il commento con la
   richiesta di revisione va su una sola PR e cita anche la #4; perché il piano di riserva ("unite senza
   revisione") va scritto prima e non dopo il merge.
+- **soglia definitiva, versioni fissate e riallineamento** (trentacinquesima sessione): perché la soglia si applica
+  a ogni frammento e quando diventa `vuoto`; perché "accordo Stato-Regioni del 2025" ha lo stesso punteggio di una
+  domanda vera (Allegato XXI, l'anno che l'embedding non pesa) e perché la soglia non la può scartare; perché
+  "art. 2087 del codice civile" arriva a 0,44 (somiglianza di parole); perché i confronti di punteggio si fanno a
+  parità di forma (utente con utente, agente con agente); perché 0,42 lascerebbe solo 2 centesimi di margine e
+  perché perdere un passaggio giusto costa più di uno debole; perché lo 0,45 sul branch non arrivava in `main`
+  (copia vecchia di un file condiviso che la PR non tocca) e come lo si verifica con `git merge-tree`; perché
+  fissare le versioni (`==`) e non lasciare `>=`, e perché si ricostruisce anche l'immagine di `ingest`; perché
+  il push va fatto prima del merge; cosa fanno `git pull --ff-only` e `git branch -d` (e perché rifiuta un branch
+  non unito); come si verifica che un branch a pila non abbia lavoro fuori da `main` (`git log --no-merges
+  origin/main..<branch>`); perché dopo il merge il lavoro nuovo parte da un branch nuovo e non da `main`.
+- **commento della fase 4 e pulizia** (trentaseiesima sessione): perché il guadagno del reranker nella forma utente
+  (MRR +0,15) è "vero" e quello nella forma agente (+0,065) no, con 12 casi; perché il reranker non può fare meglio
+  di "tutti gli attesi tra i 50 nei primi 5" e cosa resta fuori (D06, D09-u); perché i voti del reranker sono
+  bassi sulle domande colloquiali anche con il frammento giusto in cima, e perché per questo non c'è una soglia sui
+  voti; perché la soglia sul coseno vale anche con il reranker acceso (si applica prima del riordino); perché il
+  criterio di una decisione conviene fissarlo prima di vedere la misura (come la regola 1 per gli attesi); perché
+  le sezioni nuove sono state inserite senza rinumerare quelle citate altrove; perché prima di cancellare un
+  registro ignorato da Git si copiano i minori ancora aperti.
+- **query reali con l'agente lanciato da noi** (trentasettesima sessione): perché la misura va fatta con lo stesso
+  modello della demo (qwen 7B) e non con un gemma già scaricato; cosa fa un `git worktree` e perché permette di
+  far girare il codice di Federica senza toccare il proprio branch né il suo; perché `docker compose -p` e
+  `--no-deps` evitano un secondo Qdrant; perché `query_reali` usa solo i 12 casi coperti in forma utente; cosa
+  vuol dire "—" nella colonna Posizione e perché in quei casi nessun reranker può aiutare; perché conta il `k`
+  chiesto dal modello (3) più del "primi 5"; perché l'MRR delle query reali (0,234) è più basso sia della forma
+  utente (0,448) sia della forma agente (0,688), e cosa dice questo sulla leva del prompt; perché +1 caso e +0,07
+  di MRR non bastano a giustificare il reranker; perché una sola raccolta è un limite (il modello non scrive
+  sempre la stessa query).
+- **validazione notturna e agente nuovo** (trentottesima sessione):
+  - perché rifare l'ingestion da capo (`--ricrea`) e la valutazione dà posizioni identiche: embedding
+    deterministici, stessi frammenti, stessi id;
+  - che differenza c'è tra "entro il k", "restituito con soglia" e "nei primi 5", e perché con il reranker la soglia
+    sul coseno può togliere un atteso **prima** del riordino;
+  - perché con l'agente che passa la domanda intera l'MRR (0,433) si avvicina alla forma utente (0,448), e perché
+    il distacco è più grande con il reranker (D07 e D11 senza ricerca);
+  - perché una soglia confrontata sul punteggio arrotondato vale ~0,345 e non 0,35;
+  - perché un timeout del client più corto di quello dell'agente fa perdere le ricerche fatte davvero;
+  - perché i 5 test del sistema vero si saltano senza servizi e come si fanno girare;
+  - cosa controllano ruff (`F`, `E9`) e mypy, e perché molti errori di mypy sono "rumore".
+- **valutazione estesa e "dove si ferma ogni domanda"** (trentanovesima sessione):
+  - quali sono i tre passi di una domanda (l'agente decide se cercare e con che k, la ricerca restituisce, l'agente
+    cita) e di chi è ciascuno; perché sui 12 casi la maggior parte delle perdite è dell'agente;
+  - perché per giudicare la ricerca serve la "ricerca forzata" sulla domanda dell'utente anche quando l'agente non
+    cerca;
+  - perché D09 ("chi salda respira i fumi") non trova l'art. 223 mentre D09-a sì, e perché un dizionario di
+    sinonimi scritto guardando i casi renderebbe i numeri disonesti;
+  - perché D06 non si può risolvere con la ricerca (le ore non sono nel decreto);
+  - perché con 30 casi un caso vale ~0,033 di MRR e con 12 ~0,08;
+  - perché gli attesi si fissano leggendo il testo dei frammenti **prima** della ricerca, e perché attesi "larghi"
+    (un articolo intero) rendono un caso più facile;
+  - come `id_da_fonte` e `citazione` decidono "sì", "parziale" e "no", e perché un allegato citato per intero conta
+    "sì";
+  - che cos'è una prova di mutazione e che cosa ha scoperto qui (k predefinito 50 non preso dai test).

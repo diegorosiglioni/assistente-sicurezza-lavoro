@@ -7,7 +7,8 @@ dei limiti noti per `docs/rapporto_valutazione.md` (file condiviso, più avanti,
 | Misura | File | Ricerca |
 |---|---|---|
 | base (fase 1) | `valutazione/risultati/2026-12-10-base.md` | ricerca di oggi: embedding `bge-m3` + coseno in Qdrant, nessun riordino |
-| reranker (fase 4) | da fare | — |
+| base (fase 4) | `valutazione/risultati/2026-12-11-base.md` | la stessa, rilanciata su `127.0.0.1` per confrontare i tempi (§6) |
+| reranker (fase 4) | `valutazione/risultati/2026-12-11-reranker.md` | gli stessi 50 candidati, riordinati da `bge-reranker-v2-m3` (§7) |
 
 ## 1. Come si è misurato
 
@@ -127,7 +128,7 @@ non c'è.
 
 Il margine di miglioramento nella **posizione** è quindi piccolo, soprattutto nella forma agente. Il reranker può
 aiutare di più sulla **soglia**: i suoi punteggi misurano la pertinenza della coppia domanda–frammento e
-potrebbero separare meglio coperti ed estranei (da verificare nella fase 4).
+potrebbero separare meglio coperti ed estranei (da verificare nella fase 4: non li separano, §7.3).
 
 ## 4. Attesi cambiati prima della misura
 
@@ -235,11 +236,260 @@ indirizzo** (regola 3): conviene rilanciare `--etichetta base` lo stesso giorno 
 revisione finale della fase 1 l'intestazione del file dei risultati riporta anche `embedding_base_url` e
 `qdrant_url`; il file `2026-12-10-base.md`, scritto prima, non li ha.
 
-## 7. Limiti
+**Fatto** (2026-12-11): la misura `base` rilanciata su `127.0.0.1` (`2026-12-11-base.md`, stesso commit `c07f7ec`
+della misura `reranker`, a pochi minuti di distanza) ha posizioni e punteggi **identici** a quella del 10/12 e
+tempi di **672 ms** in media (massimo 847 ms): la stima di ~0,65 s era giusta.
 
-- La **forma agente è una nostra stima** di come riformulerà l'agente di Federica (design §6.1). Quando l'agente
-  funziona, le domande che passa davvero a `cerca_normativa` si possono misurare con lo stesso script.
+## 7. Confronto con il reranker (fase 4, 2026-12-11)
+
+Due misure dello stesso giorno, stesso commit (`c07f7ec`), stessi 31 casi e 50 candidati, tutto su `127.0.0.1`
+(regole 1–3). Cambia solo l'ordine: nella misura `reranker` i 50 candidati del coseno sono riordinati da
+`bge-reranker-v2-m3` (su `llama-server`, Vulkan) e il punteggio è il **voto** del reranker (sigmoide, 0..1).
+
+### 7.1 I numeri
+
+| Forma | | al 1° | primi 5 | primi 20 | primi 50 | MRR |
+|---|---|---|---|---|---|---|
+| utente (12) | base | 4 | 8 | 9 | 10 | 0,448 |
+| | reranker | 5 | **10** | 10 | 10 | **0,600** |
+| agente (12) | base | 7 | 10 | 11 | 11 | 0,688 |
+| | reranker | 8 | 11 | 11 | 11 | 0,753 |
+
+- **Forma utente**: +2 casi nei primi 5 (quelli che vede l'agente con `k=5`) e MRR +0,15, circa due casi: un
+  guadagno vero, sopra il rumore di 0,08 (§1).
+- **Forma agente**: +1 caso nei primi 5 e MRR +0,065, **sotto il rumore**: con 12 casi non si distingue dal caso.
+- In tutte e due le forme il reranker porta nei primi 5 **tutti** gli attesi che erano tra i 50 candidati: è il
+  massimo possibile (§3.6). Restano fuori solo D06 (tutte e due le forme) e D09-u, che il coseno lascia oltre il
+  50° posto.
+
+### 7.2 Caso per caso
+
+| Caso | base | reranker | Note |
+|---|---|---|---|
+| D07-u nomina del medico | 37° | **2°** | 1° `art39_c6` ("può nominare più medici competenti"): pertinente |
+| D03-a uso dei DPI | 17° | **3°** | al 1° resta `art74_c1`, la definizione (§3.3) |
+| D04-u carrello, formazione | 15° | **5°** | entra nei primi 5, all'ultimo posto |
+| D05-u formazione per la mansione | 5° | 2° | |
+| D10-u vibrazioni | 4° | 2° | |
+| D07-a nomina del medico | 5° | 2° | 1° `art39_c6`, come D07-u |
+| D11-u controlli delle macchine | 3° | 1° | |
+| D12-u, D12-a altezza dei locali | 2°, 2° | 1°, 1° | il reranker supera le deroghe (`allIV_p3`) |
+| D03-u uso dei DPI | 1° | 1° | al 1° ora `art75_c1` ("Obbligo di uso"), prima `art77_c2_d` |
+| **D04-a** carrello, formazione | 2° | **5°** | peggiora; 1° `art73_c1_a` (formazione e addestramento per ogni attrezzatura di lavoro): pertinente |
+| **D08-u** rumore | 1° | **2°** | peggiora; 1° `art196_c1` (sorveglianza sanitaria per chi è esposto al rumore): pertinente |
+| D06 durata del corso carrello | — | — | assente come previsto (§3.2); D06-u ora ha al 1° `allXXI_p13` ("8 ore" di aggiornamento, **lavori in quota**): stesso rischio del §3.2 |
+| D09-u fumi di saldatura | — | — | assente come previsto: il coseno lo lascia oltre il 50° |
+
+Gli altri casi (D01, D02, D05-a, D08-a, D09-a, D10-a, D11-a) restano al 1°. Nei due casi che peggiorano il primo
+risultato è comunque pertinente: l'agente riceverebbe un passaggio utile in tutti e due.
+
+Tra le non coperte, **N02** (fumare in ufficio) ha ora al 1° `art237_c1_p1` ("In dette aree è fatto divieto di
+fumare", nelle aree con agenti cancerogeni): ancora estraneo alla domanda, ma più vicino del `allIV_p37` sui "fumi"
+della misura base.
+
+### 7.3 I voti del reranker e la soglia
+
+| | voto massimo |
+|---|---|
+| fuori tema (4) | **0,00** in tutti |
+| non coperti | N01 0,16, N03 0,15, **N02 0,54** |
+| coperti, forma agente | da **0,35** (D09-a) a 1,00 |
+| coperti, forma utente | da **0,02** (D06-u) a 1,00; bassi anche con l'atteso al 1° o al 2°: D11-u 0,04, D05-u 0,05, D12-u 0,10, D08-u 0,13 |
+
+- **Nessuna soglia sui voti separa** coperti ed estranei: N02 (0,54) supera **8 coperti su 12** della forma
+  utente, e sotto 0,15 ci sono coperti con l'atteso al 1° posto (D11-u, D12-u).
+- Il reranker giudica la coppia **domanda così com'è scritta** + frammento: sulle domande colloquiali dà voti bassi
+  anche quando il frammento giusto è in cima. Il voto quindi non dice all'agente "questo passaggio risponde".
+- I fuori tema prendono tutti 0,00 (la soglia sul coseno ne scarta uno solo, F02): una soglia sui voti li
+  scarterebbe tutti, ma sono domande che l'agente non dovrebbe nemmeno cercare (§5), e la stessa soglia
+  scarterebbe anche coperti con l'atteso al 1° posto.
+
+La soglia resta sul coseno, **prima** del riordino (design della fase 3): per questo la decisione del §5 vale anche
+con il reranker acceso.
+
+### 7.4 Tempi
+
+| | medio | massimo |
+|---|---|---|
+| base | **0,67 s** | 0,85 s |
+| reranker | **9,8 s** | 15,3 s |
+
+Circa **15 volte** la ricerca base, quasi tutto per il riordino dei 50 candidati sulla scheda grafica integrata
+(Intel Iris Xe) del portatile di Diego, con in memoria anche un altro modello di LM Studio. Una domanda all'agente
+può fare più ricerche: con il reranker ognuna costa ~10 s in più.
+
+## 8. Query reali dell'agente e decisione sul reranker
+
+### 8.1 Query reali
+
+La forma agente era una nostra stima (§9). Il comando `query_reali` (README, "Query reali dell'agente") fa le domande
+all'agente di Federica, una conversazione per domanda, e misura le ricerche che fa davvero: una raccolta con la
+ricerca base, poi la misura `reranker` sulla stessa raccolta (`--da-file`), così cambia solo l'ordine dei risultati.
+Le misure sono tre:
+
+| | 13/12 | 15/12 notte | 15/12 valutazione estesa |
+|---|---|---|---|
+| agente | `5f884ea` (`agent/tempi-e-scadenze`) | `788f1c0` (PR #13) | `788f1c0` (PR #13) |
+| domande | 12 coperte, forma utente | le stesse 12 | **30 nuove** (`E01-u`…`E30-u`) |
+| un caso vale (MRR) | ~0,08 | ~0,08 | ~0,033 |
+| casi senza ricerca | 2 | 3 | **16** |
+| query uguale alla domanda | 2 su 10 | 8 su 9 | 14 su 14 |
+| atteso entro il k, base → reranker | 3 → 4 | 7 → 8 | 11 → 10 |
+| MRR delle query dell'agente, base → reranker | 0,234 → 0,304 | 0,433 → 0,486 | 0,325 → 0,310 |
+| domanda dell'utente così com'è: primi 5, base → reranker | 8 → 10 | 8 → 10 | 25 → 25 |
+| domanda dell'utente: MRR, base → reranker | 0,448 → 0,600 | 0,448 → 0,600 | 0,710 → 0,690 |
+| fonti | `risultati/2026-12-13-query-reali-prompt-attuale*` | `documento-retrieval.md` §5.5 | `risultati/2026-12-15-query-reali-estesi*`, §8.1.1 |
+
+- **13/12**: il modello scriveva query di 1–3 parole ("carrello", "fumi") e usava `k=3` in 7 chiamate su 10.
+  Avvertenze (`documento-retrieval.md` §5.4): il riepilogo del file conta "nei primi 5" (4 casi), non "entro il k":
+  il 3 è un conteggio a mano; il +D05 del reranker non considera la soglia sul coseno applicata prima del riordino.
+  Dal commit `5bbe91c` di Federica l'agente passa a `cerca_normativa` la domanda dell'utente (o la sua parte
+  normativa): questa misura descrive un comportamento **superato**.
+- **15/12 notte**: con l'agente nuovo le posizioni sono quelle della forma utente quando l'agente cerca; la
+  differenza viene dai casi senza ricerca (D06, D07, D11). Il reranker migliora 4 casi e ne peggiora 1 (D08); cambia
+  "entro il k" solo in D10 (`k=3`). Dettaglio caso per caso nel `documento-retrieval.md` §5.5 (i file grezzi di
+  quella notte non sono nella repo).
+- **15/12 valutazione estesa**: lettura nel §8.1.1.
+
+**Cosa resta, dalle tre misure.**
+
+- La forma agente del §7 **non si presenta più**: l'agente passa la domanda dell'utente. La forma che conta è
+  quella utente.
+- La perdita più grande è dell'**agente**: casi senza ricerca (3 su 12, 16 su 30), `k=3`, fonti che non citano
+  l'atteso ricevuto.
+- Con la domanda dell'utente la ricerca porta l'atteso nei primi 5 in 8 casi su 12 e in 25 su 30.
+
+#### 8.1.1 Valutazione estesa: 30 domande nuove con l'agente vero (2026-12-15)
+
+**Come.** 30 domande nuove `E01-u`…`E30-u` (`casi.py`, `CASI_ESTESI`), in forma utente, con gli attesi scritti
+prima di qualunque ricerca (design `2026-12-15-valutazione-estesa-design.md`). Le domande sono state fatte una volta
+sola all'agente di Federica (`788f1c0`, PR #13, `qwen2.5-7b-instruct-1m`) con la ricerca base; la misura
+`reranker` rilegge la stessa raccolta (`--da-file`): stesse query, cambia solo l'ordine dei risultati. Commit della
+misura `7673a12`; file in `retrieval/valutazione/risultati/2026-12-15-query-reali-estesi{.json,-base.md,-reranker.md}`.
+Con 30 casi **un caso vale 1/30 ≈ 0,033** di MRR (con i 12 casi del §7 valeva 0,08).
+
+**Dove si ferma ogni domanda** (tabella "Dove si ferma ogni domanda" dei due file):
+
+| Passo | base | reranker | di chi è |
+|---|---|---|---|
+| ok (cercato, atteso entro il k, citato) | 9 | 8 | — |
+| non cita (atteso entro il k, citato altro) | 2 | 2 | agente |
+| k troppo piccolo (atteso nei primi 5, oltre il k chiesto) | 1 | 0 | agente |
+| ricerca non trova (atteso oltre il k e oltre il 5°) | 2 | 4 | ricerca |
+| agente non cerca | **16** | **16** | agente |
+| **totale** | 30 | 30 | |
+
+**Gli stessi numeri come misure della ricerca:**
+
+| | base | reranker | differenza |
+|---|---|---|---|
+| atteso entro il k della chiamata | 11 | 10 | −1 caso |
+| query dell'agente: al 1° / nei primi 5 | 8 / 12 | 8 / 10 | 0 / −2 |
+| query dell'agente: MRR | 0,325 | 0,310 | −0,015 |
+| ricerca forzata (domanda dell'utente, tutti i 30): al 1° / nei primi 5 | 18 / 25 | 17 / 25 | −1 / 0 |
+| ricerca forzata: MRR | 0,710 | 0,690 | −0,020 (meno di un caso) |
+
+Le righe della query dell'agente contano anche i 16 casi senza ricerca come mancati, quindi misurano soprattutto
+l'agente. La **ricerca forzata** misura la ricerca da sola, su tutti i casi.
+
+**Cosa è dell'agente** (19 dei 21 casi non "ok" nella base):
+
+- **16 casi su 30 senza nessuna ricerca.** Nei log dell'agente il modello risponde più volte "con
+  `cerca_normativa`" senza averla chiamata; l'agente rifà il giro e in 4 casi dà la risposta fissa. La ricerca
+  forzata da sola li avrebbe trovati nei primi 5 in **13 su 16** (base; 15 su 16 con il reranker): restano fuori
+  E18-u (11°), E20-u (9°) e E30-u (41°).
+- **`k=3`** in 12 delle 14 chiamate (nelle altre 2, E17-u ed E24-u, `k` assente, cioè 5): E25-u (visita agli occhi al
+  videoterminale) è perso per questo, con l'atteso `art176_c1_a` al 4° posto.
+- **Non cita**: E02-u (RSPP, `art32_c2` al 1° posto, `fonti` vuote) ed E16-u (bagni, `allIV_p32` al 2°, cita
+  l'Allegato XIII).
+- **Le query sono la domanda dell'utente**: tutte e 14 le ricerche usano la domanda così com'è (11 riscritte dal
+  codice dell'agente, "query del modello ... sostituita con ...", e 3 ricerche forzate dal codice). La forma agente
+  del §7 quindi non si presenta: la forma che conta è quella **utente**.
+
+**Cosa è della ricerca** (2 casi nella base, E05-u ed E17-u, in tutte e due le misure; con il reranker si
+aggiungono E25-u ed E26-u, vedi sotto):
+
+- **E05-u** ("cosa rischia il datore di lavoro se non fa il DVR?", attesi `art55_c1_a`, `art55_c2`, le sanzioni) ed
+  **E17-u** (macchina con marcatura CE, attesi `art70_c1`, `art70_c2`): l'atteso **non è tra i 50 candidati** del
+  coseno, quindi nessun riordino lo può recuperare. In E05-u la domanda dice "cosa rischia", il decreto dice
+  "è punito con"; è lo stesso problema di parole diverse di D09 (§3).
+
+**Reranker, caso per caso sulla ricerca forzata** (posizione dell'atteso, base → reranker):
+
+| meglio | peggio |
+|---|---|
+| E18-u imbracature 11° → **1°** | E25-u videoterminale 4° → **8°** (esce dai primi 5) |
+| E20-u coordinatore 9° → **5°** (entra nei primi 5) | E26-u sostanze chimiche 2° → **6°** (esce dai primi 5) |
+| E22-u cartelli 2° → 1° | E19-u ponteggio 1° → 2° |
+| E30-u copia del DVR 41° → 27° | E23-u movimentazione 1° → 3° |
+| | E29-u agenti biologici 1° → 2° |
+
+Due casi entrano nei primi 5 e due ne escono: **saldo zero nei primi 5, un caso in meno al 1° posto, MRR −0,02**.
+È diverso dalla fase 4 (§7.1: forma utente +2 nei primi 5 e MRR +0,15 su 12 casi). Su 30 domande nuove il guadagno
+non si ripete.
+
+**Avvertenze per leggere i file:**
+
+- La riga "Forma agente (stessa ricerca): 0 su 30, MRR 0.000" **non ha significato**: i casi estesi non hanno la
+  forma agente.
+- E26-u nella misura `reranker` è "ricerca non trova" ma con citazione "sì": la citazione viene dalla conversazione
+  vera, fatta con la ricerca base; con il reranker l'agente avrebbe ricevuto altri tre passaggi.
+- "Entro il k" e la tabella per passo ignorano la soglia 0,35 (scritto nei file).
+- Una sola raccolta: il modello non è deterministico, rifacendo le domande alcuni casi possono cambiare passo
+  (soprattutto tra "agente non cerca" e gli altri).
+- L'agente è quello della PR #13, non ancora unita.
+
+**Verifiche fatte:** nei log dell'agente 30 richieste e 14 ricerche, come nel file; E14-u, E25-u ed E16-u rifatti a
+mano con `cerca_normativa` (fuori da `query_reali`, base e reranker): posizioni, primo risultato e citazioni
+coincidono; i totali della tabella per passo ricontati a mano.
+
+### 8.2 Decisione sul reranker
+
+**Decisione di Diego (2026-12-15): il reranker resta spento** nella demo e nei container (`RERANK_BASE_URL` non
+impostata), come chiedeva anche Federica. Il codice resta (`retrieval/rerank.py`, spento per predefinito) ed è
+documentato come esperimento (§7, §8.1).
+
+**Criterio** (proposto da Claude il 13/12): acceso solo con **almeno 2 casi in più** e un **MRR più alto di più di
+un caso** (~0,08 su 12 casi, ~0,033 su 30). Applicato a tutti i dati:
+
+| Dati | casi in più | MRR | Il criterio direbbe |
+|---|---|---|---|
+| forma utente, 31 casi (§7.1) | +2 nei primi 5 (8 → 10) | +0,152 | acceso |
+| forma agente, 31 casi (§7.1, nostra stima) | +1 nei primi 5 | +0,065 | spento |
+| query reali del 13/12 (agente superato) | +1 entro il k (3 → 4) | +0,070 | spento |
+| agente vero, 15/12 notte, 12 casi | +1 entro il k (7 → 8) | +0,053 | spento |
+| agente vero, valutazione estesa, 30 casi | −1 entro il k (11 → 10) | −0,015 | spento |
+| domanda dell'utente, valutazione estesa, 30 casi | 0 nei primi 5 (25 → 25) | −0,020 | spento |
+
+**Perché spento:**
+
+- l'unico guadagno sopra il rumore (forma utente, 12 casi) **non si ripete** sulle 30 domande nuove: lì due casi
+  entrano nei primi 5 e due ne escono (§8.1.1);
+- sull'agente vero il guadagno è sotto il valore di un caso (15/12 notte) o negativo (valutazione estesa);
+- le perdite più grandi sono dell'agente (ricerche non fatte, `k=3`) o fuori dai 50 candidati (D06, D09, E05,
+  E17): il reranker non le recupera;
+- costa **~9 s in più a ricerca** (§7.4, `documento-retrieval.md` §5.2);
+- per accenderlo nei container servirebbero un servizio `llama-server` nel Compose (file di Gabriele) e la variabile
+  nel servizio di Federica, a un giorno dalla consegna.
+
+Per riaccenderlo (per esempio per una prova): `llama-server` con il reranker e `RERANK_BASE_URL` (README,
+"Reranker (esperimento)").
+
+## 9. Limiti
+
+- La **forma agente era una nostra stima** di come riformula l'agente di Federica (design §6.1). Misurato con
+  l'agente vero (§8.1): oggi passa la domanda dell'utente, quindi la forma che conta è quella utente. Le misure con
+  l'agente sono una sola raccolta per volta (il modello non è deterministico) e l'agente è quello della PR #13.
 - **Pochi casi** (12 per forma): un caso sposta l'MRR di circa 0,08 e i conteggi di 1 su 12.
 - Gli **attesi** li abbiamo scelti noi: in due casi (§3.4) il primo risultato risponde ma non è tra gli attesi.
 - Non coperti e fuori tema esistono solo in forma utente: per la soglia si confrontano forme diverse.
 - I tempi sono misurati sull'host Windows, non nel container (§6).
+- **Reranker**: provato un solo modello (`bge-reranker-v2-m3`, Q8_0) con un solo numero di candidati (50); la
+  soglia agisce sul coseno prima del riordino, quindi un passaggio può arrivare all'agente con un voto bassissimo
+  (§7.3); un frammento oltre il 50° per coseno resta perso (D06, D09-u); tempi misurati su una scheda grafica
+  integrata con un altro modello caricato (§7.4).
+- **Frammenti-lettera**: nei commi con lettere ogni frammento ripete l'introduzione del comma (scelta del chunking,
+  così ogni lettera si legge da sola). Su domande generiche più lettere dello stesso comma possono occupare più
+  posti tra i primi 5 e togliere spazio ad altri articoli: osservato il 2026-12-13 sulle domande sulla durata dei
+  corsi (art. 37 c.2, lettere a, b, b-bis). Non corretto: cambierebbe il chunking e andrebbero rifatte tutte le
+  misure.

@@ -4,6 +4,210 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Trentanovesima sessione (15/12): valutazione estesa con 30 domande nuove (Task 1–3 di 5)
+
+**Novità della repo**: PR #7 di Gabriele **unita** in `main` il 14/12 (`main` = `09e0251`: interfaccia web, back-end
+conversazioni, agente finto, timeout verso l'agente 300 s; nessun file del retrieval). PR #13 di Federica ancora
+aperta a `788f1c0`, senza risposta al commento di Diego del 14/12 (che **non** contiene D07, D06/D11, D09). Merge di
+`retrieval/chiusura-valutazione` con `origin/main`: pulito.
+
+**Analisi chiesta da Diego** ("con quante domande va a buon fine la ricerca?"), sui 12 casi con l'agente vero:
+
+- passo in cui si ferma ogni domanda (ricerca base): ok D01, D02, D03, D04, D08 (D12 in parte); l'agente non cerca
+  D06, D07, D11; `k=3` con l'atteso al 4° D10; la ricerca non trova D09; l'agente riceve l'atteso e cita altro D05;
+- per la sola ricerca (domanda dell'utente, k=5): 8/12 base, 10/12 reranker (recupera D04 15°→5° e D07 37°→2°);
+- **D09**: l'art. 223 non nomina la saldatura ("saldatura" solo negli allegati); con termini tecnici (D09-a) è 1°;
+- **D06**: le ore del carrello non sono nel decreto (art. 73 c.5 rinvia all'accordo Stato-Regioni): limite;
+- scartati per la ricerca: parole chiave (le parole dell'utente non sono negli attesi), dizionario di sinonimi
+  (tarato sul test), ingestion nuova a un giorno dalla consegna. La "doppia ricerca" (domanda + riformulazione) è
+  rimasta un'idea, non misurata;
+- corpus: c'è tutto il D.Lgs. 81/2008 (321 articoli, 55 allegati, 2.322 frammenti); non gli atti a cui rinvia né le
+  guide INAIL (facoltative): non si aggiungono.
+
+**Decisione di Diego**: misura più precisa con **30 domande nuove** in forma utente (scelte da Claude, approvate),
+tutta la pipeline dell'agente, **ricerca forzata** anche quando l'agente non cerca, base e reranker. La decisione sul
+reranker aspetta questi numeri (proposta di Claude, non confermata: criterio sulla ricerca, non sull'agente).
+
+**Fatto** (design `2026-12-15-valutazione-estesa-design.md`, piano `2026-12-15-valutazione-estesa-piano.md`,
+executing-plans in sessione):
+
+- Task 1 `435bf3b`: `CASI_ESTESI` (E01-u…E30-u) in `casi.py`; attesi fissati leggendo i frammenti, approvati da Diego
+  (tabella con i motivi nei commenti di `casi.py`); 4 test.
+- Task 2 `118b933`: `query_reali --casi fissi|estesi` (predefinito `fissi`), `GRUPPI`, `ATTESA_AGENTE` 300 s; 6 test.
+- Task 3 `3ab8c61`: `Raccolta.fonti` (facoltativo, JSON vecchi leggibili), `estrai_fonti`, `id_da_fonte`,
+  `citazione` (sì/parziale/no/—), `entro_il_k`, `passo`, riga "entro il k della chiamata" e sezione "Dove si ferma
+  ogni domanda"; verificati anche con 3 mutazioni (una sopravvissuta → test aggiunto).
+- Suite: **429 passed, 5 skipped**.
+
+**Ruling** (ledger del piano): passo "argomenti non validi" aggiunto (colpa dell'agente, non della ricerca); due test
+vecchi adattati all'effetto voluto (`fonti=()`, conteggio solo nella sezione "Ricerche").
+
+**Resta**: Task 4 (misura vera, servizi da accendere), Task 5 (lettura in `valutazione-ricerca.md`), poi decisione
+sul reranker e il resto del compito 8.
+
+## Trentottesima sessione (notte 14–15/12): validazione notturna e documento del retrieval
+
+Lavoro notturno senza Diego, su sue istruzioni: nessuna modifica al codice, unico commit ammesso il documento.
+
+**Novità del 14/12** (da Diego, non nell'HANDOFF precedente):
+
+- Federica ha la PR **#13** (`agent/integrazione`, `788f1c0`, codice dell'agente a `6de469e`); Diego l'ha rivista e
+  commentata.
+- Dal commit `5bbe91c` l'agente passa a `cerca_normativa` la **domanda dell'utente**, non la query del modello. Nelle
+  domande combinate passa solo la parte normativa, con k=5; la ricerca forzata usa k=3.
+- La misura del 13/12 (`9259c2b`) descrive quindi un comportamento superato.
+
+**Tre subagenti**, uscite nello scratchpad della sessione (`...\scratchpad\A`, `\B`, `\C`, fuori dalla repo):
+
+- **A, revisione in sola lettura**:
+  - contratto §1: 37 punti rispettati, 0 violati, 2 non verificabili;
+  - bug: 1 di gravità media (`ATTESA_AGENTE` 180 s contro i 240 s dell'agente), 6 bassi (soglia sul punteggio
+    arrotondato, client Qdrant mai chiuso, traceback in `index.py`, percorso assoluto in un risultato versionato,
+    "primi 5" contro il k, `type: ignore` non valido);
+  - ruff: 3 E741 nei test; mypy: 19 errori, tutti rumore;
+  - numeri dei documenti: coincidono con i risultati.
+  - Scoperto che il minore "`query_reali` esce con codice 0" è falso: esce con 1.
+- **B, verifica sul sistema vero**:
+  - suite: 377 passed e 5 skipped senza servizi; **382 passed** con i servizi;
+  - ingestion da capo con `--ricrea`: **5 min 36 s**, 2.322 punti da 1.024 dimensioni, metadati giusti;
+  - 29 prove del contratto, tutte conformi;
+  - valutazione base e reranker rifatte: **0 differenze** con l'11/12.
+- **C, agente vero `788f1c0`** (qwen 7B, 12 domande, 0 errori, 43 s medi a domanda):
+  - atteso entro il k: **7/12 base, 8/12 con il reranker** (+D10);
+  - MRR **0,433 → 0,486** (+0,053, sotto il rumore);
+  - D06, D07 e D11 senza ricerca; D07 cita "articolo IV, comma 1" con `fonti` vuote.
+  - Tutto spento alla fine. Restano accesi il server di LM Studio e Docker Desktop, che erano già accesi prima.
+  - Il worktree `../prova-agente` è in **detached HEAD su `788f1c0`**; `prova/agente-locale` è ancora a `5f884ea`.
+
+**Commit `11919be`**: `retrieval/docs/documento-retrieval.md`, con:
+
+- pipeline e alternative scartate;
+- contratto e requisiti;
+- valutazione e decisione sul reranker, dati a favore e contro;
+- validazione notturna;
+- 11 problemi con le proposte di correzione;
+- limiti, cose da fare, comandi, scheda per la presentazione.
+
+**Con il criterio proposto il 13/12**, applicato all'agente vero, il risultato sarebbe "spento". **La decisione
+resta di Diego.**
+
+Suite finale: **377 passed, 5 skipped** (codice invariato).
+
+## Trentasettesima sessione (2026-12-13, sera): misura delle query reali con l'agente lanciato da noi
+
+- **Repo** (`git fetch`): nessuna novità. Issue #8 senza risposta di Federica; nessun branch nuovo (niente
+  `agent/integrazione`, `agent/tempi-e-scadenze` fermo a `76b413e`); #7 aperta, ferma dal 12/12, 0 commenti.
+  Agente spento su `127.0.0.1:8002`.
+- **Scelta di Diego** (fra A: lanciare noi l'agente di Federica, B: chiudere senza misura, C: aspettare):
+  **A**. Commento sulla **#8** pubblicato con il suo ok (issuecomment-7676412893): quando e su quale PC accende
+  l'agente; intanto la misura sul PC di Diego dal suo branch unito in locale con `main`, senza push.
+- **Modello**: Federica usa `qwen2.5-7b-instruct-1m` **Q4_K_M, contesto 8192** (`agent/docs/tempi-e-memoria.md`);
+  qui c'erano solo gemma. Con l'ok di Diego scaricato (4,68 GB): `lms get qwen2.5-7b-instruct-1m@q4_k_m` **non
+  lo trova** (niente "staff pick"); funziona
+  `lms get "https://huggingface.co/lmstudio-community/Qwen2.5-7B-Instruct-1M-GGUF@Q4_K_M" --gguf -y`. Caricato
+  con `lms load qwen2.5-7b-instruct-1m --context-length 8192 --identifier qwen2.5-7b-instruct-1m -y` (16 s).
+- **Agente lanciato da noi**: worktree `../prova-agente`, branch **locale** `prova/agente-locale` = `origin/main` +
+  `--no-ff` di `origin/docs/contratto-agente-strumenti` e `origin/agent/tempi-e-scadenze` (ordine della guida di
+  Federica, nessun conflitto; `5f884ea`). `.env` del worktree = `.env.example` unito con `QDRANT_URL=
+  http://host.docker.internal:6333` e `LLM_MODEL=qwen2.5-7b-instruct-1m` (soglia 0,35, bge-m3, reranker spento,
+  6 iterazioni, 240 s). `docker compose -p prova-agente up -d --no-deps mcp_server agent`: niente secondo Qdrant,
+  usa `progetto_finale-qdrant-1`. Registro generato al primo avvio (16 dipendenti, data 2026-12-13).
+- **Inciampi**: il corpo di `POST /chat` è `{"messaggi":[{"ruolo":"utente","contenuto":...}]}` (contratto §3),
+  non `messaggio`; `query_reali` fa anche le ricerche dall'host e senza le variabili del retrieval esce subito
+  con "QDRANT_URL mancante" (exit 0): servono quelle di README "Prova sul sistema vero" su `127.0.0.1`.
+- **Misura** (commit `9259c2b`, 3 file in `valutazione/risultati/2026-12-13-query-reali-prompt-attuale*`): 12 casi
+  coperti in forma utente (non 31: `query_reali` usa solo quelli), ~10 minuti, 47 s medi a domanda (max 78).
+  - Query del modello **cortissime**: "valutazione rischi", "carrello", "rumori", "fumi", "vibrazioni", "altezza
+    locali officina"; 2 su 10 copiate dalla domanda (D01, D05); **k=3** in 7 ricerche su 10. **D07 e D11 senza
+    nessuna ricerca** (regola 6: da segnalare a Federica).
+  - Base: query del modello 1° posto 2, primi 5: 4, **MRR 0,234**; con le stesse ricerche forma utente 0,448,
+    forma agente 0,688. Il modello vede l'atteso (entro il suo k) in **3 casi su 12** (D01, D08, D12).
+  - Reranker (`--da-file`, `llama-server` acceso): MRR **0,304**; visti **4 su 12** (+D05: 5→2); D12 2→1, D02
+    39→12 (non visto), D10 13→15. D03, D04, D06, D09: atteso **fuori dai 50** candidati, nessun reranker li
+    recupera.
+  - Lettura di Claude: il problema è la query, non l'ordine; passare la domanda dell'utente così com'è quasi
+    raddoppierebbe l'MRR anche senza reranker (leva del prompt, di Federica). Limiti: una sola raccolta, 12 casi,
+    tempi del PC di Diego.
+- **Criterio proposto da Claude** (non ancora confermato da Diego): reranker acceso solo con **≥ 2 casi in più
+  visti dal modello su 12 e MRR oltre il rumore (0,08)**; con questi dati → **spento**. Diego ha chiesto di vedere
+  le domande dei test (mostrate: le 12 coperte nelle due forme, con la query reale e gli attesi) e ha chiuso la
+  sessione senza decidere.
+- Suite **377 passed, 5 skipped** (codice invariato).
+
+## Trentaseiesima sessione (2026-12-13, sera): commento della fase 4, README, pulizia dei piani
+
+- **Repo** (`git fetch`): nessuna novità. Issue #8 senza risposta di Federica (ultimo commento di Diego, 15:11
+  UTC); nessun branch nuovo (niente `agent/integrazione`); #7 ferma dal 12/12, 0 commenti. Agente spento su
+  `127.0.0.1:8002` per tutta la sessione: misura delle query reali non fatta.
+- **Scelta di Diego**: chiusura del compito 8 (parte scritta) e poi pulizia di `.superpowers/sdd/`.
+- **Commento della fase 4** (commit `57fe382`, `retrieval/docs/valutazione-ricerca.md`): tabella in cima con i
+  tre file di misura; §6 con il "fatto" (base dell'11/12 su `127.0.0.1` = 672 ms, posizioni e punteggi identici
+  al 10/12); **§7 nuovo** (numeri, caso per caso, voti e soglia, tempi), **§8 segnaposto** (query reali da
+  misurare; decisione sul reranker "da prendere, Diego", con i soli fatti), Limiti spostati a **§9** (aggiunti
+  reranker e frammenti-lettera). Numerazione scelta per non rompere i rimandi a §3.2, §5, §6 (README, `search.py`,
+  `test_valutazione.py`). Fatti chiave scritti: utente primi 5 8→10, MRR +0,15 (vero); agente MRR +0,065 (sotto
+  il rumore); il reranker porta nei primi 5 **tutti** gli attesi che ha tra i 50; peggiorano D04-a 2→5 e D08-u
+  1→2, con un 1° pertinente (testi di `art73_c1_a` e `art196_c1` riletti); N02 0,54 supera **8 coperti su 12**
+  della forma utente; `art237_c1_p1` contiene davvero "In dette aree è fatto divieto di fumare".
+- **Correzioni di Claude prima del commit**: "la soglia sul coseno scarta (quasi) tutti i fuori tema" era falso
+  (ne scarta uno, F02); "molti coperti" sostituito dal numero contato.
+- **README** (stesso commit): reranker "misurato il 2026-12-11", spento nella demo, scelta dopo le query reali;
+  "una soglia sui voti si decide nella fase 4" → "non c'è" (§7.3); tempi 9,8 s / 0,67 s; frase sul client Qdrant
+  (~0,2 s su ~0,67 s, lasciato così: minore 9 della valutazione chiuso); casella fase 4 aperta con cosa manca;
+  frasi superate su #4, #11 e soglia.
+- **Criterio della decisione sul reranker**: Claude ha proposto di fissarlo prima della misura (spento se le
+  query somigliano alla forma agente; da valutare se il modello copia la domanda e il reranker guadagna ≥ 2 casi
+  nei primi 5). **Diego: "lo facciamo dopo"** → non scritto nel documento.
+- **Pulizia** (ok di Diego): cancellate `.superpowers/sdd/2026-11-30-mock-cerca-normativa-piano/`,
+  `2026-12-01-parse-piano/`, `2026-12-08-commi-incollati-piano/` (ignorate da Git, non recuperabili). Prima
+  controllati i 19 minori "deferred" dei registri: quasi tutti corretti nel codice (guardia su `leggi_allegato`,
+  `try/except` in `search.py`, design §5.1 e stato del design dei commi, docstring di `_marcatore`, test sugli
+  apostrofi, commi abrogati in `chunk.py`) o già nell'HANDOFF; i 3 rimasti copiati nei minori dell'HANDOFF.
+- Suite **377 passed, 5 skipped** (codice invariato).
+
+## Trentacinquesima sessione (2026-12-13): soglia definitiva, versioni fissate, merge di #4 e #12
+
+- **Repo** (`git fetch`, mattina): #4 e #12 senza revisioni; issue #8 senza risposte; #7 ferma (MERGEABLE).
+  Federica: branch nuovo `agent/tempi-e-scadenze` (`76b413e`, sopra `agent/docker-casi-prova`: ricerca forzata
+  di `cerca_normativa` nelle domande di normativa, correzioni deterministiche per atti esterni e nomi ambigui,
+  7 casi di prova del 13/12) con `agent/docs/integrazione.md` (integrazione **in locale** su `agent/integrazione`
+  da `origin/main`: contratto, agente, `origin/retrieval/indicizzazione`, app; provata senza conflitti) e
+  `agent/docs/messaggi-per-il-gruppo.md` (5 domande per Diego, segnate "da inviare"); `docs/contratto-agente-
+  strumenti` a `99a9a1e` (limiti 120/240/300 s, §1 invariata). Agente spento per tutta la sessione.
+- **Lo 0,45 che vedeva Federica**: è la copia vecchia di `.env.example` sul branch (da `feb2918`); la #12 non
+  tocca il file, il merge di prova con `main` dà 0,35 (`git merge-tree` + `git show <albero>:.env.example`).
+- **Misura dei punteggi per il caso 4 di Federica** (script nello scratchpad, `cerca_normativa` vera, soglia 0,
+  reranker spento): "accordo Stato-Regioni del 2025 sulla durata dei corsi" max 0,58 (riformulata 0,66: art. 37
+  c.2 e Allegato XXI, che è davvero un accordo Stato-Regioni sui corsi); "art. 2087 del codice civile" 0,44
+  (riformulata 0,47: artt. 21, 87, 60 per somiglianza di parole); controllo "Quanto deve durare la formazione dei
+  lavoratori?" 0,68. A parità di forma la prima supera 5 coperti su 12 (utente) e 3 su 12 (agente). Correzione
+  data a Diego: prima avevo detto "sopra metà delle coperte", detto senza aver guardato i numeri per caso.
+  Osservazione (non corretta): i frammenti-lettera dello stesso comma ripetono l'inizio del comma e su domande
+  generiche occupano più posti tra i primi 5 (art. 37 c.2 a, b, b-bis).
+- **Decisione di Diego**: soglia **0,35 definitiva** (scartate di nuovo 0,42 e 0,40). Motivi in
+  `valutazione-ricerca.md` §5: reranker spento nella demo e soglia comunque sul coseno; le non coperte (fino a
+  0,66) non si separano con nessuna soglia; alzarla toglierebbe solo i fuori tema con 2 centesimi di margine su
+  D05-u. Commit `1f17eea` (commento in `search.py`, README, §5).
+- **Versioni fissate** (minore 7 del compito 7, proposta di Federica, sì di Diego): `qdrant-client==1.20.1`,
+  `httpx==0.29.0`; nel venv installata la 1.20.1; suite verde, 4 test sul sistema vero verdi, immagine `ingest`
+  ricostruita con dentro `1.20.1 0.29.0`. Il file di Federica fissa solo `qdrant-client` (httpx le arriva con
+  `mcp`): il commento lo dice. Commit `09b0772`.
+- **Commento sulla issue #8** (testo mostrato prima, ok di Diego): risposte ai 5 punti di Federica (soglia, versioni,
+  caso 4 con i punteggi, PR da rivedere #4 e #12, cosa serve per l'integrazione: branch, `docker compose run --rm
+  ingest` ~7 min, `gpustack/bge-m3-GGUF` `bge-m3-Q8_0.gguf`, nome da `lms ls`), richiesta di avvisare quando
+  l'agente è acceso.
+- **Push** di `retrieval/indicizzazione` (ok di Diego): `343a807..09b0772`, #12 MERGEABLE CLEAN.
+- **Merge di Diego** (a mano, senza revisione): #4 → `c7619b4`, #12 → `c88dde4` (`origin/main`).
+- **Riallineamento**: `main` locale con `--ff-only` a `c88dde4`; suite su `main` 377 passed, 5 skipped; su `main`
+  `.env.example` 0.35 e i formati della #4 nel contratto. Cancellati in locale (`-d`) gli 8 branch uniti; su
+  GitHub (Diego: "cancella quello che decidi") gli stessi 8, dopo aver verificato che tutte le PR erano di Diego e
+  che `retrieval/chunking` e `retrieval/parsing-normattiva` non avevano commit non-merge fuori da `main`. Lasciato
+  `app/compose-ingest` (area di Gabriele). Branch nuovo `retrieval/chiusura-valutazione` da `main` per l'handoff.
+- **Ruling**: misura del caso 4 con forme "agente" scritte da noi in aggiunta alle due domande di Federica — costo:
+  sono nostre ipotesi, dette tali nel commento; handoff su un branch nuovo invece che su `main` — costo: nessuno.
+- **Resta**: misura vera delle query reali (agente acceso), decisione sul reranker, chiusura del compito 8,
+  descrizione della #12 non più aggiornabile (unita), pulizia `.superpowers/sdd/`, requisiti da spuntare.
+
 ## Trentaquattresima sessione (2026-12-12, sera): novità della repo e richiesta di revisione di #4 e #12
 
 - **Repo** (`git fetch`): #4 e #12 senza revisioni né commenti (MERGEABLE CLEAN); issue #8 con il solo commento

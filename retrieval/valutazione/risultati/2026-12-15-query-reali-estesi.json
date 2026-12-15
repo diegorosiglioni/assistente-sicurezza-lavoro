@@ -1,0 +1,461 @@
+{
+  "intestazione": {
+    "data": "2026-12-15",
+    "commit": "7673a12",
+    "nome": "estesi",
+    "casi": "estesi",
+    "agente": "http://127.0.0.1:8002"
+  },
+  "casi": [
+    {
+      "codice": "E01-u",
+      "domanda": "Ogni quanto si deve fare la riunione periodica sulla sicurezza?",
+      "chiamate": [
+        {
+          "query": "Ogni quanto si deve fare la riunione periodica sulla sicurezza?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Ogni quanto si deve fare la riunione periodica sulla sicurezza?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 46.80834869999671,
+      "fonti": [
+        "art. 35, comma 1, lettera d)",
+        "art. 35, comma 1, lettera b)"
+      ]
+    },
+    {
+      "codice": "E02-u",
+      "domanda": "Chi può fare il responsabile del servizio di prevenzione e protezione? Che requisiti servono?",
+      "chiamate": [
+        {
+          "query": "Chi può fare il responsabile del servizio di prevenzione e protezione? Che requisiti servono?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Chi può fare il responsabile del servizio di prevenzione e protezione? Che requisiti servono?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 71.84716940000362,
+      "fonti": []
+    },
+    {
+      "codice": "E03-u",
+      "domanda": "Il datore di lavoro può fare lui stesso l'RSPP?",
+      "chiamate": [
+        {
+          "query": "Il datore di lavoro può fare lui stesso l'RSPP?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Il datore di lavoro può fare lui stesso l'RSPP?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 82.30220000000554,
+      "fonti": [
+        "Allegato II",
+        "art. 34, comma 1",
+        "art. 77, comma 4, lettera d)"
+      ]
+    },
+    {
+      "codice": "E04-u",
+      "domanda": "Quante ore di formazione deve fare il rappresentante dei lavoratori per la sicurezza?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 67.27646039999672,
+      "fonti": []
+    },
+    {
+      "codice": "E05-u",
+      "domanda": "Cosa rischia il datore di lavoro se non fa il documento di valutazione dei rischi?",
+      "chiamate": [
+        {
+          "query": "Cosa rischia il datore di lavoro se non fa il documento di valutazione dei rischi?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Cosa rischia il datore di lavoro se non fa il documento di valutazione dei rischi?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 82.13835580000887,
+      "fonti": [
+        "art. 29, comma 1",
+        "art. 209, comma 7",
+        "art. 181, comma 3"
+      ]
+    },
+    {
+      "codice": "E06-u",
+      "domanda": "Quali sono gli obblighi dei lavoratori?",
+      "chiamate": [
+        {
+          "query": "Quali sono gli obblighi dei lavoratori?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Quali sono gli obblighi dei lavoratori?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 46.211187599998084,
+      "fonti": [
+        "art. 20, comma 1",
+        "art. 20, comma 2, lettera a)",
+        "art. 20, comma 2, lettera b)"
+      ]
+    },
+    {
+      "codice": "E07-u",
+      "domanda": "Cosa succede se il medico dice che un lavoratore non è idoneo alla sua mansione?",
+      "chiamate": [
+        {
+          "query": "Cosa succede se il medico dice che un lavoratore non è idoneo alla sua mansione?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Cosa succede se il medico dice che un lavoratore non è idoneo alla sua mansione?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 38.35498019999068,
+      "fonti": [
+        "art. 41, comma 6, lettera c)",
+        "art. 41, comma 6, lettera d)",
+        "art. 42, comma 1"
+      ]
+    },
+    {
+      "codice": "E08-u",
+      "domanda": "Ogni quanto si fanno le visite mediche periodiche?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 24.23074590000033,
+      "fonti": []
+    },
+    {
+      "codice": "E09-u",
+      "domanda": "In azienda chi si deve occupare del primo soccorso?",
+      "chiamate": [
+        {
+          "query": "In azienda chi si deve occupare del primo soccorso?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "In azienda chi si deve occupare del primo soccorso?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 68.81842359999428,
+      "fonti": [
+        "art. 45, comma 1",
+        "art. 45, comma 3-bis",
+        "art. 34, comma 2-bis"
+      ]
+    },
+    {
+      "codice": "E10-u",
+      "domanda": "Cosa deve fare l'azienda per la prevenzione incendi e l'evacuazione?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 21.514306799988844,
+      "fonti": []
+    },
+    {
+      "codice": "E11-u",
+      "domanda": "Un lavoratore può allontanarsi dal posto di lavoro se c'è un pericolo grave?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 42.48574689999805,
+      "fonti": []
+    },
+    {
+      "codice": "E12-u",
+      "domanda": "Quando si deve aggiornare il documento di valutazione dei rischi?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 58.671462500002235,
+      "fonti": []
+    },
+    {
+      "codice": "E13-u",
+      "domanda": "Entro quanto tempo una nuova azienda deve fare la valutazione dei rischi?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 10.17861570000241,
+      "fonti": []
+    },
+    {
+      "codice": "E14-u",
+      "domanda": "Cosa deve fare il datore di lavoro quando fa lavorare una ditta esterna nella sua azienda?",
+      "chiamate": [
+        {
+          "query": "Cosa deve fare il datore di lavoro quando fa lavorare una ditta esterna nella sua azienda?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Cosa deve fare il datore di lavoro quando fa lavorare una ditta esterna nella sua azienda?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 54.278213500001584,
+      "fonti": [
+        "art. 3, comma 10",
+        "art. 26, comma 1, lettera b)",
+        "art. 64, comma 1, lettera b)"
+      ]
+    },
+    {
+      "codice": "E15-u",
+      "domanda": "Come devono essere le uscite di emergenza?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 23.75428340000508,
+      "fonti": []
+    },
+    {
+      "codice": "E16-u",
+      "domanda": "Quanti bagni ci vogliono in un luogo di lavoro?",
+      "chiamate": [
+        {
+          "query": "Quanti bagni ci vogliono in un luogo di lavoro?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Quanti bagni ci vogliono in un luogo di lavoro?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 33.5873433000088,
+      "fonti": [
+        "Allegato XIII"
+      ]
+    },
+    {
+      "codice": "E17-u",
+      "domanda": "Stefano Bruno usa il centro di lavoro CNC: la macchina deve essere a norma, con la marcatura CE?",
+      "chiamate": [
+        {
+          "query": "Stefano Bruno usa il centro di lavoro CNC: la macchina deve essere a norma, con la marcatura CE?",
+          "titolo": null,
+          "allegato": null,
+          "k": null,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Stefano Bruno usa il centro di lavoro CNC: la macchina deve essere a norma, con la marcatura CE?"
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 42.67837100000179,
+      "fonti": [
+        "Allegato XX"
+      ]
+    },
+    {
+      "codice": "E18-u",
+      "domanda": "Quando bisogna usare le imbracature anticaduta lavorando in alto?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 37.72936569999729,
+      "fonti": []
+    },
+    {
+      "codice": "E19-u",
+      "domanda": "Chi può montare un ponteggio?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 41.95431919999828,
+      "fonti": []
+    },
+    {
+      "codice": "E20-u",
+      "domanda": "In un cantiere chi è il coordinatore per la sicurezza e quando serve?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 30.55653099999472,
+      "fonti": []
+    },
+    {
+      "codice": "E21-u",
+      "domanda": "Cosa deve contenere il POS di un'impresa in cantiere?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 28.46990710000682,
+      "fonti": []
+    },
+    {
+      "codice": "E22-u",
+      "domanda": "Che colori devono avere i cartelli di sicurezza?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 28.332507799990708,
+      "fonti": []
+    },
+    {
+      "codice": "E23-u",
+      "domanda": "Che rischi bisogna valutare per chi solleva pesi a mano?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 94.84943840000778,
+      "fonti": []
+    },
+    {
+      "codice": "E24-u",
+      "domanda": "Chi lavora al computer tutto il giorno ha diritto a delle pause?",
+      "chiamate": [
+        {
+          "query": "Chi lavora al computer tutto il giorno ha diritto a delle pause?",
+          "titolo": null,
+          "allegato": null,
+          "k": null,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Chi lavora al computer tutto il giorno ha diritto a delle pause?"
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 42.06330639999942,
+      "fonti": [
+        "art. 175, comma 3",
+        "art. 175, comma 7",
+        "Allegato IV"
+      ]
+    },
+    {
+      "codice": "E25-u",
+      "domanda": "Giulia Ferrari lavora al videoterminale: deve fare la visita agli occhi?",
+      "chiamate": [
+        {
+          "query": "Giulia Ferrari lavora al videoterminale: deve fare la visita agli occhi?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Giulia Ferrari lavora al videoterminale: deve fare la visita agli occhi?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 31.20496980000462,
+      "fonti": [
+        "Allegato XXXIV"
+      ]
+    },
+    {
+      "codice": "E26-u",
+      "domanda": "Francesca Romano fa la verniciatura: che informazione e formazione le deve dare l'azienda sulle sostanze chimiche?",
+      "chiamate": [
+        {
+          "query": "Francesca Romano fa la verniciatura: che informazione e formazione le deve dare l'azienda sulle sostanze chimiche?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Francesca Romano fa la verniciatura: che informazione e formazione le deve dare l'azienda sulle sostanze chimiche?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 50.238163799993345,
+      "fonti": [
+        "art. 257, comma 1, lettera c)",
+        "art. 227, comma 1, lettera b)",
+        "art. 239, comma 3-bis"
+      ]
+    },
+    {
+      "codice": "E27-u",
+      "domanda": "Cosa si deve fare prima di demolire un edificio vecchio che potrebbe avere amianto?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 31.376834700000472,
+      "fonti": []
+    },
+    {
+      "codice": "E28-u",
+      "domanda": "Che obblighi ci sono per chi lavora con sostanze che possono causare il cancro?",
+      "chiamate": [
+        {
+          "query": "Che obblighi ci sono per chi lavora con sostanze che possono causare il cancro?",
+          "titolo": null,
+          "allegato": null,
+          "k": 3,
+          "esito": "ok",
+          "argomenti": {
+            "query": "Che obblighi ci sono per chi lavora con sostanze che possono causare il cancro?",
+            "k": 3
+          }
+        }
+      ],
+      "errore": null,
+      "secondi": 56.5350494000013,
+      "fonti": [
+        "art. 237, comma 1",
+        "art. 233, comma 1"
+      ]
+    },
+    {
+      "codice": "E29-u",
+      "domanda": "Chi lavora in laboratorio con batteri e virus: come si classificano gli agenti biologici?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 13.055235799998627,
+      "fonti": []
+    },
+    {
+      "codice": "E30-u",
+      "domanda": "Elena Conti è RLS: ha diritto di avere una copia del documento di valutazione dei rischi?",
+      "chiamate": [],
+      "errore": null,
+      "secondi": 35.883313800004544,
+      "fonti": []
+    }
+  ]
+}

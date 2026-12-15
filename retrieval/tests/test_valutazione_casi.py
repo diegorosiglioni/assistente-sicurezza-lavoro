@@ -78,3 +78,42 @@ def test_codice_coerente_con_forma() -> None:
         assert re.fullmatch(r"[DNF]\d\d-[ua]", caso.codice), caso.codice
         suffisso = caso.codice[-1]
         assert caso.forma == {"u": "utente", "a": "agente"}[suffisso], caso.codice
+
+
+# --- Casi estesi (valutazione estesa del 15/12, design 2026-12-15-valutazione-estesa-design.md) ---
+
+
+def test_trenta_casi_estesi() -> None:
+    from retrieval.valutazione.casi import CASI_ESTESI
+
+    assert [c.codice for c in CASI_ESTESI] == [f"E{n:02d}-u" for n in range(1, 31)]
+
+
+def test_estesi_coperti_forma_utente() -> None:
+    from retrieval.valutazione.casi import CASI_ESTESI
+
+    for caso in CASI_ESTESI:
+        assert caso.tipo == "coperta", caso.codice
+        assert caso.forma == "utente", caso.codice
+        # La forma utente cerca su tutto il decreto: i filtri li sceglie l'agente.
+        assert caso.titolo is None and caso.allegato is None, caso.codice
+        assert caso.attesi, f"{caso.codice}: attesi vuoti"
+        assert caso.domanda.strip(), caso.codice
+
+
+def test_estesi_codici_non_in_casi() -> None:
+    from retrieval.valutazione.casi import CASI_ESTESI
+
+    # query_reali cerca i casi per codice: un codice in comune confonderebbe i due gruppi.
+    assert not {c.codice for c in CASI_ESTESI} & {c.codice for c in CASI}
+
+
+def test_attesi_estesi_esistono_nel_decreto() -> None:
+    """Come test_attesi_esistono_nel_decreto, per i casi estesi."""
+    from retrieval.valutazione.casi import CASI_ESTESI
+
+    ids = [f.id for f in crea_frammenti(leggi_decreto(PERCORSO_PREDEFINITO))]
+    for caso in CASI_ESTESI:
+        for prefisso in caso.attesi:
+            trovati = [i for i in ids if i == prefisso or i.startswith(prefisso + "_")]
+            assert trovati, f"{caso.codice}: nessun frammento per l'atteso {prefisso!r}"

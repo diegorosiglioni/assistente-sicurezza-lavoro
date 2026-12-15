@@ -14,7 +14,10 @@ L'agente è un PARAMETRO (tipo `Agente`): i test passano una funzione finta, il 
 
 Comando (dall'host, con agente, Qdrant e LM Studio accesi):
     python -m retrieval.valutazione.query_reali --nome prompt-attuale [--etichetta base|reranker]
-                                                [--agente URL] [--da-file JSON]
+                                                [--agente URL] [--da-file JSON] [--casi fissi|estesi]
+
+--casi sceglie il gruppo di domande: "fissi" (predefinito, i 12 coperti di CASI) o "estesi" (le 30 di
+CASI_ESTESI, valutazione estesa del 15/12).
 """
 
 import argparse
@@ -33,14 +36,19 @@ import httpx
 
 from retrieval import search
 from retrieval.valutazione import valuta
-from retrieval.valutazione.casi import CASI, Caso
+from retrieval.valutazione.casi import CASI, CASI_ESTESI, Caso
 from retrieval.valutazione.valuta import CANDIDATI, CARTELLA_RISULTATI, Misura, Ricerca, misura_caso
 
 # domanda dell'utente -> corpo JSON della risposta di POST /chat (contratto §3).
 Agente = Callable[[str], dict]
 
-# Attesa massima per una domanda: l'agente si ferma da solo a 150 s (TEMPO_ESAURITO), l'app aspetta 180 s.
-ATTESA_AGENTE: float = 180.0
+# Attesa massima per una domanda: l'agente si ferma da solo a AGENT_SCADENZA_SECONDI (240 s nella prova del
+# 14-15/12, TEMPO_ESAURITO) e l'app aspetta 300 s. Con meno, una risposta lenta andrebbe in timeout e il caso
+# conterebbe come "senza ricerche" anche se l'agente ha cercato.
+ATTESA_AGENTE: float = 300.0
+
+# I gruppi di casi (opzione --casi): i codici non si sovrappongono (lo controlla test_valutazione_casi).
+GRUPPI: dict[str, list[Caso]] = {"fissi": CASI, "estesi": CASI_ESTESI}
 
 
 @dataclass(frozen=True)
@@ -72,11 +80,14 @@ class Raccolta:
     chiamate: tuple[Chiamata, ...]
     errore: str | None  # None se l'agente ha risposto senza errore
     secondi: float
+    # Il campo `sezione` delle `fonti` della risposta ("art. 17, comma 1, lettera a)"), in ordine. None se non
+    # salvate: raccolte scritte prima di questo campo, o nessuna risposta (eccezione).
+    fonti: tuple[str, ...] | None = None
 
 
-def casi_utente() -> list[Caso]:
-    """I casi coperti in forma utente, nell'ordine di CASI: sono le domande come le scrive una persona."""
-    return [c for c in CASI if c.tipo == "coperta" and c.forma == "utente"]
+def casi_utente(gruppo: str = "fissi") -> list[Caso]:
+    """I casi coperti in forma utente del gruppo, nel suo ordine: sono le domande come le scrive una persona."""
+    return [c for c in GRUPPI[gruppo] if c.tipo == "coperta" and c.forma == "utente"]
 
 
 def _testo_o_none(valore: object) -> str | None:
@@ -121,12 +132,20 @@ def _errore_della_risposta(risposta: dict) -> str | None:
     return str(errore)
 
 
+def estrai_fonti(risposta: dict) -> tuple[str, ...]:
+    """Le `sezione` delle `fonti` della risposta di /chat, in ordine; tollerante (altri tipi si saltano)."""
+    fonti = risposta.get("fonti")
+    if not isinstance(fonti, list):
+        return ()
+    return tuple(f["sezione"] for f in fonti if isinstance(f, dict) and isinstance(f.get("sezione"), str))
+
+
 def raccogli(casi: list[Caso], agente: Agente,
              orologio: Callable[[], float] = time.perf_counter) -> list[Raccolta]:
     """Fa all'agente la domanda di ogni caso (conversazione nuova) e registra le sue ricerche.
 
     Un errore dell'agente NON ferma la raccolta (design, "Scelte di Claude"): ogni domanda costa fino a
-    150 s, e perdere la raccolta per un caso non conviene. L'errore si registra nella Raccolta: un errore
+    ATTESA_AGENTE (300 s), e perdere la raccolta per un caso non conviene. L'errore si registra nella Raccolta: un errore
     gestito (HTTP 200, campo `errore`) come "CODICE: messaggio", un'eccezione (rete, timeout, HTTP 500,
     JSON non valido) come "TipoEccezione: messaggio". Le chiamate già fatte, se la risposta le riporta,
     restano.
@@ -140,9 +159,10 @@ def raccogli(casi: list[Caso], agente: Agente,
                 raise TypeError(f"la risposta non è un oggetto JSON ({type(risposta).__name__})")
             chiamate = estrai_chiamate(risposta)
             errore = _errore_della_risposta(risposta)
+            fonti: tuple[str, ...] | None = estrai_fonti(risposta)
         except Exception as e:  # noqa: BLE001 - qualunque errore dell'agente: si registra e si va avanti
-            chiamate, errore = (), f"{type(e).__name__}: {e}"
-        raccolte.append(Raccolta(caso.codice, caso.domanda, chiamate, errore, orologio() - inizio))
+            chiamate, errore, fonti = (), f"{type(e).__name__}: {e}", None
+        raccolte.append(Raccolta(caso.codice, caso.domanda, chiamate, errore, orologio() - inizio, fonti))
     return raccolte
 
 
@@ -171,7 +191,7 @@ def agente_http(url: str, attesa: float = ATTESA_AGENTE,
 def controlla_agente(url: str, attesa: float = 10.0, trasporto: httpx.BaseTransport | None = None) -> None:
     """GET {url}/health (contratto §3: {"stato": "ok"}); SystemExit se l'agente non è pronto.
 
-    Si chiama PRIMA della raccolta: con l'agente spento le 12 domande fallirebbero in un secondo e resterebbe
+    Si chiama PRIMA della raccolta: con l'agente spento tutte le domande (12 o 30) fallirebbero in un secondo e resterebbe
     una misura "ufficiale" fatta solo di errori, con un nome che quel giorno non si può più usare (regola 4).
     `trasporto` serve solo ai test.
     """
@@ -242,8 +262,15 @@ def raccolte_da_json(testo: str) -> list[Raccolta]:
             _controlla_tipo(caso["errore"], str, f"{dove}.errore")
         _controlla_tipo(caso.get("secondi"), (int, float), f"{dove}.secondi")
         chiamate = tuple(_chiamata_da_dict(c, f"{dove}.chiamate[{i}]") for i, c in enumerate(caso["chiamate"]))
+        # Assente o null nei JSON scritti prima di questo campo: None (citazione non misurabile).
+        fonti = caso.get("fonti")
+        if fonti is not None:
+            _controlla_tipo(fonti, list, f"{dove}.fonti")
+            for i, sezione in enumerate(fonti):
+                _controlla_tipo(sezione, str, f"{dove}.fonti[{i}]")
+            fonti = tuple(fonti)
         raccolte.append(Raccolta(caso["codice"], caso["domanda"], chiamate, caso.get("errore"),
-                                 float(caso["secondi"])))
+                                 float(caso["secondi"]), fonti))
     return raccolte
 
 
@@ -304,23 +331,24 @@ def _filtri_validi(chiamata: Chiamata) -> tuple[str | None, str | None, str | No
 
 
 def misura_raccolte(
-    raccolte: list[Raccolta], ricerca: Ricerca, misura: Callable[[Caso, Ricerca], Misura] = misura_caso
+    raccolte: list[Raccolta], ricerca: Ricerca, misura: Callable[[Caso, Ricerca], Misura] = misura_caso,
+    gruppo: str = "fissi",
 ) -> list[RigaQuery]:
     """Una RigaQuery per ogni ricerca dell'agente (una sola, senza chiamata, per i casi senza ricerche).
 
     La query vera si misura come un caso: lo stesso Caso con la domanda sostituita dalla query e i filtri
     dell'agente (stessi attesi, 50 candidati, niente soglia). `misura` è un parametro perché main passa la
     versione che ferma tutto dicendo il caso (_cerca_o_fermati di valuta.py). ValueError se un codice non è
-    un caso coperto in forma utente: il JSON non è una raccolta di questa valutazione.
+    un caso coperto in forma utente del `gruppo`: il JSON non è una raccolta di questa valutazione.
     """
-    per_codice = {c.codice: c for c in CASI}
+    per_codice = {c.codice: c for c in GRUPPI[gruppo]}
     righe = []
     for raccolta in raccolte:
         caso = per_codice.get(raccolta.codice)
         if caso is None or caso.tipo != "coperta" or caso.forma != "utente":
             raise ValueError(
-                f"{raccolta.codice!r} non è un caso coperto in forma utente di casi.py: la raccolta non è "
-                "di questa valutazione"
+                f"{raccolta.codice!r} non è un caso coperto in forma utente del gruppo {gruppo!r} di casi.py: "
+                "la raccolta non è di questa valutazione"
             )
         # Prima le query dell'agente, poi le due forme del caso (una volta sola, anche con più ricerche).
         misurate = []
@@ -337,6 +365,117 @@ def misura_raccolte(
         if not misurate:
             righe.append(RigaQuery(raccolta, None, None, utente, agente))
         righe += [RigaQuery(raccolta, c, m, utente, agente, non_misurata=motivo) for c, m, motivo in misurate]
+    return righe
+
+
+
+# --- Dove si ferma ogni domanda (valutazione estesa del 15/12) -----------------------------------
+#
+# Una domanda fa tre passi: 1) l'agente decide se cercare e con che k (Federica); 2) la ricerca restituisce
+# i passaggi (Diego); 3) l'agente cita (Federica). Qui si dice, per ogni caso, a quale passo si è fermata.
+
+# "art. 17, comma 1, lettera a)" (campo `sezione` delle fonti di /chat; anche con "D.Lgs. 81/2008, " davanti).
+_FONTE_ARTICOLO = re.compile(
+    r"art\.\s*(\d+(?:-[a-z]+)?)(?:,\s*comma\s*(\d+(?:-[a-z]+)?))?(?:,\s*lettera\s*([a-z]+(?:-[a-z]+)?)\))?\s*$"
+)
+# "Allegato IV", "Allegato XLIII-bis", "Allegato 3A": il numero come nel campo `allegato` del contratto.
+_FONTE_ALLEGATO = re.compile(r"Allegato\s+([0-9A-Z]+(?:-[a-z]+)?)\s*$")
+
+
+def id_da_fonte(sezione: str) -> str | None:
+    """L'id (o il prefisso di id) del contratto §1 che corrisponde a una fonte citata; None se non si riconosce.
+
+    "art. 17, comma 1, lettera a)" → "art17_c1_a"; "art. 73, comma 4" → "art73_c4"; "Allegato IV" → "allIV".
+    """
+    articolo = _FONTE_ARTICOLO.search(sezione)
+    if articolo:
+        numero, comma, lettera = articolo.groups()
+        return f"art{numero}" + (f"_c{comma}" if comma else "") + (f"_{lettera}" if comma and lettera else "")
+    allegato = _FONTE_ALLEGATO.search(sezione)
+    return f"all{allegato.group(1)}" if allegato else None
+
+
+def citazione(fonti: tuple[str, ...] | None, attesi: tuple[str, ...]) -> str:
+    """Le fonti citate contengono un atteso? "sì", "parziale", "no"; "—" se le fonti non sono state salvate.
+
+    - "sì": una fonte è un atteso secondo la regola del prefisso (valuta.e_atteso), oppure è un allegato che
+      contiene un passaggio atteso: il contratto cita gli allegati per intero, più di così non si può;
+    - "parziale": una fonte è l'articolo o il comma che contiene un atteso ("art. 28" per l'atteso art28_c2);
+    - "no": nessuna delle due (anche senza fonti).
+    """
+    if fonti is None:
+        return "—"
+    ids = [i for i in (id_da_fonte(s) for s in fonti) if i is not None]
+    if any(valuta.e_atteso(i, attesi) or (i.startswith("all") and any(a.startswith(i + "_") for a in attesi))
+           for i in ids):
+        return "sì"
+    if any(a.startswith(i + "_") for i in ids for a in attesi):
+        return "parziale"
+    return "no"
+
+
+def entro_il_k(righe_caso: list[RigaQuery]) -> bool:
+    """True se almeno una ricerca del caso ha l'atteso entro il SUO k (5, il predefinito, se il k non c'è).
+
+    È quello che l'agente ha ricevuto davvero (a meno della soglia: le posizioni sono tra 50 candidati senza
+    soglia, vedi la nota nella tabella).
+    """
+    return any(r.chiamata is not None and r.misura is not None and r.misura.posizione is not None
+               and r.misura.posizione <= (r.chiamata.k if r.chiamata.k is not None else 5)
+               for r in righe_caso)
+
+
+# I passi, nell'ordine della tabella: prima quelli in cui tutto va bene, poi a ritroso verso l'agente.
+PASSI: tuple[str, ...] = ("ok", "cita in parte", "non cita", "ricerca non trova", "k troppo piccolo",
+                          "argomenti non validi", "agente non cerca", "errore dell'agente")
+
+
+def passo(righe_caso: list[RigaQuery]) -> str:
+    """A quale passo si ferma il caso (uno di PASSI). Le righe sono quelle di un solo caso (misura_raccolte).
+
+    In ordine: senza ricerche → "errore dell'agente" o "agente non cerca"; tutte le ricerche con argomenti che
+    cerca_normativa rifiuterebbe → "argomenti non validi"; atteso non entro il k → "k troppo piccolo" se una
+    ricerca lo aveva comunque nei primi 5, altrimenti "ricerca non trova"; poi la citazione.
+    """
+    raccolta = righe_caso[0].raccolta
+    ricerche = [r for r in righe_caso if r.chiamata is not None]
+    if not ricerche:
+        return "errore dell'agente" if raccolta.errore else "agente non cerca"
+    if all(r.non_misurata for r in ricerche):
+        return "argomenti non validi"
+    if not entro_il_k(righe_caso):
+        nei_5 = any(r.misura is not None and r.misura.posizione is not None and r.misura.posizione <= 5
+                    for r in ricerche)
+        return "k troppo piccolo" if nei_5 else "ricerca non trova"
+    esito = citazione(raccolta.fonti, righe_caso[0].utente.caso.attesi)
+    return {"no": "non cita", "parziale": "cita in parte"}.get(esito, "ok")
+
+
+def _righe_dove_si_ferma(gruppi: list[list[RigaQuery]]) -> list[str]:
+    """La sezione "Dove si ferma ogni domanda": una riga per caso e i totali per passo."""
+    righe = [
+        "",
+        "## Dove si ferma ogni domanda",
+        "",
+        "Posizioni tra 50 candidati senza soglia; \"entro il k\" usa il k della chiamata (5 se assente). La ricerca "
+        "forzata è la domanda dell'utente così com'è, misurata anche quando l'agente non ha cercato.",
+        "",
+        "| Caso | Ha cercato | Entro il k | Citazione | Passo | Ricerca forzata: posizione "
+        "| Ricerca forzata: nei primi 5 |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    passi = []
+    for righe_caso in gruppi:
+        raccolta, utente = righe_caso[0].raccolta, righe_caso[0].utente
+        cercato = any(r.chiamata is not None for r in righe_caso)
+        passi.append(passo(righe_caso))
+        nei_5 = utente.posizione is not None and utente.posizione <= 5
+        celle = [raccolta.codice, "sì" if cercato else "no",
+                 ("sì" if entro_il_k(righe_caso) else "no") if cercato else "—",
+                 citazione(raccolta.fonti, utente.caso.attesi), passi[-1], _posizione(utente),
+                 "sì" if nei_5 else "no"]
+        righe.append("| " + " | ".join(celle) + " |")
+    righe += ["", "Totali per passo:", ""] + [f"- {p}: {passi.count(p)}" for p in PASSI] + [""]
     return righe
 
 
@@ -426,6 +565,8 @@ def tabella_query_reali(intestazione: dict[str, str], righe: list[RigaQuery]) ->
     secondi = [r.secondi for r in raccolte]
     testo += ["", "## Riepilogo", "", "### Query dell'agente", ""]
     testo += _righe_riepilogo([migliore(g) for g in gruppi])
+    testo.append(f"- atteso entro il k della chiamata: {sum(1 for g in gruppi if entro_il_k(g))} "
+                 f"(su {len(gruppi)} casi)")
     testo += ["", "### Forma utente (stessa ricerca)", ""]
     testo += _righe_riepilogo([g[0].utente.posizione for g in gruppi])
     testo += ["", "### Forma agente (stessa ricerca)", ""]
@@ -442,8 +583,8 @@ def tabella_query_reali(intestazione: dict[str, str], righe: list[RigaQuery]) ->
         f"- ricerche non misurate (argomenti non validi): {sum(1 for r in righe if r.non_misurata)}",
         f"- tempo dell'agente per domanda: medio {mean(secondi):.0f} s, massimo {max(secondi):.0f} s"
         if secondi else "- tempo dell'agente per domanda: nessuna domanda",
-        "",
     ]
+    testo += _righe_dove_si_ferma(gruppi)
     return "\n".join(testo)
 
 
@@ -465,7 +606,7 @@ def _nome(valore: str) -> str:
     return valore
 
 
-def _leggi_da_file(percorso: Path) -> list[Raccolta]:
+def _leggi_da_file(percorso: Path, gruppo: str = "fissi") -> list[Raccolta]:
     """La raccolta salvata da un'esecuzione precedente. SystemExit chiaro se il file non va bene.
 
     Si controllano anche i codici dei casi: un JSON che non è di questa valutazione deve fermare il comando
@@ -475,11 +616,12 @@ def _leggi_da_file(percorso: Path) -> list[Raccolta]:
         raccolte = raccolte_da_json(percorso.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:  # file inesistente/illeggibile, JSON non valido o non una raccolta
         raise SystemExit(f"Errore: --da-file {percorso}: {e}") from e
-    validi = {c.codice for c in casi_utente()}
+    validi = {c.codice for c in casi_utente(gruppo)}
     sconosciuti = [r.codice for r in raccolte if r.codice not in validi]
     if sconosciuti:
         raise SystemExit(
-            f"Errore: --da-file {percorso}: casi che non sono coperti in forma utente: {', '.join(sconosciuti)}"
+            f"Errore: --da-file {percorso}: casi che non sono coperti in forma utente nel gruppo {gruppo!r} "
+            f"(opzione --casi): {', '.join(sconosciuti)}"
         )
     return raccolte
 
@@ -518,13 +660,15 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
     parser.add_argument("--etichetta", default="base", choices=valuta.RICERCHE, help="quale ricerca misurare")
     parser.add_argument("--agente", default=AGENTE_PREDEFINITO, help="indirizzo dell'agente (POST /chat)")
     parser.add_argument("--da-file", type=Path, help="rilegge una raccolta JSON invece di chiamare l'agente")
+    parser.add_argument("--casi", default="fissi", choices=GRUPPI, help="gruppo di domande (casi.py)")
     argomenti = parser.parse_args(argv)
+    gruppo = argomenti.casi
     ricerca = valuta.RICERCHE[argomenti.etichetta]
     punteggio = valuta.PUNTEGGI[argomenti.etichetta]
     oggi = oggi or date.today()
     sys.stdout.reconfigure(encoding="utf-8")  # console di Windows: "—", "°", "sì"
 
-    raccolte = _leggi_da_file(argomenti.da_file) if argomenti.da_file else None
+    raccolte = _leggi_da_file(argomenti.da_file, gruppo) if argomenti.da_file else None
     servizi = valuta.controlla_servizi(argomenti.etichetta)
 
     prefisso = f"{oggi.isoformat()}-query-reali-{argomenti.nome}"
@@ -539,16 +683,16 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
 
     # Riscaldamento PRIMA dell'agente: se embedding o reranker non rispondono ci si ferma ora, non dopo la
     # raccolta. Il primo embedding di LM Studio può essere lento: questa ricerca non entra nelle misure.
-    valuta._cerca_o_fermati(casi_utente()[0], ricerca, riscaldamento=True)
+    valuta._cerca_o_fermati(casi_utente(gruppo)[0], ricerca, riscaldamento=True)
 
     if raccolte is None:
-        casi = casi_utente()
+        casi = casi_utente(gruppo)
         indirizzo = argomenti.agente
         if agente is None:  # l'agente vero: prima di cominciare, deve essere acceso
             controlla_agente(indirizzo)
         raccolte = raccogli(casi, _con_avanzamento(agente or agente_http(indirizzo), casi))
         intestazione_json = {"data": oggi.isoformat(), "commit": valuta._commit(), "nome": argomenti.nome,
-                             "agente": indirizzo}
+                             "casi": gruppo, "agente": indirizzo}
         _scrivi(percorso_json, raccolte_in_json(raccolte, intestazione_json))
         print(f"Scritto {percorso_json}")
         origine = str(percorso_json)
@@ -562,11 +706,12 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
         raise SystemExit(f"Errore: l'agente ha dato errore in tutti i {len(raccolte)} casi (il primo: "
                          f"{raccolte[0].errore}); tabella non scritta. Controllare agente e LM Studio.")
 
-    righe = misura_raccolte(raccolte, ricerca, misura=valuta._cerca_o_fermati)
+    righe = misura_raccolte(raccolte, ricerca, misura=valuta._cerca_o_fermati, gruppo=gruppo)
     intestazione = {
         "data": oggi.isoformat(),
         "commit": valuta._commit(),
         "nome": argomenti.nome,
+        "casi": gruppo,
         "etichetta": argomenti.etichetta,
         "punteggio": punteggio,
         "agente": indirizzo,

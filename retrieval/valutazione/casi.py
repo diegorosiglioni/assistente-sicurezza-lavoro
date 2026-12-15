@@ -135,3 +135,93 @@ CASI: list[Caso] = [
     Caso("F03-u", "fuori_tema", "utente", "Che meteo fa domani a Venezia?"),
     Caso("F04-u", "fuori_tema", "utente", "Quali sono gli orari dei treni per Milano?"),
 ]
+
+
+# --- Casi estesi (valutazione estesa del 15/12, design retrieval/docs/2026-12-15-valutazione-estesa-design.md) ---
+#
+# 30 domande NUOVE in forma utente, scritte da Claude e approvate da Diego il 15/12 PRIMA di leggere i frammenti;
+# attesi fissati leggendo il testo dei frammenti (non con la ricerca) e approvati da Diego prima di qualunque
+# misura. Valgono le stesse regole fisse dei 31 casi (in cima al file). Nessuna ripete gli argomenti dei casi D;
+# E17, E25, E26 ed E30 sono combinate con un dipendente vero del registro (come D04 e D05).
+# Gruppo separato da CASI: i numeri dei 31 casi restano confrontabili con le misure passate.
+# Motivi delle restrizioni (dalla chat del 15/12): un comma escluso non risponde alla domanda.
+CASI_ESTESI: list[Caso] = [
+    # --- Organizzazione e figure (Titolo I)
+    # c.2-3 (cosa si discute) e c.5 (verbale) non dicono ogni quanto.
+    Caso("E01-u", "coperta", "utente", "Ogni quanto si deve fare la riunione periodica sulla sicurezza?",
+         ("art35_c1", "art35_c4")),
+    # c.4 e c.6-10 (chi organizza i corsi, aggiornamento, scuole) non sono i requisiti.
+    Caso("E02-u", "coperta", "utente",
+         "Chi può fare il responsabile del servizio di prevenzione e protezione? Che requisiti servono?",
+         ("art32_c1", "art32_c2", "art32_c3", "art32_c5")),
+    Caso("E03-u", "coperta", "utente", "Il datore di lavoro può fare lui stesso l'RSPP?",
+         ("art34_c1", "art34_c2")),
+    Caso("E04-u", "coperta", "utente",
+         "Quante ore di formazione deve fare il rappresentante dei lavoratori per la sicurezza?", ("art37_c11",)),
+    # c.3-4 riguardano il DVR incompleto, non quello che manca.
+    Caso("E05-u", "coperta", "utente",
+         "Cosa rischia il datore di lavoro se non fa il documento di valutazione dei rischi?",
+         ("art55_c1_a", "art55_c2")),
+    Caso("E06-u", "coperta", "utente", "Quali sono gli obblighi dei lavoratori?", ("art20",)),
+    # art. 41 c.6 elenca i giudizi ma non dice cosa succede dopo.
+    Caso("E07-u", "coperta", "utente",
+         "Cosa succede se il medico dice che un lavoratore non è idoneo alla sua mansione?",
+         ("art42_c1", "art41_c9")),
+    Caso("E08-u", "coperta", "utente", "Ogni quanto si fanno le visite mediche periodiche?", ("art41_c2_b",)),
+    Caso("E09-u", "coperta", "utente", "In azienda chi si deve occupare del primo soccorso?",
+         ("art45_c1", "art45_c2", "art18_c1_b", "art43_c1_b", "art43_c3")),
+    Caso("E10-u", "coperta", "utente", "Cosa deve fare l'azienda per la prevenzione incendi e l'evacuazione?",
+         ("art43_c1", "art46_c2", "art46_c4", "art18_c1_b")),
+    Caso("E11-u", "coperta", "utente",
+         "Un lavoratore può allontanarsi dal posto di lavoro se c'è un pericolo grave?",
+         ("art44_c1", "art43_c1_d")),
+    Caso("E12-u", "coperta", "utente", "Quando si deve aggiornare il documento di valutazione dei rischi?",
+         ("art29_c3",)),
+    Caso("E13-u", "coperta", "utente", "Entro quanto tempo una nuova azienda deve fare la valutazione dei rischi?",
+         ("art28_c3-bis",)),
+    Caso("E14-u", "coperta", "utente",
+         "Cosa deve fare il datore di lavoro quando fa lavorare una ditta esterna nella sua azienda?",
+         ("art26_c1", "art26_c2", "art26_c3")),
+    # --- Luoghi, attrezzature, cantieri, segnaletica (Titoli II-V)
+    # Il punto 1.5 dell'Allegato IV (vie e uscite di emergenza) sta in questi tre passaggi.
+    Caso("E15-u", "coperta", "utente", "Come devono essere le uscite di emergenza?",
+         ("allIV_p12", "allIV_p13", "allIV_p14")),
+    # Punto 1.13.3 "Gabinetti e lavabi": il decreto dice "in numero sufficiente", senza un numero.
+    Caso("E16-u", "coperta", "utente", "Quanti bagni ci vogliono in un luogo di lavoro?", ("allIV_p32",)),
+    Caso("E17-u", "coperta", "utente",
+         "Stefano Bruno usa il centro di lavoro CNC: la macchina deve essere a norma, con la marcatura CE?",
+         ("art70_c1", "art70_c2")),
+    Caso("E18-u", "coperta", "utente", "Quando bisogna usare le imbracature anticaduta lavorando in alto?",
+         ("art115_c1", "art115_c2", "art111_c1_a")),
+    Caso("E19-u", "coperta", "utente", "Chi può montare un ponteggio?", ("art136_c6", "art136_c7", "art136_c8")),
+    Caso("E20-u", "coperta", "utente", "In un cantiere chi è il coordinatore per la sicurezza e quando serve?",
+         ("art90_c3", "art90_c4", "art89_c1_e", "art89_c1_f")),
+    # Definizione del POS e punto 3.2 dell'Allegato XV (contenuti minimi), che sta in p10 e p11.
+    Caso("E21-u", "coperta", "utente", "Cosa deve contenere il POS di un'impresa in cantiere?",
+         ("art89_c1_h", "allXV_p10", "allXV_p11")),
+    # allXXV_p1 rinvia al punto 3 senza dire i colori.
+    Caso("E22-u", "coperta", "utente", "Che colori devono avere i cartelli di sicurezza?",
+         ("allXXIV_p3", "allXXV_p2", "allXXV_p3")),
+    # --- Rischi specifici (Titoli VI-XI)
+    Caso("E23-u", "coperta", "utente", "Che rischi bisogna valutare per chi solleva pesi a mano?",
+         ("art168", "allXXXIII")),
+    Caso("E24-u", "coperta", "utente", "Chi lavora al computer tutto il giorno ha diritto a delle pause?",
+         ("art175_c1", "art175_c3")),
+    Caso("E25-u", "coperta", "utente", "Giulia Ferrari lavora al videoterminale: deve fare la visita agli occhi?",
+         ("art176_c1", "art176_c3")),
+    # c.3-4 (contrassegni dei contenitori, obblighi del fornitore) non sono informazione e formazione.
+    Caso("E26-u", "coperta", "utente",
+         "Francesca Romano fa la verniciatura: che informazione e formazione le deve dare l'azienda sulle "
+         "sostanze chimiche?",
+         ("art227_c1", "art227_c2")),
+    Caso("E27-u", "coperta", "utente",
+         "Cosa si deve fare prima di demolire un edificio vecchio che potrebbe avere amianto?",
+         ("art248_c1", "art248_c2")),
+    Caso("E28-u", "coperta", "utente",
+         "Che obblighi ci sono per chi lavora con sostanze che possono causare il cancro?", ("art236", "art237")),
+    Caso("E29-u", "coperta", "utente",
+         "Chi lavora in laboratorio con batteri e virus: come si classificano gli agenti biologici?", ("art268_c1",)),
+    Caso("E30-u", "coperta", "utente",
+         "Elena Conti è RLS: ha diritto di avere una copia del documento di valutazione dei rischi?",
+         ("art18_c1_o", "art50_c4")),
+]
