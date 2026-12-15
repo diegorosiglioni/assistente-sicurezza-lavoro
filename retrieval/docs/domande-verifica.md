@@ -337,3 +337,14 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
     massimo può fare;
   - perché "E se sono stranieri?" (P05) è una prova di generalizzazione della regola;
   - perché il criterio sulle domande vecchie è "necessario ma non sufficiente".
+- **regola sulle parti incomplete e misura** (quarantanovesima sessione):
+  - perché `_completa` va applicata **dopo** `_pulisci` e che cosa succederebbe invertendo l'ordine;
+  - perché una prima lettera minuscola si controlla con `testo[:1].islower()` e che cosa succede con «, una cifra o
+    "è";
+  - perché la regola non ha cambiato nulla sulle 12 doppie vecchie ma ha riportato la forma agente a 0,688;
+  - perché il +3 sulle 8 doppie nuove non è "merito della regola" da sola;
+  - che cosa vuol dire un margine di 0,002 sulla soglia delle estese, e perché un 7B a `temperature` 0 può
+    comunque cambiare una parte;
+  - perché S06 ("Cosa deve garantire il modello di organizzazione") sfugge alla regola;
+  - a che cosa serve `--suffisso` e perché le basi vecchie non si sono rimisurate;
+  - come un test controlla che le 23 domande siano copiate alla lettera dal design.

@@ -4,6 +4,50 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantanovesima sessione (15/12): regola sulle parti incomplete, il criterio passa
+
+**Novità della repo**: nessuna; `origin/main` resta a `7a15a64`, nessuna PR nuova.
+
+**Decisioni di Diego**: design della regola approvato con il **criterio doppio** (domande nuove **e** vecchie;
+"approvo il piano continua"); piano nuovo approvato ("si va bene"); execution in sessione, pausa a fine Task.
+**Decisione accesa/spenta non ancora presa** (la sessione si è chiusa sulla domanda).
+
+**Fatto** (piano `retrieval/docs/2026-12-15-domande-doppie-regola-piano.md`, ledger
+`.superpowers/sdd/2026-12-15-domande-doppie-regola-piano/progress.md`, Task 1 e 2 completi, Task 2 in pausa per la
+decisione):
+- `390460b`: le 5 misure del Task 5 vecchio (senza regola), finalmente committate. `bad9442`: il piano.
+- **Task 1** (`d72ff7a`): in `divisione.py` `PAROLE_MINIME = 4`, `parte_incompleta(parte)` (meno di 4 parole,
+  minuscola iniziale con `testo[:1].islower()`, ":" finale; fa `strip()` da sola) e `_completa(domanda, parti)`
+  (domanda intera al posto di ogni parte incompleta, doppioni tolti con `_chiave`, `[]` se restano meno di 2);
+  `dividi` = `_completa(domanda, _pulisci(...))`: **l'ordine conta** (`_pulisci` toglie le parti uguali alla
+  domanda). 15 test nuovi; `test_pulizia_delle_parti` ora chiama `_pulisci` (parti "a", "b" sarebbero
+  incomplete). 7 mutazioni tutte prese. README: paragrafo sulla regola.
+- **Task 2** (`6dd8f40`): `CASI_DOPPI_NUOVI` (P01–P08) e `CASI_SINGOLI_NUOVI` (S01–S15) in `casi.py`, con un test
+  che controlla che ogni riga sia **alla lettera** nel design; `valuta.py`: `suffisso_valido`, `con_suffisso`,
+  `--suffisso`; `doppie.py`: `--gruppo vecchie|nuove` (nuove: copertura delle 8 doppie + sezione "Domande singole
+  nuove" con primi 5, MRR, tempi; giudizi sulle 15) e `--suffisso`. 6 mutazioni prese. README: comandi nuovi e
+  comando delle 30 estese corretto (`--nome estesi --da-file ...`). Suite **588 passed, 5 skipped**.
+- **Misure** (`ce3ba76`, 7 file, commit misurato `6dd8f40-modificato`):
+  - nuove: doppie coperte entro 3 **1 → 4** (+3) ✅; 15 singole primi 5 13 → 14, MRR 0,742 → 0,725 (−0,017, soglia
+    0,067) ✅; tempo +8,3 s (doppie), +5,3 s (singole) ✅;
+  - vecchie con la regola: copertura 1 → 6 (uguale a senza regola) ✅; casi fissi utente 8/0,448 → 8/0,404 ✅
+    (senza regola 7/0,385); agente 10/0,688 → **10/0,688** ✅ (senza regola 0,584 ❌); 30 estese utente
+    25/0,710 → 25/0,679 (−0,031, soglia 0,033: **margine stretto**) ✅ (senza regola 24/0,666 ❌); tempo fissi +5,7 s;
+  - giudizi: vecchie 9 → 8 su 42 (E30-u: tutte e due le parti incomplete → singola); nuove 3 su 15 (S06 tagliata
+    senza segni: "Cosa deve garantire il modello di organizzazione" → 1° → 2°; S11, S12);
+  - estese che cambiano rispetto alla base: E02-u 1 → 2 (senza regola 9), E20-u 9 → 6, E29-u 1 → 2, E30-u 41 → 41.
+
+**Scoperte**: la regola non cambia nulla sulle 12 doppie vecchie (lì il modello scriveva parti complete): ripara
+le **singole** tagliate. Le 23 nuove **non** sono state misurate senza regola (il criterio non lo chiede): il +3 è
+della divisione con la regola contro la ricerca di oggi, non della regola da sola.
+
+**Ruling** (ledger): piano committato a parte; `righe_singole` con righe proprie (niente riga sulla soglia: tra le
+nuove non ci sono estranei); riga "gruppo" nell'intestazione della copertura; percorso del design nel test con
+`Path(__file__).parents[1]`.
+
+**Resta**: decisione di Diego (proposta di Claude: **accesa**, criterio passato sulle domande mai viste; margine
+stretto da scrivere); Task 5 del piano vecchio (documenti, §8.5); revisione finale; finishing.
+
 ## Quarantottesima sessione (15/12): misure del Task 5, criterio non passato, design della regola
 
 **Novità della repo**: nessuna; `origin/main` resta a `7a15a64` (ultima la PR #23, unita). Nessuna PR aperta.
