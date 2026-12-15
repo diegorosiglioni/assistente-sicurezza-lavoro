@@ -4,6 +4,60 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Cinquantesima sessione (16/12): decisione "accesa", Task 5 chiuso, prova sul sistema vero
+
+**Novità della repo**: nessuna; `origin/main` resta a `7a15a64` (su `main` dopo `b36fdc7` solo documenti di
+`agent/`), nessuna PR nuova, issue #8 aperta.
+
+**Decisioni di Diego**: divisione con la regola **accesa** ("accesa, procedi con il Task 5"). Dopo la prova sul
+sistema vero (preposto peggiora) Claude ha proposto di spegnerla per predefinito nel codice; Diego ha **confermato
+accesa** ("io voglio accenderla e voglio far vedere che funziona"), predefinito invariato (assente = accesa).
+Revisione finale e finishing rimandati alla prossima sessione.
+
+**Fatto**:
+- Ledger: decisione scritta in tutti e due; piano della regola **Task 2 complete** (chiuso, piano finito).
+- **Task 5 del piano vecchio complete** (`804d32a`, ledger `31b7342..804d32a`, suite **588 passed, 5 skipped**):
+  - `valutazione-ricerca.md` **§8.5** nuovo: criterio (nuove e vecchie, senza e con regola), numeri ricontati dai
+    file (script `confronta.py` nello scratchpad, coincidono con il ledger), casi che cambiano, giudizi, domanda con
+    la precedente, sovrapposizione M04/E15-u/D05 (nessuno conta a favore), prova sul sistema vero, decisione,
+    avvertenze (pronome, margine stretto, costo); riga del §9; frase "Fatto: §8.5" in fondo al §8.4. README: stato
+    "accesa" e limite noto.
+  - **Prova sul sistema vero**: `mcp_server` ricostruito dal branch (16/12 00:34; agente invariato, immagine del 15/12
+    14:41). Le 3 domande del §8.4 (`risultati/2026-12-16-domande-doppie-agente.json`): delega/RLS e visita/medico
+    l'agente non cerca (come il 15/12); **preposto peggiora**: parti "Quali sono gli obblighi del preposto?" +
+    "Quali sanzioni rischia se non li rispetta?" (pronome, 6 parole: la regola non la prende), k=3 spenta art. 19,
+    19, **56 c.1 a)**; accesa art. 19, 19, 14 c.15 (art. 56 sparisce anche con k=5); l'agente cita l'art. 14 c.15.
+  - **9 doppie coperte nelle misure** (M01 M02 M03 M05 M08 M10 P01 P07 P08): ricerca diretta nel container k=3,
+    accesa tutte e due le parti in 9/9, spenta una sola in 9/9. Agente (`risultati/2026-12-16-domande-doppie-demo.json`):
+    cerca in 6/9 e cita le due parti in 6/6; M10 chiede un dipendente, P01 risposta fissa, P08 JSON inventato; M01
+    aggiunge un "art. 46" con dei lux (segnalato dall'avvertenza).
+
+**Scoperte**: una parte con un pronome ("li", "lo") e almeno 4 parole passa la regola e si cerca senza soggetto
+(limite scritto, non corretto: cambiare la regola dopo le misure vorrebbe dire rifarle tutte). Domande buone per la
+demo: M08 (segnaletica + segnali con le mani: accesa art. 163, 164, **Allegato XXXII**; spenta 163, 164, 163), M05,
+M03; da evitare preposto e M01. `cerca_normativa` eseguito con `docker compose exec ... python -` scrive "parti
+usate" sull'output dell'exec, non nei log del container. Uno script Python con l'output rediretto su file non mostra
+niente fino alla fine (buffer: servirebbe `-u`).
+
+**Ruling**: nessuno nuovo.
+
+**Fotografia delle scoperte tolte dall'HANDOFF** (non servono più per ripartire):
+- prova di un prompt senza toccare il file: nello script `divisione.PROMPT_SISTEMA = (...)` (`dividi` legge la
+  costante a ogni chiamata); un esempio completo di un altro campo funziona, un esempio-schema no;
+- domande doppie nei nostri casi (`casi.py`): 4 su 61 testi, in tutte la seconda parte dipende dalla prima;
+- M12 parte 2 ha come unico atteso una tabella (`allIX_p2`): severo ma uguale per base e divisione;
+- diagnosi per lista (§8.3.2): per capire una fusione guardare la posizione dell'atteso in ogni lista;
+- punteggi grezzi: `cerca_normativa` con `RETRIEVAL_SOGLIA_PUNTEGGIO=0` e `RERANK_BASE_URL=""`;
+- rapporto di valutazione: la versione vera è `docs/rapporto_valutazione.md` su `main` (PR #20);
+- `cerca_normativa` dall'host: `PYTHONPATH="$PWD"` e le variabili su `127.0.0.1`; il nome di `--nome` di
+  `query_reali` si usa una volta al giorno, `--suffisso` per una seconda misura della stessa etichetta;
+- basi delle misure doppie: `2026-12-15-base.md` e `2026-12-15-query-reali-estesi-base.md`; misure in un colpo con
+  `misure.sh` nelle cartelle dei due ledger (~15 e ~25 min, in background).
+
+**Resta**: revisione finale del branch (tutti e due i piani; Diego sceglie se in sessione o con un subagente
+revisore), finishing (push e PR solo con il sì di Diego); proposta di un paragrafo sulle domande doppie in
+`documento-retrieval.md` (non ancora decisa); pulizia locale; domande di verifica.
+
 ## Quarantanovesima sessione (15/12): regola sulle parti incomplete, il criterio passa
 
 **Novità della repo**: nessuna; `origin/main` resta a `7a15a64`, nessuna PR nuova.

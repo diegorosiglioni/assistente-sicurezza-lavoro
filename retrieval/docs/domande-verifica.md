@@ -348,3 +348,9 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - perché S06 ("Cosa deve garantire il modello di organizzazione") sfugge alla regola;
   - a che cosa serve `--suffisso` e perché le basi vecchie non si sono rimisurate;
   - come un test controlla che le 23 domande siano copiate alla lettera dal design.
+- **domande doppie sul sistema vero** (cinquantesima sessione):
+  - perché "Quali sanzioni rischia se non li rispetta?" sfugge alla regola e che cosa trova da sola;
+  - perché la prova sul sistema vero è un'osservazione e non un criterio, e perché la decisione resta "accesa";
+  - perché in 3 domande doppie su 9 la divisione non serve a niente (l'agente non chiama `cerca_normativa`);
+  - come si mostra in demo che la divisione funziona (log "parti usate", M08 accesa contro spenta);
+  - che cosa costa in tempo la divisione anche su una domanda singola, e perché.
