@@ -58,19 +58,21 @@ I formati scambiati tra i componenti sono definiti in [`docs/contratti.md`](docs
 
 **I contratti si modificano prima nel documento, con l'accordo di chi li usa, e solo dopo nel codice.**
 
-### Scelte tecniche (proposte, da confermare da parte del proprietario)
+### Scelte tecniche
 
-| Ambito | Proposta | Stato |
+| Ambito | Scelta | Motivazione |
 |---|---|---|
-| Linguaggio | Python 3.12 per tutti i componenti | proposta |
-| Modello linguistico | LM Studio, modello con supporto ai tool call (es. Qwen 2.5/3 7B Instruct) | da decidere (Federica) |
-| Framework agente | LangGraph | da decidere (Federica) |
-| Server MCP | SDK MCP Python (FastMCP), trasporto streamable HTTP | da decidere (Federica) |
-| Embedding | modello multilingue (bge-m3 o multilingual-e5) | da decidere (Diego) |
-| Database vettoriale | Qdrant | proposta (Diego) |
-| Backend app | FastAPI | da decidere (Gabriele) |
-| Frontend | HTML/JS (con libreria Markdown) servito dal backend | da decidere (Gabriele) |
-| DB conversazioni | SQLite su volume Docker (in alternativa Postgres) | da decidere (Gabriele) |
+| Linguaggio | Python 3.12 per tutti i componenti | un solo linguaggio per il gruppo; librerie mature per LLM, MCP e retrieval |
+| Modello linguistico | `qwen2.5-7b-instruct-1m` (Q4_K_M) in LM Studio, contesto 8192, solo CPU | 24/24 nella prova del tool calling (gemma-4-e2b 22/24 senza ragionamento, qwen2.5-3b 20/24); gira in 4,7 GB sul PC del progetto |
+| Framework agente | LangGraph | il ciclo modello ↔ strumenti è un grafo esplicito: i controlli deterministici (ricerca forzata, verifica delle citazioni) sono nodi del codice, non istruzioni al modello |
+| Server MCP | SDK MCP ufficiale per Python (FastMCP), trasporto streamable HTTP | protocollo richiesto dalla traccia; gli strumenti girano in un servizio separato, raggiungibile via HTTP dall'agente |
+| Embedding | `text-embedding-bge-m3` (GGUF Q8_0) in LM Studio, vettori da 1024 | multilingue, adatto al testo normativo italiano; servito dallo stesso LM Studio del modello, senza un altro servizio |
+| Database vettoriale | Qdrant 1.20.3 (versione fissa) | filtri sui metadati (titolo, allegato) e metadati della collezione per l'ingestione idempotente; versione fissa perché è quella provata |
+| Backend app | FastAPI | API JSON semplice e validata (Pydantic), lo stesso framework dell'agente |
+| Frontend | HTML/JS servito dal backend, Markdown con `marked` + `DOMPurify` | nessuna build; le risposte in Markdown sono rese in modo sicuro |
+| DB conversazioni e registro | SQLite su volume Docker | un file, nessun servizio in più; i dati sopravvivono ai riavvii dei container |
+
+> Righe di Diego e Gabriele da confermare in revisione della PR (embedding, database vettoriale, backend app, frontend, DB conversazioni).
 
 ---
 
@@ -134,12 +136,75 @@ Lo stato di un corso (valido / in scadenza / scaduto) è sempre calcolato dal co
 
 ## Avvio
 
-```bash
-docker compose up --build
+**Requisiti di memoria.** Sul PC del progetto (16 GB di RAM, nessuna GPU) lo stack completo usa circa 11-12 GB:
+modello 7B in LM Studio ~4,7 GB, bge-m3 ~0,6 GB, VM di Docker 1-1,5 GB, container ~0,5 GB, il resto Windows e
+programmi. Margine piccolo: prima della demo chiudere i programmi che non servono.
+
+Consigliato su Windows: limitare la memoria di Docker con `C:\Users\<utente>\.wslconfig` (file personale, non
+della repo), poi `wsl --shutdown` e riavvio di Docker Desktop:
+
+```ini
+[wsl2]
+memory=4GB
+swap=4GB
+
+[experimental]
+autoMemoryReclaim=gradual
 ```
 
-Interfaccia: <http://localhost:8000>
+**1. LM Studio** (sull'host). Caricare **una sola istanza** di ciascun modello e avviare il server locale
+(Developer → Start Server, porta 1234):
+
+| Modello | Nome in LM Studio (= variabile in `.env`) | Contesto | Note |
+|---|---|---|---|
+| chat con tool calling | `qwen2.5-7b-instruct-1m` (`LLM_MODEL`) | **8192** | Q4_K_M, GPU offload 0 sul PC del progetto |
+| embedding | `text-embedding-bge-m3` (`EMBEDDING_MODEL`) | **2048** | da `gpustack/bge-m3-GGUF`, Q8_0 |
+
+Da riga di comando:
+
+```bash
+lms load qwen2.5-7b-instruct-1m --context-length 8192 -y
+lms load text-embedding-bge-m3 --context-length 2048 -y
+lms ps          # devono comparire esattamente questi due modelli
+```
+
+**2. Configurazione.** `cp .env.example .env` e controllare che `LLM_MODEL` e `EMBEDDING_MODEL` coincidano con i
+nomi mostrati da `lms ps`.
+
+**3. Ingestione, prima dell'avvio** (una volta sola: ~6-7 minuti sul PC del progetto, 2.322 frammenti):
+
+```bash
+docker compose run --rm ingest
+```
+
+Se la collezione è già completa finisce in pochi secondi senza ricalcolare nulla.
+
+**4. Avvio dell'intero sistema:**
+
+```bash
+docker compose up -d --build
+docker compose ps        # mcp_server e agent devono risultare "healthy"
+```
+
+Interfaccia: <http://localhost:8000>. Il registro della formazione viene generato al primo avvio di `mcp_server`
+(vedi "Dati strutturati").
+
+**Tempi di risposta.** Solo CPU: una domanda richiede in genere **25-135 s** (generazione a 2,6-4,4 token/s; misure del 14 e 15/12).
+L'interfaccia mostra un testo di attesa; oltre 240 s l'agente risponde con `TEMPO_ESAURITO`, l'app attende fino a
+300 s.
 
 ## Casi di prova e limiti noti
 
-Vedi [`docs/rapporto_valutazione.md`](docs/rapporto_valutazione.md).
+I 7 casi di prova richiesti dalla traccia, la scelta del modello, i parametri usati e i limiti noti sono nel
+[rapporto di valutazione](docs/rapporto_valutazione.md).
+
+Per rieseguire i casi sullo stack avviato (registro a una data fissa, così i risultati sono riproducibili):
+
+```bash
+docker compose exec mcp_server python data/registro/genera_registro.py --data-riferimento 2026-12-15
+python agent/casi_di_prova/esegui_casi.py --url http://localhost:8002 --data-riferimento 2026-12-15 \
+    --modello qwen2.5-7b-instruct-1m
+```
+
+Lo script gira sull'host (Python 3.12) e scrive i report (Markdown, CSV, JSON) in `agent/casi_di_prova/risultati/`.
+I 7 casi durano circa 8-10 minuti.
