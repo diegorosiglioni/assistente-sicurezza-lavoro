@@ -108,9 +108,11 @@ stesso PC, LM Studio, Q4_K_M, contesto 8192, solo CPU.
 | Verifica | Esito | Note |
 |---|---|---|
 | `docker compose up` su macchina senza configurazioni preesistenti, seguendo il README | | Dato di Federica: 14/12, clone nuovo **sullo stesso PC** (non un'altra macchina), solo `cp .env.example .env`: clone 4 s, `docker compose build --no-cache` 121 s, ingestione 5 min 49 s, `docker compose up -d` 14 s; servizi "healthy", 2.322 punti, `/api/health` `{"backend":"ok","database":true,"agente":true}`, un messaggio dall'app (caso 3) in 132 s |
-| Conversazioni distinte restano separate | | |
-| Conversazioni consultabili dopo il riavvio dei container | | Dato di Federica: dopo il riavvio del PC del 14/12 la collezione aveva ancora 2.322 punti e le conversazioni erano ancora elencate nell'interfaccia |
-| Senza modello (LM Studio spento) l'interfaccia mostra un errore e non si blocca | | |
+| Conversazioni distinte restano separate | ✅ | All'agente arriva solo la cronologia della conversazione aperta: test automatico `test_integrazione_cronologia_solo_della_conversazione_e_senza_errori` (4 messaggi contro 3) e caso 6 («Paolo» capito solo nella sua conversazione). 15/12 (main `7a15a64`): dopo le prove d'errore le due conversazioni restano distinte, ognuna con i suoi messaggi |
+| Conversazioni consultabili dopo il riavvio dei container | ✅ | 15/12 (Gabriele, main `7a15a64`): `docker compose down` e `up -d`: 2 conversazioni prima e dopo, la conversazione di prova conserva tutti gli 8 messaggi (volume `app_data`). Dato di Federica: dopo il riavvio del PC del 14/12 la collezione aveva ancora 2.322 punti e le conversazioni erano ancora elencate nell'interfaccia |
+| Senza modello (LM Studio spento) l'interfaccia mostra un errore e non si blocca | ✅ | 15/12 (Gabriele): modello scaricato con `lms unload`: in 1 s messaggio di errore nella conversazione («LM Studio ha risposto con errore 400 … No models loaded»), si può scrivere subito; ricaricato il modello, la stessa conversazione risponde di nuovo (caso 5 in 94 s). Nota: il messaggio cita `qwen2.5-7b-instruct` invece di `qwen2.5-7b-instruct-1m` |
+| (in più) Server MCP fermo | ✅ | 15/12 (Gabriele): `docker compose stop mcp_server`: in 8 s messaggio di errore nella conversazione, interfaccia utilizzabile. Il testo è tecnico («Server MCP non raggiungibile: ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)»): da rendere più leggibile |
+| (in più) Agente fermo | ✅ | 15/12 (Gabriele): `docker compose stop agent`: «Impossibile contattare l'agente: il servizio è spento?» in 8 s; `/api/health` riporta `agente: false` |
 
 ## Limiti noti e soluzioni adottate o tentate
 
