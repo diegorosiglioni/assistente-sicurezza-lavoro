@@ -91,11 +91,18 @@ cp .env.example .env
 
 ## Ingestion dei documenti
 
-> Da completare (Diego): fonte, data di vigenza, procedura.
+- **Fonte:** D.Lgs. 9 aprile 2008, n. 81, testo vigente da Normattiva in formato Akoma Ntoso
+  (`data/raw/dlgs81_2008_akn.xml`)
+- **Data di vigenza del testo utilizzato:** 2026-11-30 (ultima modifica incorporata: 2026-04-07)
+- **Prerequisito:** in LM Studio il modello di embedding `text-embedding-bge-m3` caricato (contesto ≥ 2.048 token)
+- **Comando:** l'ingestion parte da sola con `docker compose up` (servizio `ingest`, che poi esce). A mano:
 
-- **Fonte:** D.Lgs. 9 aprile 2008, n. 81, testo vigente da Normattiva
-- **Data di vigenza del testo utilizzato:** _da indicare_
-- **Comando:** _da indicare_ (l'ingestion parte anche automaticamente con il servizio `ingest`)
+```bash
+docker compose run --rm ingest              # salta se la collezione è già completa (~3 s)
+docker compose run --rm ingest --ricrea     # rifà tutto: 2.322 frammenti in ~7 minuti
+```
+
+Dettagli (chunking, metadati, ricerca): [`retrieval/README.md`](retrieval/README.md).
 
 ## Dati strutturati (registro della formazione)
 
