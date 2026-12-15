@@ -25,7 +25,7 @@ retrieval/
 ├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (embedding + Qdrant)
 ├── rerank.py              riordina: voti del reranker da llama-server (esperimento, spento)
 ├── riscrittura.py         riscrivi: 0-3 query con il lessico del decreto da LM Studio (esperimento, spento)
-├── divisione.py           dividi: le 2-3 parti di una domanda doppia da LM Studio (in misura)
+├── divisione.py           dividi: le 2-3 parti di una domanda doppia da LM Studio (accesa)
 ├── valutazione/
 │   ├── casi.py            i 31 casi fissi della valutazione della ricerca (domande e frammenti attesi)
 │   ├── valuta.py          misura la ricerca sui casi e scrive una tabella Markdown (--etichetta base)
@@ -247,9 +247,13 @@ si ferma dicendo il caso (ripiegare vorrebbe dire misurare `base` chiamandola "r
 ## Domande doppie
 
 Design: [`docs/2026-12-15-domande-doppie-design.md`](docs/2026-12-15-domande-doppie-design.md); piano:
-[`docs/2026-12-15-domande-doppie-piano.md`](docs/2026-12-15-domande-doppie-piano.md). **In misura**: nella demo
-resta accesa solo se passa il criterio fissato nel design (copertura delle 12 domande doppie, domande singole non
-peggiori, tempo).
+[`docs/2026-12-15-domande-doppie-piano.md`](docs/2026-12-15-domande-doppie-piano.md). **Accesa** (decisione del
+16/12): ha passato il criterio fissato prima della misura (copertura delle domande doppie, domande singole non
+peggiori, tempo), sulle domande nuove e su quelle vecchie, con un margine stretto sulle 30 estese e ~5–9 s in più a
+ricerca. Numeri e casi che cambiano in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §8.5.
+**Limite noto**: una parte che si riferisce alla prima con un pronome ("Quali sanzioni rischia se non **li**
+rispetta?") ha abbastanza parole per passare la regola e si cerca senza il suo soggetto (domanda del preposto: l'art.
+56 sparisce, §8.5).
 
 **Il problema** ([`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §8.4). Con una domanda che ne
 contiene due ("chi deve fare X e ogni quanto?") una sola ricerca trova gli articoli di **tutte e due** le parti tra

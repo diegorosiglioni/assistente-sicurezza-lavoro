@@ -627,6 +627,112 @@ mezze domande.
 cerca). È uno **sviluppo futuro**: per esempio cercare sempre la domanda intera e aggiungere una ricerca per ogni
 parte, solo quando la domanda è davvero doppia, fondendo le liste senza perdere il significato di `punteggio`. Va
 misurato con un criterio fissato prima e un insieme di domande doppie con l'articolo atteso per ogni parte.
+Fatto il 15–16/12: §8.5.
+
+### 8.5 Divisione delle domande doppie (misura e decisione, 2026-12-15/16)
+
+Lo sviluppo del §8.4, costruito e misurato con un criterio fissato **prima** della misura. Design
+`docs/2026-12-15-domande-doppie-design.md` (divisione) e `docs/2026-12-15-domande-doppie-regola-design.md` (regola
+sulle parti incomplete); come funziona: README, "Domande doppie".
+
+**Cosa fa.** Il modello dell'agente (`qwen2.5-7b-instruct-1m`, JSON con schema) dice se la domanda è doppia e la
+riscrive in 2–3 domande complete; `cerca_normativa` fa una ricerca per parte, sceglie i `k` risultati **a turno** e
+li ordina per coseno (contratto invariato). Una parte **incompleta** (meno di 4 parole, minuscola iniziale o ":"
+finale) si cerca con la domanda intera (regola, nel codice).
+
+**Criterio** (design, "Misura e criterio"). Copertura = ogni parte ha un atteso **entro i primi 3** (il k
+dell'agente). Accesa solo se: (1) copertura delle doppie **almeno +2** rispetto alla ricerca di oggi; (2) su
+**ogni** misura delle domande singole al massimo **1 caso in meno** nei primi 5 e MRR non peggiore del valore di un
+caso (≈0,083 su 12, ≈0,067 su 15, ≈0,033 su 30); (3) tempo medio per ricerca **al massimo ~10 s in più**. Con la
+regola il criterio è **doppio**: prima sulle **23 domande nuove** (8 doppie P01–P08, 15 singole S01–S15, scritte
+prima della misura e mai viste dalla regola: sono quelle che decidono), poi sulle domande **vecchie** (le 12 doppie
+M01–M12, i casi fissi, le 30 estese), che la regola ha "visto" (passare è necessario ma non basta).
+
+**Numeri** (contati dai file in `valutazione/risultati/`, prefisso `2026-12-15-`; base = ricerca di oggi sulle stesse
+domande):
+
+| Misura | Base | Divisione senza regola | **Divisione con regola** | Soglia | Esito con regola |
+|---|---|---|---|---|---|
+| nuove: doppie coperte entro 3 (8) | 1 | — | **4** (+3) | almeno +2 | ✅ |
+| nuove: 15 singole, primi 5 / MRR | 13 / 0,742 | — | 14 / 0,725 (−0,017) | −1 caso / −0,067 | ✅ |
+| vecchie: doppie coperte entro 3 (12) | 1 | 6 (+5) | **6** (+5) | almeno +2 | ✅ |
+| casi fissi, forma utente (12) | 8 / 0,448 | 7 / 0,385 (−0,063) | 8 / 0,404 (−0,044) | −1 caso / −0,083 | ✅ |
+| casi fissi, forma agente (12) | 10 / 0,688 | 10 / 0,584 (**−0,104** ❌) | **10 / 0,688** (0) | −1 caso / −0,083 | ✅ |
+| 30 estese, domanda dell'utente | 25 / 0,710 | 24 / 0,666 (**−0,044** ❌) | 25 / 0,679 (**−0,031**) | −1 caso / −0,033 | ✅ **margine stretto** |
+| tempo medio per ricerca, casi fissi | 0,6 s | 7,4 s (+6,8) | 6,3 s (+5,7) | +10 s | ✅ |
+| tempo per domanda: doppie vecchie / doppie nuove / singole nuove | 0,7 / 0,6 / 0,7 s | 9,2 s / — / — | 9,2 / 8,9 / 6,0 s (+8,5 / +8,3 / +5,3) | +10 s | ✅ |
+
+File: `copertura-base.md`, `copertura-doppie.md`, `copertura-doppie-regola.md`, `copertura-nuove-base.md`,
+`copertura-nuove-doppie.md` (doppie e singole nuove); `base.md`, `doppie.md`, `doppie-regola.md` (casi fissi);
+`query-reali-estesi-base.md`, `...-estesi-doppie.md`, `...-estesi-regola-doppie.md` (estese, stesse query dell'agente
+raccolte il 15/12, con `--da-file`); `giudizi-singole.md`, `giudizi-singole-regola.md`, `giudizi-nuove.md`.
+
+**Senza la regola il criterio non passava** (forma agente e 30 estese): il 7B divideva anche domande singole e
+lasciava parti come "Ogni quanto?" o "Che requisiti servono?", che da sole portano frammenti a caso. La regola non
+cambia nulla sulle 12 doppie vecchie (lì il modello scriveva parti complete): ripara le **singole** tagliate.
+
+**Casi che cambiano con la regola** (posizione del primo atteso, o per parte nelle doppie):
+
+- doppie vecchie coperte in più: M01, M02, M03, M05, M08, M10 (seconda parte da "—", "—", 18, 4, 6, 21 a
+  2); **persa** M07 (1, 2 → 4, 2: la prima parte scende al 4° posto); M04 resta non coperta (5, 4, 2 → 1, 2, 18);
+- doppie nuove coperte in più: P01 (36 → 2), P07 (12, 1 → 1, 2), P08 (20 → 2); P02 coperta in tutte e due;
+- singole nuove: S06 1 → 2 (tagliata senza segni: "Cosa deve garantire il modello di organizzazione"), S12 11 → 3;
+- casi fissi in forma utente: D01-u 1 → 2, D11-u 3 → 4, D04-u 15 → 8; forma agente invariata;
+- estese: E02-u 1 → 2 (senza regola 9), E29-u 1 → 2, E20-u 9 → 6.
+
+**Giudizi** (informazione, non criterio): il modello giudica doppie 8 delle 42 singole vecchie in forma utente (9
+senza regola: E30-u ha le due parti incomplete e torna singola) e 3 delle 15 singole nuove (S06, S11, S12).
+
+**Domanda con la precedente** (rischio del design). L'agente, se l'ultima domanda ha meno di 4 parole, passa la
+precedente più l'ultima ("Chi è il preposto? Ogni quanto?"). Senza regola le 3 prove sono state tutte divise con la
+seconda parte mai completata ("Ogni quanto?", "Chi lo firma?", "E i dirigenti?"); con la regola queste parti hanno
+meno di 4 parole e si cercano con la domanda intera (per costruzione, non rimisurato).
+
+**Sovrapposizione con la prova a mano del prompt.** Le 7 domande usate per scegliere il prompt di `divisione.py`
+hanno testo diverso dai casi, ma 3 hanno lo stesso **argomento** di casi della misura: le scale portatili (M04, parte
+2), l'uscita di emergenza (E15-u) e gli obblighi di formazione (D05). Nessuno dei tre conta a favore: M04 resta non
+coperta, E15-u e D05 non cambiano posizione.
+
+**Prova sul sistema vero** (16/12, osservazione e non criterio; `mcp_server` ricostruito da questo codice, agente
+invariato; le parti usate si leggono nel log di `mcp_server`).
+
+- **Ricerca diretta nel container** (`cerca_normativa`, k=3, accesa contro spenta) sulle 9 doppie coperte nelle
+  misure (M01, M02, M03, M05, M08, M10, P01, P07, P08): accesa, gli articoli di **tutte e due** le parti entro i
+  primi 3 in **9 su 9**; spenta, di una parte sola in 9 su 9. Esempio M08 (segnaletica e segnali con le mani):
+  spenta art. 163, 164, 163; accesa art. 163, 164 e **Allegato XXXII**.
+- **Agente** (`POST /chat`, `risultati/2026-12-16-domande-doppie-demo.json`): chiama `cerca_normativa` in **6 su 9** e
+  in **tutte e 6** cita le fonti di tutte e due le parti (M01, M02, M03, M05, M08, P07). Nelle altre 3 non cerca
+  (problema dell'agente, come nel §8.4): M10 chiede il nome di un dipendente, P01 dà la risposta fissa "Non sono
+  riuscito...", P08 scrive un JSON inventato. In M01 aggiunge un "art. 46" con dei lux non presenti nei passaggi
+  (segnalato dall'avvertenza dell'agente).
+- **Domande del §8.4** (`risultati/2026-12-16-domande-doppie-agente.json`): delega/RLS e visita/medico l'agente non
+  le cerca (come il 15/12). **Preposto: peggiora.** Il modello divide in "Quali sono gli obblighi del preposto?" e
+  "Quali sanzioni rischia se non li rispetta?": la seconda parte perde il soggetto (il pronome "li" sostituisce
+  "preposto") ma ha 6 parole e la maiuscola, quindi la regola non la prende. Da sola trova sanzioni generiche:
+  spenta, k=3 art. 19, 19 e **art. 56 c.1 a)** (sanzioni per il preposto); accesa art. 19, 19 e art. 14 c.15 (anche
+  con k=5 l'art. 56 sparisce), e l'agente cita l'art. 14 c.15 come sanzione del preposto.
+
+**Decisione di Diego (2026-12-16): accesa**, confermata dopo la prova sul sistema vero. Passa tutto il criterio,
+anche sulle domande che la regola non aveva mai visto, e sul sistema vero porta le due parti in tutte le domande
+doppie misurate che l'agente cerca; il caso del preposto resta un limite noto (sotto).
+Nella demo è accesa dopo il merge e un `docker compose up --build` (le `LLM_*` sono in `.env`); si spegne con
+`RETRIEVAL_DIVIDI_DOMANDE=0` in `.env`, senza toccare il codice.
+
+**Avvertenze.**
+
+- **Parte con un pronome** (preposto, sopra): una parte che si riferisce alla prima con un pronome ("li", "lo") e
+  ha almeno 4 parole passa la regola e si cerca senza il suo soggetto; può far sparire l'articolo giusto e portare
+  l'agente a citare quello sbagliato. Non corretto: andrebbe cambiata la regola dopo le misure e rifatte tutte.
+- **Margine stretto** sulle 30 estese: −0,031 contro una soglia di 0,033; un caso in più che scende dal 1° al 2°
+  posto (−0,017) farebbe fallire il criterio.
+- **Costo**: ogni chiamata a `cerca_normativa` chiede al modello se la domanda è doppia, quindi anche una domanda
+  singola costa ~5–6 s in più (una doppia ~8–9 s), su risposte dell'agente che durano già ~45 s.
+- Una sola esecuzione per configurazione, `temperature` 0 ma modello locale. Le 23 nuove non sono state misurate
+  senza regola (il criterio non lo chiede): il +3 è della divisione con la regola contro la ricerca di oggi.
+- La copertura si misura con `ricerca_doppie` senza soglia (una parte tutta sotto 0,35 prende comunque i suoi
+  turni, in `cerca_normativa` no): stima prudente. M12 ha come unico atteso della parte 2 una tabella (`allIX_p2`).
+- Il prompt di `divisione.py` è stato scelto su 7 domande scritte a mano; il criterio è stato fissato prima e non è
+  stato cambiato dopo le misure.
 
 ## 9. Limiti
 
@@ -646,5 +752,9 @@ misurato con un criterio fissato prima e un insieme di domande doppie con l'arti
   posti tra i primi 5 e togliere spazio ad altri articoli: osservato il 2026-12-13 sulle domande sulla durata dei
   corsi (art. 37 c.2, lettere a, b, b-bis). Non corretto: cambierebbe il chunking e andrebbero rifatte tutte le
   misure.
-- **Domande doppie** (§8.4): una sola ricerca con la domanda intera copre le due parti in 1 caso su 3 (prova
-  osservativa su 3 domande). Sviluppo futuro, non fatto.
+- **Domande doppie** (§8.4, §8.5): una sola ricerca con la domanda intera copre le due parti in 1 caso su 3 (prova
+  osservativa su 3 domande). La divisione è **accesa** (criterio passato, decisione del 16/12) con un **margine
+  stretto** sulle 30 estese (MRR −0,031 contro 0,033) e ~5–9 s in più a ricerca; copre entro 3 il 50% delle doppie
+  misurate (4 su 8 nuove, 6 su 12 vecchie), non tutte. Una parte con un pronome ("se non li rispetta") perde il
+  soggetto e può far perdere l'articolo giusto (preposto: art. 56, §8.5). L'agente spesso non cerca le domande
+  doppie (6 su 9 e 1 su 3 nelle prove del §8.4–8.5).
