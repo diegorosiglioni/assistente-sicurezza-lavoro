@@ -25,6 +25,7 @@ retrieval/
 ├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (embedding + Qdrant)
 ├── rerank.py              riordina: voti del reranker da llama-server (esperimento, spento)
 ├── riscrittura.py         riscrivi: 0-3 query con il lessico del decreto da LM Studio (esperimento, spento)
+├── divisione.py           dividi: le 2-3 parti di una domanda doppia da LM Studio (in misura)
 ├── valutazione/
 │   ├── casi.py            i 31 casi fissi della valutazione della ricerca (domande e frammenti attesi)
 │   ├── valuta.py          misura la ricerca sui casi e scrive una tabella Markdown (--etichetta base)
@@ -94,6 +95,8 @@ imprevisti in `SERVIZIO_NON_DISPONIBILE`.
 | `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa il predefinito | `0.35` (definitiva: vedi sotto) |
 | `RERANK_BASE_URL` | indirizzo di `llama-server` con il reranker (es. `http://127.0.0.1:8081/v1`): se c'è, i candidati vengono riordinati, vedi "Reranker (esperimento)" | nessuno: **reranker spento** (anche vuota o di soli spazi) |
 | `RISCRITTURA_BASE_URL`, `RISCRITTURA_MODEL` | LM Studio e modello di chat che riscrive la domanda: se ci sono **tutte e due**, si cerca anche con le query riscritte, vedi "Riscrittura della query (esperimento)" | nessuno: **riscrittura spenta** (anche se ne manca una) |
+| `LLM_BASE_URL`, `LLM_MODEL` | le variabili dell'**agente** (già in `.env`): se ci sono tutte e due, le domande doppie si dividono, vedi "Domande doppie" | nessuno: **divisione spenta** (anche se ne manca una) |
+| `RETRIEVAL_DIVIDI_DOMANDE` | interruttore della divisione: `0` la spegne anche con le `LLM_*` impostate | nessuno: accesa (se ci sono le `LLM_*`) |
 
 La soglia 0,35 viene da una prova su 9 frammenti (design §7). Ricontrollata su tutto il decreto (§7.1): nessuna
 soglia separa le domande pertinenti da quelle fuori tema ("quanti giorni di ferie spettano?" arriva a 0,50,
@@ -239,6 +242,47 @@ vero" e le due della riscrittura:
 Stessi 31 casi di `base`, 50 candidati per query, fusi, **senza soglia**; nel file la riga `punteggio` dice "RRF
 normalizzato (domanda + query riscritte)". Nella misura **non c'è ripiego**: se la riscrittura non riesce la misura
 si ferma dicendo il caso (ripiegare vorrebbe dire misurare `base` chiamandola "riscrittura").
+
+## Domande doppie
+
+Design: [`docs/2026-12-15-domande-doppie-design.md`](docs/2026-12-15-domande-doppie-design.md); piano:
+[`docs/2026-12-15-domande-doppie-piano.md`](docs/2026-12-15-domande-doppie-piano.md). **In misura**: nella demo
+resta accesa solo se passa il criterio fissato nel design (copertura delle 12 domande doppie, domande singole non
+peggiori, tempo).
+
+**Il problema** ([`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §8.4). Con una domanda che ne
+contiene due ("chi deve fare X e ogni quanto?") una sola ricerca trova gli articoli di **tutte e due** le parti tra
+i primi 5 solo in 1 caso su 3: la parte con i coseni più alti prende tutti i posti.
+
+**Cosa fa.** Il modello dell'agente (LM Studio, `temperature` 0, risposta in JSON con schema, al massimo 150 token e
+20 s) dice se la domanda è doppia e, se sì, la riscrive come 2–3 domande **complete** ("Ogni quanto?" diventa
+"Ogni quanto va fatta la formazione?"), in [`divisione.py`](divisione.py). Poi `cerca_normativa`:
+
+1. fa una ricerca per **parte** (la domanda intera non si cerca), `k` candidati per lista, con lo stesso filtro
+   `titolo`/`allegato` per tutte e un solo embedding per tutte le parti;
+2. applica la soglia al coseno di ogni lista; se **tutte** sono vuote, `NESSUN_RISULTATO` come oggi (una parte
+   senza risultati lascia i posti alle altre);
+3. sceglie i `k` risultati **a turno** (`_scegli_a_turno`): il 1° di ogni parte, poi il 2° di ogni parte, e così
+   via; un frammento già preso si salta. Con `k=3` e 2 parti: 2 posti alla prima e 1 alla seconda;
+4. li ordina per `punteggio` decrescente: `punteggio` resta il **coseno** e il contratto non cambia (al massimo
+   `k` risultati, ordinati dal più alto, `query` = la domanda ricevuta).
+
+Domanda singola, oppure divisione non riuscita (modello spento, timeout, risposta non valida): la ricerca di
+sempre con la domanda intera; il guasto si scrive nel log (`divisione non riuscita, si cerca con la domanda
+intera`), mai un errore all'agente. Le parti usate si scrivono nel log (`parti usate: [...]`). I controlli di
+parametri e filtri vengono **prima**: un errore del contratto non costa secondi di modello.
+
+**Quando è accesa.** Se `LLM_BASE_URL` e `LLM_MODEL` sono impostate e `RETRIEVAL_DIVIDI_DOMANDE` non vale `0`, con
+reranker e riscrittura spenti (esperimenti separati, misurati uno per volta). Nei container le `LLM_*` ci sono già
+(`mcp_server` legge tutto `.env`): dopo un `docker compose up --build` con questo codice è **accesa**. Per
+spegnerla senza toccare il codice:
+
+```bash
+# in .env, poi docker compose up -d mcp_server
+RETRIEVAL_DIVIDI_DOMANDE=0
+```
+
+Nei test è sempre spenta (`conftest.py` toglie le tre variabili): i test sostituiscono `divisione.dividi`.
 
 ## Ingestion
 
