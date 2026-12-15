@@ -238,3 +238,14 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - come `id_da_fonte` e `citazione` decidono "sì", "parziale" e "no", e perché un allegato citato per intero conta
     "sì";
   - che cos'è una prova di mutazione e che cosa ha scoperto qui (k predefinito 50 non preso dai test).
+- **riscrittura della query** (quarantesima sessione):
+  - perché la riscrittura può recuperare frammenti fuori dai 50 candidati e il reranker no;
+  - perché la domanda originale resta sempre tra le query (D03 dal 1° al 17° con la sola forma riscritta);
+  - perché con lo "score massimo" la riscrittura non cambierebbe quasi nulla e con la RRF sì; come si calcola
+    1/(60 + posto) e che cosa premia;
+  - perché la riscrittura va dentro `cerca_normativa` e non nel prompt dell'agente;
+  - perché `punteggio` diventa l'RRF normalizzato e non il coseno migliore (ordine richiesto dal contratto);
+  - perché la soglia si applica al coseno di ogni lista prima della fusione;
+  - perché in `cerca_normativa` c'è un ripiego e nella misura no;
+  - perché il prompt non deve contenere esempi presi dai casi di prova;
+  - perché la "forma agente" del §3.1 è un limite alto e non una previsione.

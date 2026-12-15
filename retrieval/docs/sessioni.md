@@ -4,6 +4,37 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantesima sessione (15/12): riscrittura della query, design e piano
+
+**Lavoro fatto tra la trentanovesima e questa sessione, senza handoff** (ricostruito da git, non dalla chat):
+Task 4 e 5 della valutazione estesa (`f533724` risultati, `bad860f` lettura, `24a1bec` decisione: **reranker
+spento**, `57a8b66` README, `ab90962` correzioni dalla revisione), unito con la **PR #14** (15/12); README radice
+"Ingestion" con la **PR #15** (`4f582aa`). Unite anche la PR #13 di Federica (14/12) e le PR #16 (app) e #17
+(agent): avvertenza fissa nell'interfaccia invece che in ogni risposta. `main` = `49cf6b4`.
+
+**Domanda di Diego**: nella lezione 8 si parla di riscrittura della query; nei test molte domande non trovano il
+frammento perché le parole sono diverse: riscrivendo la query funzionerebbe meglio?
+
+**Analisi** (dai dati già misurati):
+- la "forma agente" del §3.1 era una riscrittura a mano con il lessico del decreto: primi 5 da 8 a 10 su 12, MRR
+  da 0,448 a 0,688 (D09 da oltre il 50° al 1°, D04 dal 15° al 2°), ma D03 dal 1° al 17°: per questo la lezione
+  tiene l'originale tra le query e fonde con la RRF (con lo score massimo la riscrittura non cambierebbe niente);
+- E05-u, E17-u e D09 sono fuori dai 50 candidati: il reranker non li recupera, una query con altre parole sì;
+  D06 no (le ore del carrello non sono nel decreto);
+- l'agente sostituisce la query del modello con la domanda dell'utente (`agent/grafo.py:262`): la riscrittura va
+  dentro `cerca_normativa`.
+
+**Decisione di Diego**: farla **come esperimento spento per predefinito**, come il reranker.
+
+**Fatto**: branch `retrieval/riscrittura-query` da `main` `49cf6b4`; design (`3bd0836`) e piano (`ffff0c1`).
+Durante il piano una correzione al design: il contratto vuole i risultati "ordinati dal più alto" per `punteggio`
+(`docs/contratti.md:105`), quindi con l'ordine RRF il `punteggio` diventa l'RRF normalizzato (come il voto del
+reranker) e non il coseno migliore, come proposto all'inizio. Scelte di Claude da far controllare a Diego: due
+variabili proprie, massimo 3 query da 200 caratteri, timeout 60 s, nessun esempio dei casi di prova nel prompt,
+ripiego che nella misura ferma tutto, reranker dopo la fusione (non misurato).
+
+**Resta**: approvazione del piano, poi Task 1–5. Suite **429 passed, 5 skipped** (nessun codice cambiato).
+
 ## Trentanovesima sessione (15/12): valutazione estesa con 30 domande nuove (Task 1–3 di 5)
 
 **Novità della repo**: PR #7 di Gabriele **unita** in `main` il 14/12 (`main` = `09e0251`: interfaccia web, back-end
