@@ -117,3 +117,36 @@ def test_attesi_estesi_esistono_nel_decreto() -> None:
         for prefisso in caso.attesi:
             trovati = [i for i in ids if i == prefisso or i.startswith(prefisso + "_")]
             assert trovati, f"{caso.codice}: nessun frammento per l'atteso {prefisso!r}"
+
+
+# --- Casi doppi (domande doppie del 15/12, design 2026-12-15-domande-doppie-design.md) ---
+
+
+def test_dodici_casi_doppi() -> None:
+    from retrieval.valutazione.casi import CASI_DOPPI
+
+    assert len(CASI_DOPPI) == 12
+    assert [c.codice for c in CASI_DOPPI] == [f"M{i:02d}" for i in range(1, 13)]
+
+
+def test_doppi_almeno_due_parti_con_attesi() -> None:
+    from retrieval.valutazione.casi import CASI_DOPPI
+
+    for caso in CASI_DOPPI:
+        assert caso.domanda.strip(), caso.codice
+        # Una domanda doppia ha almeno due parti; al massimo tre (design: "al massimo 1 delle 12 con tre parti").
+        assert 2 <= len(caso.parti) <= 3, caso.codice
+        # Ogni parte ha almeno un atteso: altrimenti la sua copertura non si potrebbe misurare.
+        assert all(parte for parte in caso.parti), caso.codice
+
+
+def test_attesi_doppi_esistono_nel_decreto() -> None:
+    """Come test_attesi_esistono_nel_decreto, su ogni parte dei casi doppi (stessa regola del prefisso)."""
+    from retrieval.valutazione.casi import CASI_DOPPI
+
+    ids = [f.id for f in crea_frammenti(leggi_decreto(PERCORSO_PREDEFINITO))]
+    for caso in CASI_DOPPI:
+        for numero, parte in enumerate(caso.parti, start=1):
+            for prefisso in parte:
+                trovati = [i for i in ids if i == prefisso or i.startswith(prefisso + "_")]
+                assert trovati, f"{caso.codice} parte {numero}: nessun frammento per l'atteso {prefisso!r}"

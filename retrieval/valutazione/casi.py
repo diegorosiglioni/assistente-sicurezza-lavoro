@@ -225,3 +225,91 @@ CASI_ESTESI: list[Caso] = [
          "Elena Conti è RLS: ha diritto di avere una copia del documento di valutazione dei rischi?",
          ("art18_c1_o", "art50_c4")),
 ]
+
+
+# --- Casi doppi (domande doppie del 15/12, design retrieval/docs/2026-12-15-domande-doppie-design.md) ---
+#
+# 12 domande NUOVE in forma utente che ne contengono due (o tre), per misurare la divisione delle domande doppie in
+# cerca_normativa. Scritte da Claude e approvate da Diego il 15/12 PRIMA di leggere i frammenti; attesi PER PARTE
+# fissati leggendo il testo dei frammenti (non con la ricerca) e approvati da Diego prima di qualunque misura.
+# Valgono le stesse regole fisse dei casi sopra (in cima al file). Nessuna riprende gli argomenti della prova del
+# §8.4 (delega della valutazione, elezione dell'RLS, visita periodica, nomina del medico, preposto) né delle 4
+# doppie già presenti (D04, D11, E02, E20). Varietà fissata nel piano: M01-M04 due "?" con parti indipendenti
+# (M04 con tre parti), M05-M08 una sola frase con "e chi / e quali / e quando / e come", M09-M12 la seconda parte
+# dipende dalla prima. Gruppo separato: i numeri delle misure passate restano confrontabili.
+# Motivi delle restrizioni (dalla chat del 15/12): un frammento escluso non risponde a quella parte.
+
+
+@dataclass(frozen=True)
+class CasoDoppio:
+    """Una domanda doppia: per ogni parte, i frammenti che la ricerca deve portare in alto.
+
+    La copertura (design) chiede che OGNI parte abbia almeno un atteso tra i primi k risultati.
+    """
+
+    codice: str  # "M01".."M12"
+    domanda: str
+    parti: tuple[tuple[str, ...], ...]  # per ogni parte i prefissi di id attesi (stessa regola di Caso.attesi)
+
+
+CASI_DOPPI: list[CasoDoppio] = [
+    # --- Due "?" con parti indipendenti
+    # allIV_p24 ha solo il titolo del punto 1.10 (il resto è temperatura); allIV_p27 è l'illuminazione sussidiaria
+    # in casi particolari (più di 100 lavoratori, materie esplodenti).
+    CasoDoppio("M01", "Come devono essere illuminati i luoghi di lavoro? I lavoratori devono pagare qualcosa per le "
+               "misure di sicurezza?",
+               (("allIV_p25", "allIV_p26"), ("art15_c2",))),
+    # art293_c2-3: prescrizioni e segnalazione delle zone, non la classificazione; art21_c2: facoltà, non obblighi.
+    CasoDoppio("M02", "Come si classificano le zone dove ci può essere un'atmosfera esplosiva? Che obblighi ha un "
+               "lavoratore autonomo?",
+               (("art293_c1", "allXLIX"), ("art21_c1", "art94_c1", "art3_c11"))),
+    # art82_c2-3: decreto sulle autorizzazioni e aziende già autorizzate; art3_c9: lavoratori a domicilio
+    # (legge 877/1973), un'altra categoria.
+    CasoDoppio("M03", "Chi può fare lavori elettrici sotto tensione? Le norme di sicurezza valgono anche per chi "
+               "lavora a distanza da casa?",
+               (("art82_c1",), ("art3_c10",))),
+    # art99_c1.1, c1-bis, c2, c3: a chi va, banca dati, affissione (non "quando"). art113_c1-2: scale fisse; c4:
+    # scale con trattenuta e dei ponteggi; c7: modo d'uso. art126_c1 e allIV_p21: DOVE serve il parapetto, non
+    # quanto è alto.
+    CasoDoppio("M04", "Quando un'impresa deve mandare la notifica preliminare di un cantiere? Come devono essere le "
+               "scale portatili? E quanto deve essere alto un parapetto?",
+               (("art99_c1",),
+                ("art113_c3", "art113_c5", "art113_c6", "art113_c8", "art113_c9", "art113_c10", "allXX_p1"),
+                ("allIV_p20", "allXVIII_p5", "art138_c5_b"))),
+    # --- Una sola frase con "e chi / e quali / e quando / e come"
+    # art23_c2: locazione finanziaria; art72_c2: noleggio senza operatore; art70_c1: obbligo del datore verso i
+    # propri lavoratori.
+    CasoDoppio("M05", "Quali obblighi hanno i progettisti dei luoghi di lavoro e chi deve garantire che le macchine "
+               "vendute siano sicure?",
+               (("art22",), ("art23_c1", "art72_c1"))),
+    # art13_c4-c7-bis: coordinamento, divieto di consulenza, uso delle somme incassate, relazione annuale.
+    CasoDoppio("M06", "Cosa rischia un lavoratore che non rispetta gli obblighi di sicurezza e quali organi "
+               "controllano le aziende?",
+               (("art59_c1",), ("art13_c1", "art13_c1-bis", "art13_c3"))),
+    # allIV_p28: locali di riposo (del refettorio c'è solo il titolo).
+    CasoDoppio("M07", "Come devono essere gli spogliatoi e quando serve un refettorio in azienda?",
+               (("allIV_p30", "allIV_p31"), ("allIV_p29",))),
+    # art162_c1_p: cos'è un segnale gestuale, non come si fa; allXXIV_p2: quando si usano i gesti; allXXXI:
+    # comunicazione verbale.
+    CasoDoppio("M08", "Quali obblighi ha il datore di lavoro sulla segnaletica di sicurezza e come devono essere "
+               "fatti i segnali con le mani per guidare le manovre?",
+               (("art163", "art164"), ("allXXXII",))),
+    # --- La seconda parte dipende dalla prima
+    # art209_c2-7: metodo, esenzioni, documento, accesso; art181_c1: agenti fisici in generale, non nomina i campi
+    # elettromagnetici. La cadenza (almeno quadriennale) è solo in art181_c2.
+    CasoDoppio("M09", "Bisogna valutare il rischio dei campi elettromagnetici? Ogni quanto va rifatta la valutazione?",
+               (("art209_c1",), ("art181_c2",))),
+    # art279_c2-5: vaccini, allontanamento, anomalie, informazioni del medico; art280_c1: chi va iscritto, non chi
+    # tiene il registro; art280_c3, c5-c7: comunicazioni all'ISPESL, segreto, modelli.
+    CasoDoppio("M10", "Chi lavora con agenti biologici deve fare la sorveglianza sanitaria? E chi tiene il registro "
+               "degli esposti?",
+               (("art279_c1",), ("art280_c2", "art280_c4"))),
+    # art21_c1_c e art60_c2: lavoratori autonomi, la domanda parla dei lavoratori di una ditta.
+    CasoDoppio("M11", "I lavoratori di una ditta in appalto devono avere il tesserino di riconoscimento? E se non lo "
+               "portano?",
+               (("art26_c8", "art18_c1_u", "art20_c3"), ("art59_c1_b",))),
+    # art83_c2: rimanda alle norme tecniche. Per la distanza, art83_c1 e art117_c2 rimandano alla tabella senza i
+    # numeri: solo allIX_p2 (tabella 1) risponde.
+    CasoDoppio("M12", "Si può lavorare vicino alle linee elettriche aeree? A che distanza minima?",
+               (("art83_c1", "art117_c1"), ("allIX_p2",))),
+]
