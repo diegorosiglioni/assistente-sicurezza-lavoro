@@ -31,6 +31,7 @@ retrieval/
 │   ├── valuta.py          misura la ricerca sui casi e scrive una tabella Markdown (--etichetta base)
 │   ├── query_reali.py     chiede all'agente vero le domande utente e misura le query che passa alla ricerca
 │   ├── domande_doppie_*.py prova osservativa sulle domande doppie (ricerca diretta e agente), §8.4
+│   ├── doppie.py          copertura delle 12 domande doppie (--etichetta base|doppie) e giudizi sulle singole
 │   └── risultati/         un file per misura (AAAA-MM-GG-<etichetta>.md), mai sovrascritto
 └── tests/                 test pytest (conftest.py azzera le variabili del retrieval prima di ogni test)
 ```
@@ -643,10 +644,11 @@ vuota) non si misurano: la tabella dice perché.
 
 Limiti: il modello non risponde sempre allo stesso modo, quindi **una passata è un campione**, non una certezza.
 L'agente riceve solo i primi `k` risultati con coseno sopra la soglia (0,35), mentre qui si misura senza soglia:
-"Punteggio max" è il punteggio del **primo** risultato, non dell'atteso. Se è sotto la soglia l'agente non ha
-ricevuto niente (esito `vuoto`); un atteso nei primi 5 ma con coseno sotto la soglia non gli sarebbe arrivato, e
-questa tabella non lo mostra (vale anche per "entro il k" e per i passi). Con `--casi estesi` il riepilogo "Forma
-agente" dà 0 su 30: i casi estesi non hanno la forma agente, quella riga non ha significato. Solo domande a un turno.
+"Punteggio max" è il punteggio più alto tra i risultati (con `base`, `reranker` e `riscrittura` quello del
+**primo**), non dell'atteso. Se è sotto la soglia l'agente non ha ricevuto niente (esito `vuoto`); un atteso nei
+primi 5 ma con coseno sotto la soglia non gli sarebbe arrivato, e questa tabella non lo mostra (vale anche per
+"entro il k" e per i passi). Con `--casi estesi` il riepilogo "Forma agente" dà 0 su 30: i casi estesi non hanno
+la forma agente, quella riga non ha significato. Solo domande a un turno.
 
 ### Domande doppie (`valutazione/domande_doppie_ricerca.py`, `domande_doppie_agente.py`)
 
@@ -654,6 +656,38 @@ Prova osservativa del 15/12, senza criterio fissato prima: 3 domande che ne cont
 `cerca_normativa` (domanda intera e metà) e mandate all'agente vero. Risultati in `valutazione/risultati/` e
 commento in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md) §8.4: la domanda intera copre le due
 parti in 1 caso su 3. Uso nella docstring di ciascuno script.
+
+### Misura della divisione delle domande doppie (`valutazione/doppie.py`, etichetta `doppie`)
+
+Criterio fissato **prima** della misura nel design
+([`docs/2026-12-15-domande-doppie-design.md`](docs/2026-12-15-domande-doppie-design.md), "Misura e criterio"). Con
+Qdrant e LM Studio accesi (embedding **e** modello di chat), le 4 variabili di "Prova sul sistema vero" e le due
+dell'agente:
+
+```bash
+export LLM_BASE_URL="http://127.0.0.1:1234/v1"
+export LLM_MODEL="qwen2.5-7b-instruct-1m"
+
+# 1. copertura delle 12 domande doppie (CASI_DOPPI): ricerca di oggi e divisione
+.venv/Scripts/python -m retrieval.valutazione.doppie --etichetta base
+.venv/Scripts/python -m retrieval.valutazione.doppie --etichetta doppie
+# 2. domande singole: i 31 casi fissi e le 30 estese con la divisione accesa
+.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta doppie
+.venv/Scripts/python -m retrieval.valutazione.query_reali --nome doppie --etichetta doppie --casi estesi
+# 3. quante delle 42 singole in forma utente il modello giudica doppie (informazione, non criterio)
+.venv/Scripts/python -m retrieval.valutazione.doppie --giudizi
+```
+
+- **Copertura** (`AAAA-MM-GG-copertura-<etichetta>.md`): per ogni domanda doppia la posizione del primo atteso di
+  **ogni parte** tra i 50 risultati; coperta se ogni parte ha un atteso entro 3 (il `k` dell'agente), si riporta
+  anche entro 5. Criterio 1: `doppie` almeno +2 coperte rispetto a `base`.
+- **Etichetta `doppie`** di `valuta.py` (e quindi di `query_reali.py`): `ricerca_doppie` divide la domanda con il
+  modello, fa una ricerca per parte e restituisce i risultati **nell'ordine dei turni**, così i primi `k` sono
+  quelli che l'agente riceverebbe. Domanda singola: la ricerca di oggi. **Nessun ripiego**: se la divisione non
+  riesce la misura si ferma dicendo il caso. Niente soglia, come le altre etichette: in `cerca_normativa` una
+  parte con tutti i coseni sotto 0,35 lascerebbe i suoi turni alle altre, qui no (misura prudente).
+- **Giudizi** (`AAAA-MM-GG-giudizi-singole.md`): per ogni singola le parti date dal modello (`—` = singola) e i
+  secondi per chiamata.
 
 ## Metadati minimi per frammento (traccia §2.2)
 

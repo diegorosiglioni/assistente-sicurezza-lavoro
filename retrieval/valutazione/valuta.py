@@ -6,8 +6,10 @@ Design: retrieval/docs/2026-12-09-valutazione-ricerca-design.md. Le REGOLE FISSE
 La funzione di ricerca è un PARAMETRO (tipo `Ricerca`), scelta con --etichetta: "base" (la ricerca di oggi,
 solo coseno), "reranker" (gli stessi candidati riordinati dal reranker, fase 3: design
 retrieval/docs/2026-12-11-reranker-design.md, §6.4) o "riscrittura" (domanda + query riscritte dal modello,
-fuse con la RRF: design retrieval/docs/2026-12-15-riscrittura-query-design.md). Le funzioni di misura e
-riepilogo sono "pure" (niente servizi, niente file): i test le provano con ricerche e orologi finti.
+fuse con la RRF: design retrieval/docs/2026-12-15-riscrittura-query-design.md) o "doppie" (una ricerca per
+parte delle domande doppie, scelta a turno: design retrieval/docs/2026-12-15-domande-doppie-design.md). Le
+funzioni di misura e riepilogo sono "pure" (niente servizi, niente file): i test le provano con ricerche e
+orologi finti.
 """
 
 import argparse
@@ -23,7 +25,7 @@ from statistics import mean
 from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
-from retrieval import riscrittura, search
+from retrieval import divisione, riscrittura, search
 from retrieval.configurazione import ErroreConfigurazione, variabile_obbligatoria
 from retrieval.ingest.chunk import crea_frammenti
 from retrieval.ingest.index import collezione_completa, metadati_collezione
@@ -88,7 +90,9 @@ def misura_caso(caso: Caso, ricerca: Ricerca, orologio: Callable[[], float] = ti
         caso=caso,
         posizione=pos,
         trovato=risultati[pos - 1][0] if pos is not None else None,  # pos parte da 1, l'indice da 0
-        punteggio_max=risultati[0][1] if risultati else 0.0,  # i risultati arrivano già ordinati
+        # max e non il primo: con l'etichetta "doppie" i risultati sono nell'ordine dei turni, e il primo è il
+        # massimo della PRIMA parte. Per le altre etichette (già ordinate) è lo stesso numero.
+        punteggio_max=max((p for _id, p in risultati), default=0.0),
         primo=risultati[0][0] if risultati else None,
         millisecondi=millisecondi,
     )
@@ -272,11 +276,31 @@ def ricerca_riscrittura(query: str, titolo: str | None, allegato: str | None, n:
     return [(r["id"], r["punteggio"]) for r in risultati[:n]]
 
 
+def ricerca_doppie(query: str, titolo: str | None, allegato: str | None, n: int) -> list[tuple[str, float]]:
+    """Domanda doppia: una ricerca per parte (`n` candidati ciascuna) e gli `n` risultati scelti a turno.
+
+    Usa divisione.dividi, search._cerca_piu e search._scegli_a_turno, le STESSE funzioni di cerca_normativa.
+    I risultati restano NELL'ORDINE DEI TURNI (cerca_normativa li riordina per punteggio solo dopo aver scelto i
+    suoi k): così i primi k di questa lista sono esattamente i frammenti che l'agente riceverebbe, e "un atteso
+    tra i primi 3" vuol dire "l'agente lo vede con k=3". Domanda singola: la ricerca di oggi (ricerca_base).
+    Come per la riscrittura, NESSUN ripiego: se la divisione non riesce l'errore si propaga e la misura si
+    ferma (ripiegare vorrebbe dire misurare "base" chiamandola "doppie").
+    Niente soglia, come le altre etichette (posizioni 1-50 confrontabili). Limite: in cerca_normativa una parte
+    con tutti i coseni sotto la soglia lascia i suoi turni alle altre, qui no; la misura è quindi prudente.
+    """
+    parti = divisione.dividi(query)
+    if not parti:
+        return ricerca_base(query, titolo, allegato, n)
+    scelti = search._scegli_a_turno(search._cerca_piu(parti, titolo, allegato, n), n)
+    return [(r["id"], r["punteggio"]) for r in scelti]
+
+
 # Etichetta → ricerca da misurare. "base" deve restare, così la misura di oggi si può rifare uguale anche
 # dopo (regola 1 del confronto); "reranker" è la misura della fase 4; "riscrittura" l'esperimento della
-# lezione 8 (design 2026-12-15).
+# lezione 8 (design 2026-12-15); "doppie" la divisione delle domande doppie (design 2026-12-15).
 RICERCHE: dict[str, Ricerca] = {
     "base": ricerca_base, "reranker": ricerca_reranker, "riscrittura": ricerca_riscrittura,
+    "doppie": ricerca_doppie,
 }
 
 # Etichetta → che cosa è il "punteggio" nel file dei risultati: coseni, voti e RRF non sono la stessa scala,
@@ -285,7 +309,11 @@ PUNTEGGI: dict[str, str] = {
     "base": "coseno",
     "reranker": "voto del reranker (sigmoide)",
     "riscrittura": "RRF normalizzato (domanda + query riscritte)",
+    "doppie": "coseno (una ricerca per parte, scelta a turno)",
 }
+
+# Le etichette i cui punteggi sono coseni: per loro la sezione della soglia conta i casi scartati (_righe_soglia).
+ETICHETTE_COSENO: frozenset[str] = frozenset({"base", "doppie"})
 
 
 def controlla_servizi(etichetta: str) -> dict[str, str]:
@@ -296,8 +324,9 @@ def controlla_servizi(etichetta: str) -> dict[str, str]:
     chiamano qui: se sono spenti, si ferma la ricerca di riscaldamento, con il suo messaggio.
     Con `etichetta` "reranker" serve anche RERANK_BASE_URL; con "base" non si legge (base non dipende dal
     reranker). Con "riscrittura" servono RISCRITTURA_BASE_URL e RISCRITTURA_MODEL: senza, la riscrittura è
-    spenta e si misurerebbe la ricerca di oggi con un altro nome. In caso di problema
-    SystemExit("Errore: ..."), come index.py.
+    spenta e si misurerebbe la ricerca di oggi con un altro nome. Con "doppie", per lo stesso motivo, servono
+    LLM_BASE_URL e LLM_MODEL e RETRIEVAL_DIVIDI_DOMANDE non a "0". In caso di problema SystemExit("Errore: ..."),
+    come index.py.
     """
     try:
         url = variabile_obbligatoria("QDRANT_URL")
@@ -319,6 +348,17 @@ def controlla_servizi(etichetta: str) -> dict[str, str]:
             }
             if etichetta == "riscrittura" else {}
         )
+        # Con "doppie" le variabili dell'agente (indirizzo per i tempi, modello perché le parti dipendono dal
+        # modello) e l'interruttore non a "0": a divisione spenta si misurerebbe "base" con un altro nome.
+        doppie_righe = (
+            {
+                "llm_base_url": variabile_obbligatoria("LLM_BASE_URL"),
+                "llm_model": variabile_obbligatoria("LLM_MODEL"),
+            }
+            if etichetta == "doppie" else {}
+        )
+        if etichetta == "doppie" and not divisione.divisione_attiva():
+            raise ErroreConfigurazione("RETRIEVAL_DIVIDI_DOMANDE vale \"0\": la divisione è spenta.")
     except ErroreConfigurazione as e:
         raise SystemExit(f"Errore: {e}") from e
 
@@ -337,7 +377,7 @@ def controlla_servizi(etichetta: str) -> dict[str, str]:
         )
     return {
         "modello": modello, "versione": decreto.versione, "collezione": nome, "punti": str(attesi),
-        "embedding_base_url": embedding_url, "qdrant_url": url, **reranker, **riscrittura_righe,
+        "embedding_base_url": embedding_url, "qdrant_url": url, **reranker, **riscrittura_righe, **doppie_righe,
     }
 
 
@@ -420,8 +460,10 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
         "soglia": f"{search._soglia():.2f}",
         "candidati": str(CANDIDATI),
     }
-    # Solo in "base" i punteggi sono coseni; reranker (voti) e riscrittura (RRF) hanno la sezione neutra.
-    testo = tabella_markdown(intestazione, misure, search._soglia(), voti_reranker=etichetta != "base")
+    # Solo in "base" e "doppie" i punteggi sono coseni; reranker (voti) e riscrittura (RRF) hanno la sezione neutra.
+    testo = tabella_markdown(
+        intestazione, misure, search._soglia(), voti_reranker=etichetta not in ETICHETTE_COSENO
+    )
     cartella.mkdir(parents=True, exist_ok=True)
     # "x": crea il file e fallisce se esiste già (seconda protezione, se due misure partono insieme).
     # newline="\n": su Windows niente CRLF nel file versionato.
