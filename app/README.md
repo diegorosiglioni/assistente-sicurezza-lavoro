@@ -5,7 +5,8 @@ Gabriele è anche responsabile di `docker-compose.yml`.
 
 ## Responsabilità
 
-- Interfaccia web (traccia §5): a sinistra l'elenco delle conversazioni, a destra la conversazione selezionata.
+- Interfaccia web (traccia §5): a sinistra l'elenco delle conversazioni (con rinomina ✎ ed eliminazione),
+  a destra la conversazione selezionata.
 - Database delle conversazioni su volume Docker (`CONVERSAZIONI_DB_PATH`), persistente tra i riavvii.
 - Integrazione con l'agente: `POST /chat` di `AGENT_URL`, inviando **solo** la cronologia della
   conversazione selezionata ([`docs/contratti.md`](../docs/contratti.md), sezione 3).
@@ -63,8 +64,11 @@ app/
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r app/backend/requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest app/backend/tests   # test con agente simulato
-docker compose up --build app                          # interfaccia su http://localhost:8000
+docker compose up -d --build                           # intero sistema; interfaccia su http://localhost:8000
 ```
+
+Dopo un aggiornamento di `frontend/static/`, se il browser mostra ancora la pagina vecchia è la cache:
+ricaricare con **Ctrl+F5**.
 
 ## Prova con l'agente finto (in locale, senza Docker)
 
@@ -95,4 +99,18 @@ lui, senza rete.
 - [x] prova completa con l'agente reale (11/12, branch `agent/docker-casi-prova`): risposte, strumenti,
       errori gestiti (`TEMPO_ESAURITO`, modello spento) e conversazioni conservate dopo `down`/`up`
 - [x] `docker-compose.yml` con healthcheck: `app` parte solo quando `agent` risponde a `/health`
-- [ ] docker-compose completo: manca solo il Dockerfile reale di `ingest` (Diego)
+- [x] docker-compose completo: `ingest` usa `retrieval/Dockerfile`
+- [x] rinomina delle conversazioni (✎, `PATCH /api/conversazioni/{id}`) e restyling dell'interfaccia (PR #21, #22)
+- [ ] prove dei casi d'errore dall'interfaccia sul sistema finale (LM Studio spento, `mcp_server` fermo,
+      `down`/`up`): da ripetere dopo le integrazioni del 15/12
+
+## Limiti noti
+
+Non corretti per la consegna, da citare nel rapporto di valutazione:
+
+- gli orari dei messaggi possono risultare indietro di un'ora (fuso orario non gestito);
+- se si cambia conversazione mentre si attende una risposta, la risposta viene disegnata in quella aperta
+  (nel DB finisce comunque nella conversazione giusta: basta riaprirla);
+- se il backend fallisce e si riprova, la domanda può comparire due volte;
+- i link nelle risposte non hanno un controllo esplicito dello schema (`a.href`), oltre a DOMPurify;
+- la resa su schermi stretti non è stata verificata a fondo.
