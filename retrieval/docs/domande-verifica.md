@@ -277,3 +277,13 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - che cosa vuol dire `finish_reason=length` e perché il modello che deraglia produce un timeout di 60 s;
   - perché il prompt 2 è stato annullato con `git revert` e non con `git reset`;
   - che cosa servirebbe per riprovare la riscrittura (due fattori: query a frase e peso della domanda nella fusione).
+- **revisione finale e domande doppie** (quarantatreesima sessione):
+  - perché la revisione finale l'ha fatta un subagente e che cosa gli è stato dato (e che cosa no);
+  - come si dimostra che, con la riscrittura spenta, `cerca_normativa` si comporta come su `main`;
+  - perché in `_pulisci` servono due chiavi (testo troncato e testo intero), e quale caso rompe la correzione "ovvia";
+  - perché una domanda doppia cercata con un solo embedding perde una delle due parti;
+  - perché nei nostri casi tagliare sui "?" produce mezze domande ("Ogni quanto?");
+  - perché due ricerche dentro `cerca_normativa` non risolvono il caso in cui l'agente non cerca affatto;
+  - perché una fusione a turno lascerebbe `punteggio` un coseno, mentre la RRF no;
+  - perché le ripetizioni identiche con un modello a temperatura 0 non bastano a dire che il risultato è
+    "giusto", e perché serviva il confronto con le metà.

@@ -4,6 +4,64 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantatreesima sessione (15/12): revisione finale della riscrittura, prova sulle domande doppie
+
+**Novità della repo**: nessuna (`origin/main` = `49cf6b4`; il `main` locale `b7352f8` è indietro di 4 commit, ma è
+un antenato).
+
+**Revisione finale del branch** `retrieval/riscrittura-query` (`49cf6b4..4038213`). **Decisione di Diego**: un
+subagente revisore, non l'auto-revisione. Il pacchetto è stato fatto con `review-package` e il revisore ha avuto
+design, piano ("Punti da guardare"), ledger e regole del progetto. Esito: **Ready to merge = Yes**, nessun
+Critical né Important. Ha controllato riga per riga che il percorso spento sia equivalente a `main`: un'unica
+differenza teorica, il messaggio (non il codice) con un embedding che restituisce più vettori. I 5 "Punti da
+guardare" sono tutti implementati e testati, e i numeri del §8.3 coincidono con i file dei risultati.
+
+**Correzioni dei Minor 1–3** (`6c37a5c`, scelte da Diego):
+- Minor 3: `_pulisci` confrontava i doppioni sulla query intera ma salvava quella troncata a 200 caratteri. Ora
+  confronta su **due chiavi**, testo troncato e testo intero. **Ruling**: la sola chiave troncata avrebbe fatto
+  passare una domanda lunga ripetuta dal modello. Due test, `test_doppioni_dopo_il_taglio` (visto fallire) e
+  `test_domanda_lunga_ripetuta_scartata` (verificato con una mutazione).
+- Minor 2: commento non più vero in `test_tabella_markdown_soglia_con_il_reranker`.
+- Minor 1: una frase nel §8.3.3. Prima di riaccendere la riscrittura va concordato con Federica il significato di
+  `punteggio` (voto RRF, non similarità).
+- Non corretti: Minor 4 (slide 14 contro 25: non si contraddicono) e Minor 5 (già nel ledger; dettaglio: con la
+  riscrittura accesa i 60 s del ripiego superano `tempo_residuo()` dell'agente, `agent/grafo.py:395`).
+- Suite **486 passed, 5 skipped**. Ruling e minori sono nel ledger.
+
+**Prova sulle domande doppie** (chiesta da Diego, sul sistema vero; solo osservazione, script nello scratchpad).
+Campione piccolo, temperatura 0, le ripetizioni sono identiche.
+- Agente con 3 domande doppie:
+  - "delega DVR + chi elegge l'RLS": 0 ricerche, cita a memoria gli art. 10 e 13, che l'avvertenza segnala come
+    non verificati;
+  - "visita periodica + chi nomina il MC": 0 ricerche, risposta fissa;
+  - "preposto + sanzioni": giusta (art. 19 e 56), ma solo grazie al ripiego del codice di Federica, che cerca con la
+    domanda intera.
+  - Dai log: il modello non chiama mai gli strumenti alla prima chiamata. Quando risponde con citazioni il ripiego
+    non scatta, e alla correzione **scrive** "cerca_normativa" nel testo invece di chiamarlo.
+- Agente con le 4 metà: filtri `titolo` sbagliati ("III" per la delega, "X" per l'RLS, quindi fonti fuori tema);
+  sulla visita periodica nessuna ricerca e `registro_formazione` chiamato con un dipendente inventato ("D007");
+  "chi nomina il MC" restituisce art. 2, lettera h).
+- `cerca_normativa` diretta, senza filtri, k=5:
+  - la domanda doppia intera copre tutte e due le parti in 1 caso su 3. In "delega + RLS" i 5 posti vanno
+    all'art. 47/50 e manca l'art. 17; in "visita + MC" l'art. 41 è 2° e manca la nomina;
+  - le metà da sole vanno bene: art. 17 1°, art. 47 1°, art. 41 2°.
+- **Domande doppie nei nostri casi** (`casi.py`, 61 testi): sono 4 e in **tutte** la seconda parte dipende dalla
+  prima ("Ogni quanto?", "Che requisiti servono?", "per questa attrezzatura", "e quando serve"). Il taglio sui
+  "?" da solo produrrebbe mezze domande.
+
+**Decisioni di Diego**:
+- servizi lasciati accesi;
+- il lavoro "due ricerche per una domanda doppia" si fa **in un'altra chat**. Il prompt (autonomo, non `/riprendi`)
+  gli è stato dato nella chat;
+- la prova di oggi: salvarla nel repository o lasciarla nello scratchpad. Domanda fatta, non ancora risposta.
+
+**Idee per le domande doppie** (non decise): la domanda intera si cerca sempre e le parti si aggiungono; le parti
+le scrive il modello solo se la domanda è davvero doppia; fusione a turno al posto della RRF, così `punteggio`
+resta un coseno; misura della "copertura" con il criterio fissato prima.
+
+**Resta**: PR del branch (con il sì di Diego), rapporto di valutazione, messaggio a Federica (ora con le
+osservazioni sull'agente), domande doppie nell'altra chat.
+
 ## Quarantaduesima sessione (15/12): riscrittura della query, Task 3–5, misure, diagnosi, spenta
 
 **Novità della repo**: nessuna (`origin/main` = `49cf6b4`, nessuna PR aperta).
