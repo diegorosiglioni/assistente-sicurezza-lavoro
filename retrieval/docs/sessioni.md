@@ -4,6 +4,177 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantatreesima sessione (15/12): revisione finale della riscrittura, prova sulle domande doppie
+
+**Novità della repo**: nessuna (`origin/main` = `49cf6b4`; il `main` locale `b7352f8` è indietro di 4 commit, ma è
+un antenato).
+
+**Revisione finale del branch** `retrieval/riscrittura-query` (`49cf6b4..4038213`). **Decisione di Diego**: un
+subagente revisore, non l'auto-revisione. Il pacchetto è stato fatto con `review-package` e il revisore ha avuto
+design, piano ("Punti da guardare"), ledger e regole del progetto. Esito: **Ready to merge = Yes**, nessun
+Critical né Important. Ha controllato riga per riga che il percorso spento sia equivalente a `main`: un'unica
+differenza teorica, il messaggio (non il codice) con un embedding che restituisce più vettori. I 5 "Punti da
+guardare" sono tutti implementati e testati, e i numeri del §8.3 coincidono con i file dei risultati.
+
+**Correzioni dei Minor 1–3** (`6c37a5c`, scelte da Diego):
+- Minor 3: `_pulisci` confrontava i doppioni sulla query intera ma salvava quella troncata a 200 caratteri. Ora
+  confronta su **due chiavi**, testo troncato e testo intero. **Ruling**: la sola chiave troncata avrebbe fatto
+  passare una domanda lunga ripetuta dal modello. Due test, `test_doppioni_dopo_il_taglio` (visto fallire) e
+  `test_domanda_lunga_ripetuta_scartata` (verificato con una mutazione).
+- Minor 2: commento non più vero in `test_tabella_markdown_soglia_con_il_reranker`.
+- Minor 1: una frase nel §8.3.3. Prima di riaccendere la riscrittura va concordato con Federica il significato di
+  `punteggio` (voto RRF, non similarità).
+- Non corretti: Minor 4 (slide 14 contro 25: non si contraddicono) e Minor 5 (già nel ledger; dettaglio: con la
+  riscrittura accesa i 60 s del ripiego superano `tempo_residuo()` dell'agente, `agent/grafo.py:395`).
+- Suite **486 passed, 5 skipped**. Ruling e minori sono nel ledger.
+
+**Prova sulle domande doppie** (chiesta da Diego, sul sistema vero; solo osservazione, script nello scratchpad).
+Campione piccolo, temperatura 0, le ripetizioni sono identiche.
+- Agente con 3 domande doppie:
+  - "delega DVR + chi elegge l'RLS": 0 ricerche, cita a memoria gli art. 10 e 13, che l'avvertenza segnala come
+    non verificati;
+  - "visita periodica + chi nomina il MC": 0 ricerche, risposta fissa;
+  - "preposto + sanzioni": giusta (art. 19 e 56), ma solo grazie al ripiego del codice di Federica, che cerca con la
+    domanda intera.
+  - Dai log: il modello non chiama mai gli strumenti alla prima chiamata. Quando risponde con citazioni il ripiego
+    non scatta, e alla correzione **scrive** "cerca_normativa" nel testo invece di chiamarlo.
+- Agente con le 4 metà: filtri `titolo` sbagliati ("III" per la delega, "X" per l'RLS, quindi fonti fuori tema);
+  sulla visita periodica nessuna ricerca e `registro_formazione` chiamato con un dipendente inventato ("D007");
+  "chi nomina il MC" restituisce art. 2, lettera h).
+- `cerca_normativa` diretta, senza filtri, k=5:
+  - la domanda doppia intera copre tutte e due le parti in 1 caso su 3. In "delega + RLS" i 5 posti vanno
+    all'art. 47/50 e manca l'art. 17; in "visita + MC" l'art. 41 è 2° e manca la nomina;
+  - le metà da sole vanno bene: art. 17 1°, art. 47 1°, art. 41 2°.
+- **Domande doppie nei nostri casi** (`casi.py`, 61 testi): sono 4 e in **tutte** la seconda parte dipende dalla
+  prima ("Ogni quanto?", "Che requisiti servono?", "per questa attrezzatura", "e quando serve"). Il taglio sui
+  "?" da solo produrrebbe mezze domande.
+
+**Decisioni di Diego**:
+- servizi lasciati accesi;
+- il lavoro "due ricerche per una domanda doppia" si fa **in un'altra chat**. Il prompt (autonomo, non `/riprendi`)
+  gli è stato dato nella chat;
+- la prova di oggi: salvarla nel repository o lasciarla nello scratchpad. Domanda fatta, non ancora risposta.
+
+**Idee per le domande doppie** (non decise): la domanda intera si cerca sempre e le parti si aggiungono; le parti
+le scrive il modello solo se la domanda è davvero doppia; fusione a turno al posto della RRF, così `punteggio`
+resta un coseno; misura della "copertura" con il criterio fissato prima.
+
+**Resta**: PR del branch (con il sì di Diego), rapporto di valutazione, messaggio a Federica (ora con le
+osservazioni sull'agente), domande doppie nell'altra chat.
+
+## Quarantaduesima sessione (15/12): riscrittura della query, Task 3–5, misure, diagnosi, spenta
+
+**Novità della repo**: nessuna (`origin/main` = `49cf6b4`, nessuna PR aperta).
+
+**Task 3** (`518bfb6`): in `valuta.py` `ricerca_riscrittura` (`[domanda, *riscrivi(domanda)]` → `_cerca_piu(..., n)`
+→ `_fondi_rrf` se più liste, altrimenti la lista sola → primi `n`; **nessun ripiego**: un errore ferma la misura),
+`RICERCHE`/`PUNTEGGI["riscrittura"]` ("RRF normalizzato (domanda + query riscritte)"), `controlla_servizi` con le due
+variabili `RISCRITTURA_*` obbligatorie e nell'intestazione, `voti_reranker=etichetta != "base"` con il testo neutro
+della soglia (tolto il rimando alla misura base: con la riscrittura i candidati cambiano). Docstring di
+`query_reali.py`. 10 test nuovi o modificati, visti fallire. Suite 484 passed, 5 skipped.
+
+**Task 4** (`412092c`): Qdrant e i due modelli erano già accesi. Prova a mano di `riscrivi`: D09-u → `saldo`,
+`officina`, `fumi`; E05-u → `rischio`, `valutazione`, `documento`; D03-u → una frase buona (4–6 s a chiamata).
+**Decisione di Diego**: misurare il prompt di oggi senza ritocchi. Misure `2026-12-15-base.md`,
+`2026-12-15-riscrittura.md`, `2026-12-15-query-reali-estesi-riscrittura.md` (`--da-file`). Risultati (§8.3 di
+`valutazione-ricerca.md`): casi fissi utente nei primi 5 8 → 9, MRR +0,024; agente 10 → 9, MRR −0,067; estesi,
+domanda dell'utente, nei primi 5 **25 → 20**, MRR 0,710 → 0,579; query dell'agente entro il k 11 → 8; tempo
+643 ms → 5520 ms. Estesi: 11 peggiorano, 2 migliorano; D09-u, E05-u, E17-u restano fuori dai 50. Fuori tema e non
+coperte arrivano a 0,71–0,99 di punteggio RRF (la carbonara 0,94). Controllo a mano con `cerca_normativa` (E26-u,
+E25-u, D04-u): coincide.
+
+**Diagnosi** (chiesta da Diego, systematic-debugging; script nello scratchpad): il codice è corretto (lista della
+domanda in `_cerca_piu` identica a `_cerca` in 15 casi su 15; punteggi fusi tornano con la formula). Due cause nel
+design: (1) il modello 7B spezza la domanda in parole singole (prompt "query brevi", "una query per parte");
+(2) la RRF con costante 60 su 50 candidati pesa poco il posto (1° = 0,0164, 50° = 0,0091): un frammento al 50° in
+due liste batte il 1° della sola domanda, che è un voto su quattro (E03-u 1 → 14; D01-u 1 → 4 anche con una
+riscrittura buona).
+
+**Prompt 2** (`65874c8`, chiesto da Diego, un solo fattore): frasi complete, niente "una query per parte", esempio
+generico sul rischio elettrico; 3 test nuovi visti fallire. Le query diventano frasi, ma su E04-u il modello
+**deraglia** (cinese e simboli ripetuti, `finish_reason=length`, timeout 60 s, 2 volte su 2); nei 4 casi arrivati
+in fondo D03-u 1 → 6, E03-u 1 → 4, D09-u ed E05-u ancora fuori. **Decisione di Diego**: annullato con `git revert`
+(`5c9efcd`; codice identico a `412092c`, verificato con `git diff`).
+
+**Decisione di Diego (15/12): riscrittura SPENTA.** Criterio del reranker non soddisfatto su nessuna misura.
+
+**Task 5** (`1ff701d`): §8.3 di `valutazione-ricerca.md` (numeri, casi uno per uno, non coperte e fuori tema,
+diagnosi, prompt 2 dichiarato scritto dopo le diagnosi, criterio e decisione, avvertenze); README: sezione
+"Riscrittura della query (esperimento)", variabili, `rerank.py` e `riscrittura.py` nella struttura, `--etichetta
+riscrittura`, voce nello Stato. Test sul sistema vero: 488 passed, 1 skipped (il reranker, senza `llama-server`).
+
+**Ruling** (ledger): test in più nei Task 3 (taglio a n, nessuna query nuova, main con l'etichetta); ruff con i 3
+E741 di prima; Task 4 senza `lms load` (già caricati); servizi non spenti (non accesi in sessione; Diego non ha
+risposto); prompt 2 fuori piano e poi annullato; nel README anche `rerank.py`.
+
+**Cosa resta**: revisione finale del branch (auto-revisione o subagente, sceglie Diego), finishing, PR con il suo sì;
+rapporto di valutazione; messaggio a Federica; righe di `requisiti.md`; pulizia dei branch.
+
+## Quarantunesima sessione (15/12): riscrittura della query, Task 1 e 2
+
+**Novità della repo**: nessuna (`origin/main` = `49cf6b4`; il `main` locale era indietro di 4 commit, le PR #16 e #17).
+
+**Decisione di Diego**: piano della riscrittura **approvato** così com'era; executing-plans in sessione dal Task 1,
+pausa a fine Task. Ledger in `.superpowers/sdd/2026-12-15-riscrittura-query-piano/progress.md`.
+
+**Task 1** (`12a7814`): `retrieval/riscrittura.py` (`riscrittura_attiva`, `riscrivi`, `ErroreRiscrittura`; prompt del
+piano senza esempi dei casi; `temperature` 0; schema JSON `{"query": [...]}`; timeout 60 s; pulizia nel codice:
+non stringhe, vuote, doppioni e la domanda stessa scartati, confronto senza maiuscole e spazi ripetuti, massimo 3,
+200 caratteri; il blocco ```` ```json ```` si rifiuta). `conftest.py` toglie le due variabili in ogni test. 28 test;
+mutazioni (limite di 3, domanda non esclusa, HTTP 500 non catturato) tutte scoperte; tolta la protezione di
+`conftest.py`, 4 test falliscono. Suite 457 passed, 5 skipped.
+
+**Task 2** (`b497910`): in `search.py` `_cerca_piu` (un embedding per tutte le query, una ricerca Qdrant per query,
+stessi filtri), `_cerca` = `_cerca_piu([q])[0]` per la valutazione, `_query_riscritte` (ripiego con
+`log.warning`, `log.info` delle query usate), `_fondi_rrf` (costante 60, punteggio RRF / (liste/61), parità coseno
+poi prima comparsa), `COSTANTE_RRF`. Soglia sul coseno di ogni lista prima della fusione; 50 candidati con la
+fusione; reranker, se acceso, sui candidati fusi rispetto alla domanda originale. 19 test nuovi (esempio:
+"formazione" + "attrezzature" → art73_c4 0,98, art37_c1 0,5, allVI_p1 0,5). Mutazioni: 5 su 6 scoperte, la sesta
+(payload dell'ultima comparsa) innocua. Suite **476 passed, 5 skipped**.
+
+**Ruling** (nel ledger):
+- Task 1: test in più del piano (prompt senza parole dei casi, spazi interni, URL malformato, corpo non valido);
+  niente `"strict"` nello schema (non nel piano; se un server lo pretendesse → ripiego).
+- Task 2: la spia `_spia_su_cerca` avvolge `_cerca_piu` (cerca_normativa chiama sempre lei; il piano diceva che
+  `_cerca` restava per le spie); `_cerca_piu` introdotta prima dei test nuovi come refactor coperto dai test di oggi
+  (altrimenti la raccolta di `test_search.py` falliva tutta); 3 test in più (liste intatte, log, reranker +
+  riscrittura); mypy su `search.py` da 7 a 9 errori, stesso tipo di prima (parametri `object` di `_cerca_normativa`),
+  non corretto.
+
+**Resta**: Task 3 (etichetta `riscrittura` in `valuta.py`), Task 4 (misure), Task 5 (§8.3, decisione, README,
+revisione, PR); poi rapporto di valutazione e messaggio a Federica.
+
+## Quarantesima sessione (15/12): riscrittura della query, design e piano
+
+**Lavoro fatto tra la trentanovesima e questa sessione, senza handoff** (ricostruito da git, non dalla chat):
+Task 4 e 5 della valutazione estesa (`f533724` risultati, `bad860f` lettura, `24a1bec` decisione: **reranker
+spento**, `57a8b66` README, `ab90962` correzioni dalla revisione), unito con la **PR #14** (15/12); README radice
+"Ingestion" con la **PR #15** (`4f582aa`). Unite anche la PR #13 di Federica (14/12) e le PR #16 (app) e #17
+(agent): avvertenza fissa nell'interfaccia invece che in ogni risposta. `main` = `49cf6b4`.
+
+**Domanda di Diego**: nella lezione 8 si parla di riscrittura della query; nei test molte domande non trovano il
+frammento perché le parole sono diverse: riscrivendo la query funzionerebbe meglio?
+
+**Analisi** (dai dati già misurati):
+- la "forma agente" del §3.1 era una riscrittura a mano con il lessico del decreto: primi 5 da 8 a 10 su 12, MRR
+  da 0,448 a 0,688 (D09 da oltre il 50° al 1°, D04 dal 15° al 2°), ma D03 dal 1° al 17°: per questo la lezione
+  tiene l'originale tra le query e fonde con la RRF (con lo score massimo la riscrittura non cambierebbe niente);
+- E05-u, E17-u e D09 sono fuori dai 50 candidati: il reranker non li recupera, una query con altre parole sì;
+  D06 no (le ore del carrello non sono nel decreto);
+- l'agente sostituisce la query del modello con la domanda dell'utente (`agent/grafo.py:262`): la riscrittura va
+  dentro `cerca_normativa`.
+
+**Decisione di Diego**: farla **come esperimento spento per predefinito**, come il reranker.
+
+**Fatto**: branch `retrieval/riscrittura-query` da `main` `49cf6b4`; design (`3bd0836`) e piano (`ffff0c1`).
+Durante il piano una correzione al design: il contratto vuole i risultati "ordinati dal più alto" per `punteggio`
+(`docs/contratti.md:105`), quindi con l'ordine RRF il `punteggio` diventa l'RRF normalizzato (come il voto del
+reranker) e non il coseno migliore, come proposto all'inizio. Scelte di Claude da far controllare a Diego: due
+variabili proprie, massimo 3 query da 200 caratteri, timeout 60 s, nessun esempio dei casi di prova nel prompt,
+ripiego che nella misura ferma tutto, reranker dopo la fusione (non misurato).
+
+**Resta**: approvazione del piano, poi Task 1–5. Suite **429 passed, 5 skipped** (nessun codice cambiato).
+
 ## Trentanovesima sessione (15/12): valutazione estesa con 30 domande nuove (Task 1–3 di 5)
 
 **Novità della repo**: PR #7 di Gabriele **unita** in `main` il 14/12 (`main` = `09e0251`: interfaccia web, back-end

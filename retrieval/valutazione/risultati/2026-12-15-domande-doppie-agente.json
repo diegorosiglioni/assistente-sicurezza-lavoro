@@ -1,0 +1,50 @@
+[
+  {
+    "domanda": "Il datore di lavoro può delegare la valutazione dei rischi? E chi elegge il rappresentante dei lavoratori per la sicurezza?",
+    "secondi": 46.9,
+    "http": 200,
+    "risposta": "{\n\"risultati\": [\n    {\n        \"titolo\": \"III\",\n        \"allegato\": \"VII\",\n        \"fonte\": \"art. 10 comma 2\"\n    },\n    {\n        \"titolo\": \"III\",\n        \"allegato\": \"X\",\n        \"fonte\": \"art. 13 comma 1\"\n    }\n]\n}\n\n⚠️ **Attenzione:** questi riferimenti non compaiono nei passaggi del D.Lgs. 81/2008 recuperati per questa domanda e non sono stati verificati: art. 10, comma 2, art. 13, comma 1.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [],
+    "strumenti": [],
+    "errore": null
+  },
+  {
+    "domanda": "Quali sono gli obblighi del preposto e quali sanzioni rischia se non li rispetta?",
+    "secondi": 39.8,
+    "http": 200,
+    "risposta": "Il preposto deve sovrintendere all'osservanza dei lavoratori delle disposizioni di salute e sicurezza sul lavoro (art. 19, comma 1, lettera a)). Ha l'obbligo di informare su rischi gravi e immediati (lettera d)) e di non richiedere ripresa attività in situazioni pericolose (lettera e)). Non rispettare questi obblighi può portare alle sanzioni previste dall'art. 56, comma 1, lettera a), con arresto fino a due mesi o ammenda da 400 a 1.200 euro.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 19, comma 1",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art19"
+      },
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 56, comma 1, lettera a)",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art56"
+      }
+    ],
+    "strumenti": [
+      {
+        "nome": "cerca_normativa",
+        "argomenti": {
+          "query": "Quali sono gli obblighi del preposto e quali sanzioni rischia se non li rispetta?",
+          "k": 3
+        },
+        "esito": "ok",
+        "durata_ms": 191
+      }
+    ],
+    "errore": null
+  },
+  {
+    "domanda": "Ogni quanto va fatta la visita medica periodica e chi nomina il medico competente?",
+    "secondi": 51.4,
+    "http": 200,
+    "risposta": "Non sono riuscito a completare la richiesta con gli strumenti disponibili: riprova riformulando la domanda.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [],
+    "strumenti": [],
+    "errore": null
+  }
+]

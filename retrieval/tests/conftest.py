@@ -43,6 +43,10 @@ _VARIABILI_RETRIEVAL = (
     # Il reranker è un esperimento acceso a mano (design della fase 3, §3): spento è il predefinito anche nei
     # test, altrimenti chi lancia la suite con la variabile impostata accenderebbe il reranker nei test di oggi.
     "RERANK_BASE_URL",
+    # Anche la riscrittura della query è un esperimento spento per predefinito (design del 2026-12-15): con
+    # le due variabili impostate dall'esterno, i test di oggi di test_search.py chiamerebbero il modello.
+    "RISCRITTURA_BASE_URL",
+    "RISCRITTURA_MODEL",
 )
 
 

@@ -10,6 +10,12 @@ const avviso = document.getElementById("avviso");
 const modulo = document.getElementById("modulo");
 const testo = document.getElementById("testo");
 const invia = document.getElementById("invia");
+const menu = document.getElementById("menu");
+const velo = document.getElementById("velo");
+
+const ICONA_ELIMINA =
+  '<svg class="icona" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+  '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>';
 
 // Unico punto che chiama il back-end. In caso di problemi lancia un Error leggibile.
 async function api(metodo, percorso, corpo) {
@@ -40,7 +46,11 @@ async function caricaElenco() {
   elenco.innerHTML = "";
   for (const c of conversazioni) {
     const li = document.createElement("li");
-    if (c.id === idAperta) li.classList.add("selezionata");
+    li.tabIndex = 0; // raggiungibile anche da tastiera
+    if (c.id === idAperta) {
+      li.classList.add("selezionata");
+      li.setAttribute("aria-current", "true");
+    }
 
     const descrizione = document.createElement("div");
     descrizione.className = "testo";
@@ -63,10 +73,11 @@ async function caricaElenco() {
     });
 
     const elimina = document.createElement("button");
-    elimina.className = "azione";
+    elimina.className = "azione elimina";
     elimina.type = "button";
     elimina.title = "Elimina conversazione";
-    elimina.textContent = "×";
+    elimina.setAttribute("aria-label", "Elimina la conversazione: " + c.titolo);
+    elimina.innerHTML = ICONA_ELIMINA; // icona fissa scritta qui, nessun dato dell'utente
     elimina.addEventListener("click", (evento) => {
       evento.stopPropagation(); // non aprire la conversazione che si sta eliminando
       eseguiConAvviso(() => eliminaConversazione(c.id));
@@ -74,6 +85,12 @@ async function caricaElenco() {
 
     li.append(descrizione, rinomina, elimina);
     li.addEventListener("click", () => eseguiConAvviso(() => apriConversazione(c.id)));
+    li.addEventListener("keydown", (evento) => {
+      if (evento.target === li && (evento.key === "Enter" || evento.key === " ")) {
+        evento.preventDefault();
+        eseguiConAvviso(() => apriConversazione(c.id));
+      }
+    });
     elenco.append(li);
   }
   return conversazioni;
@@ -86,6 +103,7 @@ async function apriConversazione(id) {
   messaggi.innerHTML = "";
   for (const m of conversazione.messaggi) mostraMessaggio(m);
   impostaAttesa(false);
+  chiudiMenu();
   await caricaElenco();
   testo.focus();
 }
@@ -126,6 +144,7 @@ async function inviaMessaggio() {
   nascondiAvviso();
   impostaAttesa(true);
   testo.value = "";
+  adattaAltezza();
   // Il messaggio dell'utente compare subito, senza aspettare l'agente.
   const segnaposto = mostraMessaggio({ ruolo: "user", contenuto: contenuto });
   try {
@@ -139,6 +158,7 @@ async function inviaMessaggio() {
     // Messaggio non salvato: lo togliamo e lo rimettiamo nel campo per riprovare.
     segnaposto.remove();
     testo.value = contenuto;
+    adattaAltezza();
     mostraAvviso(e.message);
   } finally {
     impostaAttesa(false);
@@ -211,7 +231,32 @@ function impostaAttesa(attivo) {
   attesa.hidden = !attivo;
   const bloccato = attivo || idAperta === null;
   testo.disabled = bloccato;
-  invia.disabled = bloccato;
+  aggiornaInvio();
+}
+
+// Il pulsante di invio è attivo solo se si può scrivere e il campo non è vuoto.
+function aggiornaInvio() {
+  invia.disabled = testo.disabled || testo.value.trim() === "";
+}
+
+// La casella cresce con il testo (fino al massimo fissato nel CSS, poi scorre).
+function adattaAltezza() {
+  testo.style.height = "auto";
+  testo.style.height = testo.scrollHeight + "px";
+  aggiornaInvio();
+}
+
+// Schermi stretti: la colonna delle conversazioni si apre e si chiude con il pulsante del menu.
+function apriMenu() {
+  document.body.classList.add("menu-aperto");
+  velo.hidden = false;
+  menu.setAttribute("aria-expanded", "true");
+}
+
+function chiudiMenu() {
+  document.body.classList.remove("menu-aperto");
+  velo.hidden = true;
+  menu.setAttribute("aria-expanded", "false");
 }
 
 function mostraAvviso(messaggio) {
@@ -238,6 +283,17 @@ document.getElementById("nuova").addEventListener("click", () => eseguiConAvviso
 modulo.addEventListener("submit", (evento) => {
   evento.preventDefault();
   inviaMessaggio();
+});
+
+testo.addEventListener("input", adattaAltezza);
+
+menu.addEventListener("click", () => {
+  if (document.body.classList.contains("menu-aperto")) chiudiMenu();
+  else apriMenu();
+});
+velo.addEventListener("click", chiudiMenu);
+document.addEventListener("keydown", (evento) => {
+  if (evento.key === "Escape") chiudiMenu();
 });
 
 // Invio = invia, Shift+Invio = a capo.

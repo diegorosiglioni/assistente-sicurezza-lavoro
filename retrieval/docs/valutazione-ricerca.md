@@ -475,6 +475,159 @@ un caso** (~0,08 su 12 casi, ~0,033 su 30). Applicato a tutti i dati:
 Per riaccenderlo (per esempio per una prova): `llama-server` con il reranker e `RERANK_BASE_URL` (README,
 "Reranker (esperimento)").
 
+### 8.3 Riscrittura della query (esperimento, 2026-12-15)
+
+Design: `retrieval/docs/2026-12-15-riscrittura-query-design.md`; lezione 8, slide 10–11 e 25. Dentro
+`cerca_normativa`, se accesa, `qwen2.5-7b-instruct-1m` (LM Studio, `temperature` 0) scrive da 1 a 3 query con il
+lessico del decreto; si cerca con la domanda originale **più** quelle query (50 candidati ciascuna) e si fondono le
+liste con la RRF (costante 60). **Decisione di Diego (2026-12-15): resta spenta** (`RISCRITTURA_BASE_URL` e
+`RISCRITTURA_MODEL` non impostate, né in `.env.example` né nel Compose).
+
+Misure (commit `518bfb6`; nelle intestazioni compare `518bfb6-modificato` per la cartella non versionata
+`retrieval/lezioni/`, il codice misurato è quello del commit):
+
+- casi fissi: `risultati/2026-12-15-base.md` contro `risultati/2026-12-15-riscrittura.md`;
+- 30 domande estese, rilette dalla raccolta del 15/12 (`--da-file`, stesse query dell'agente):
+  `risultati/2026-12-15-query-reali-estesi-base.md` contro `...-estesi-riscrittura.md`.
+
+#### 8.3.1 Numeri
+
+| Dati | Misura | base | riscrittura | differenza |
+|---|---|---|---|---|
+| casi fissi, forma utente (12) | al 1° posto | 4 | 3 | −1 |
+| | nei primi 5 | 8 | 9 | +1 |
+| | MRR | 0,448 | 0,472 | +0,024 |
+| casi fissi, forma agente (12) | al 1° posto | 7 | 6 | −1 |
+| | nei primi 5 | 10 | 9 | −1 |
+| | MRR | 0,688 | 0,621 | −0,067 |
+| estesi, domanda dell'utente (30) | al 1° posto | 18 | 15 | −3 |
+| | nei primi 5 | 25 | **20** | **−5** |
+| | MRR | 0,710 | 0,579 | −0,131 |
+| estesi, query dell'agente (30) | entro il k | 11 | 8 | −3 |
+| | MRR | 0,325 | 0,263 | −0,062 |
+| tempo per ricerca (casi fissi) | medio | 643 ms | **5520 ms** | +4,9 s |
+
+I totali degli estesi sono contati anche dalle righe della tabella "Dove si ferma ogni domanda" (tornano).
+
+**Casi che cambiano** (posizione dell'atteso tra 50, "—" = fuori dai 50):
+
+- casi fissi, migliorano: D04-u 15 → 1, D06-u — → 30, D05-u 5 → 2, D07-u 37 → 23, D03-a 17 → 11, D11-u 3 → 2;
+- casi fissi, peggiorano: D07-a 5 → 34, D01-u 1 → 4, D03-u 1 → 2, D04-a 2 → 3, D11-a 1 → 2;
+- estesi (domanda dell'utente), migliorano **2**: E25-u 4 → 1, E30-u 41 → 25;
+- estesi, peggiorano **11**: E03-u 1 → 14, E04-u 1 → 14, E26-u 2 → 22, E18-u 11 → —, E10-u 3 → 9, E14-u 2 → 6,
+  E02-u 1 → 3, E08-u 2 → 3, E16-u 2 → 4, E20-u 9 → 10, E23-u 1 → 3;
+- **i casi per cui era pensata non si recuperano**: D09-u, E05-u ed E17-u restano fuori dai 50.
+
+**Non coperte e fuori tema.** Il punteggio della riscrittura è la RRF normalizzata, non un coseno: un frammento
+primo in tutte le liste vale 1,00 qualunque sia la domanda. Fuori tema e non coperte arrivano a 0,71–0,99 (F01-u, la
+ricetta della carbonara, 0,94; F04-u 0,99), contro 0,33–0,58 di coseno nella misura base. Con la riscrittura accesa
+il punteggio non dice più "quanto è vicino": l'agente (che lo legge) non potrebbe usarlo per accorgersi di una
+domanda fuori tema. La soglia agisce sul coseno, per lista, prima della fusione.
+
+#### 8.3.2 Perché va peggio (diagnosi)
+
+Per 15 casi si è guardato dove sta l'atteso **in ogni lista** (domanda e query riscritte) e dopo la fusione
+(script di diagnosi fuori dalla repo). Il codice è corretto: la lista della domanda dentro `_cerca_piu` è identica a
+quella di `_cerca` in tutti i 15 casi, e i punteggi fusi tornano con la formula. Le cause sono due, nel design:
+
+1. **Il modello spezza la domanda in parole singole.** E03-u "Il datore di lavoro può fare lui stesso l'RSPP?" →
+   `datore lavoro`, `RSPP`, `compilazione`; E04-u → `rappresentante`, `lavoratori`, `formazione`; E18-u → `obbligo`,
+   `uso`, `imbracature`; D09-u → `saldo`, `officina`, `fumi`. Una parola sola trova frammenti qualsiasi. Causa
+   probabile: il prompt ("query brevi", "se la domanda ha più parti, scrivi una query per parte") letto da un modello
+   7B come "una query per concetto". Quando le query sono frasi, la riscrittura funziona: E25-u
+   `visita oculari lavoratori esposti a termini video` porta l'atteso da 4 a 1, D04-u
+   `obbligo formazione attrezzature` da 15 a 1.
+2. **La RRF su 50 candidati conta "in quante liste", quasi non "a che posto".** Con la costante 60 il 1° posto vale
+   1/61 = 0,0164 e il 50° 1/110 = 0,0091: un frammento qualsiasi al 50° posto in **due** liste (0,018) batte il 1°
+   posto della **sola** domanda. La domanda originale è un voto su quattro: E03-u ha l'atteso 1° nella lista della
+   domanda e assente nelle tre di parole singole, e dopo la fusione è 14°. Succede anche con una riscrittura buona:
+   in D01-u l'atteso è 1° in due liste su tre e finisce 4°, superato da un frammento a metà classifica in tutte e tre.
+
+**Prova con un secondo prompt (annullata).** Un solo fattore cambiato (slide 25): frasi complete di 6–15 parole,
+"non spezzare la domanda", più query solo per richieste distinte, un esempio generico sul rischio elettrico
+(argomento assente dai casi). **Scritto dopo aver visto le diagnosi su questi casi.** Le query diventano frasi vere,
+ma:
+
+- su E04-u il modello **deraglia** (dopo metà della seconda query passa a testo in cinese e simboli ripetuti, non
+  chiude il JSON, `finish_reason=length`): timeout di 60 s, due volte su due. Con il primo prompt, in più di 70
+  chiamate, mai;
+- nei 4 casi arrivati in fondo la fusione fa scendere comunque i primi posti della domanda (D03-u 1 → 6,
+  E03-u 1 → 4: meglio del 14 del primo prompt, peggio di base); D09-u ed E05-u restano fuori dai 50 (il modello non
+  tira fuori "agenti chimici" né "sanzioni").
+
+Misurarlo per intero avrebbe richiesto altri due cambiamenti (tetto ai token in `riscrivi`, una regola per le
+chiamate che deragliano). Il prompt 2 è stato annullato con `git revert` (`65874c8`, annullato da `5c9efcd`): il
+codice sul branch è quello misurato.
+
+#### 8.3.3 Criterio e decisione
+
+Criterio del design (lo stesso del reranker, §8.2): accesa solo con **almeno 2 casi in più** nei primi 5 e un
+**MRR più alto del valore di un caso** (~0,08 su 12, ~0,033 su 30), su **tutte e due** le misure, e con un tempo
+accettabile.
+
+| Dati | casi in più nei primi 5 | MRR | Il criterio direbbe |
+|---|---|---|---|
+| casi fissi, forma utente | +1 (8 → 9) | +0,024 | spenta |
+| casi fissi, forma agente | −1 (10 → 9) | −0,067 | spenta |
+| estesi, domanda dell'utente | −5 (25 → 20) | −0,131 | spenta |
+| estesi, query dell'agente (entro il k) | −3 (11 → 8) | −0,062 | spenta |
+
+**Decisione di Diego (2026-12-15): spenta.** Nessuna misura soddisfa il criterio, costa ~5 s in più a ricerca, il
+punteggio smette di distinguere i fuori tema e i casi che doveva recuperare (D09, E05, E17) restano fuori. Il codice
+resta (`retrieval/riscrittura.py`, spento per predefinito) ed è documentato come esperimento (README, "Riscrittura
+(esperimento)").
+
+Cosa servirebbe per riprovarla (non fatto): query a frase con un modello più stabile su JSON; nella fusione più peso
+alla domanda originale o meno candidati per lista (per esempio i primi 10), così una lista rumorosa non mette in
+minoranza il 1° posto della domanda; un tetto ai token in `riscrivi`. Prima di riaccenderla va concordato con
+Federica il significato di `punteggio`: con la fusione è un voto RRF normalizzato, ancora 0..1 e ordinato come
+chiede il contratto (§1 di `docs/contratti.md`), ma non più una similarità (un fuori tema arriva a 0,94–0,99).
+
+**Avvertenze.** Una sola esecuzione per configurazione; `temperature` 0 ma modello locale (le query possono
+cambiare con un'altra versione del modello o di LM Studio); le query dell'agente degli estesi sono quelle raccolte
+il 15/12, quindi la riscrittura lavora sulle stesse domande della misura base.
+
+### 8.4 Domande doppie (prova osservativa, 2026-12-15)
+
+Una domanda che ne contiene due ("Ogni quanto va fatta la visita periodica **e** chi nomina il medico competente?")
+è uno dei casi per cui la riscrittura era pensata. Dopo averla spenta si è guardato, **senza un criterio fissato
+prima** e su 3 domande scritte apposta, che cosa succede oggi. È un'osservazione, non una misura: serve a dire se il
+problema esiste, non quanto è grande.
+
+Script e dati: `retrieval/valutazione/domande_doppie_ricerca.py` → `risultati/2026-12-15-domande-doppie-ricerca.json`
+(ricerca diretta, rieseguita il 15/12 per salvarne l'output, uguale a quello della prima esecuzione);
+`domande_doppie_agente.py` → `risultati/2026-12-15-domande-doppie-agente.json` (le 3 domande) e
+`...-agente-meta.json` (le 4 metà e 2 ripetizioni delle domande doppie, identiche alla prima volta).
+
+**`cerca_normativa` diretta** (senza filtri, k=5): la domanda intera porta tra i primi 5 gli articoli di **tutte e
+due** le parti in **1 caso su 3**.
+
+| Domanda | Articoli attesi | Domanda intera (primi 5) | Metà da sole |
+|---|---|---|---|
+| delega della valutazione dei rischi + chi elegge l'RLS | art. 17; art. 47 | solo art. 47 e 50 (5 su 5): **manca l'art. 17** | art. 17 1°; art. 47 1° |
+| visita medica periodica + chi nomina il medico competente | art. 41; art. 2 c.1 h) o art. 18 | art. 41 2°, art. 25: **manca la nomina** | art. 41 2°; art. 2 c.1 h) 1° |
+| obblighi del preposto + sanzioni | art. 19; art. 56 | art. 19 1°, art. 56 3° | (non divisa) |
+
+Le metà da sole trovano l'articolo giusto in alto: il problema è che una parte "prende" tutti i posti dell'altra.
+
+**L'agente** (container acceso il 15/12, immagine delle 09:29, prima delle PR #16 e #17: nelle risposte c'è ancora
+l'avvertenza): con le 3 domande doppie chiama `cerca_normativa` **in 1 caso su 3** (il preposto, con la domanda
+intera, grazie alla ricerca forzata dal codice dell'agente). Negli altri due non cerca: una volta cita a memoria gli
+art. 10 e 13 (segnalati come non verificati dall'avviso), una volta dà la risposta fissa "Non sono riuscito a
+completare la richiesta". Con le metà mette filtri `titolo` non chiesti dall'utente ("III" per la delega, "X" per
+l'RLS, con fonti fuori tema) e sulla visita periodica non cerca. Dai log dell'agente (non salvati): alla correzione
+delle citazioni il modello scrive "cerca_normativa" nel testo invece di chiamarlo, e una volta chiama
+`registro_formazione` con un dipendente inventato ("D007").
+
+**Nei nostri casi** (`casi.py`, 61 testi) le domande doppie sono 4 e in tutte la seconda parte dipende dalla prima
+("Ogni quanto?", "Che requisiti servono?", "per questa attrezzatura", "e quando serve"): dividere sul "?" darebbe
+mezze domande.
+
+**Conclusione.** Il limite c'è, sia nella ricerca (una query per due argomenti) sia nell'agente (che spesso non
+cerca). È uno **sviluppo futuro**: per esempio cercare sempre la domanda intera e aggiungere una ricerca per ogni
+parte, solo quando la domanda è davvero doppia, fondendo le liste senza perdere il significato di `punteggio`. Va
+misurato con un criterio fissato prima e un insieme di domande doppie con l'articolo atteso per ogni parte.
+
 ## 9. Limiti
 
 - La **forma agente era una nostra stima** di come riformula l'agente di Federica (design §6.1). Misurato con
@@ -493,3 +646,5 @@ Per riaccenderlo (per esempio per una prova): `llama-server` con il reranker e `
   posti tra i primi 5 e togliere spazio ad altri articoli: osservato il 2026-12-13 sulle domande sulla durata dei
   corsi (art. 37 c.2, lettere a, b, b-bis). Non corretto: cambierebbe il chunking e andrebbero rifatte tutte le
   misure.
+- **Domande doppie** (§8.4): una sola ricerca con la domanda intera copre le due parti in 1 caso su 3 (prova
+  osservativa su 3 domande). Sviluppo futuro, non fatto.
