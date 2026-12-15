@@ -668,3 +668,53 @@ def test_main_tutti_i_casi_in_errore(servizi_finti, tmp_path):
         main(["--nome", "prova"], cartella=tmp_path, oggi=OGGI, agente=agente)
     assert (tmp_path / "2026-12-13-query-reali-prova.json").exists()
     assert not (tmp_path / "2026-12-13-query-reali-prova-base.md").exists()
+
+
+# --- Casi estesi (valutazione estesa del 15/12) ---------------------------------------------------
+
+
+def test_casi_utente_estesi():
+    from retrieval.valutazione.casi import CASI_ESTESI
+
+    assert [c.codice for c in casi_utente("estesi")] == [c.codice for c in CASI_ESTESI]
+    # Senza argomento: i casi fissi di prima, il comando di prima non cambia.
+    assert casi_utente() == casi_utente("fissi")
+
+
+def test_misura_raccolte_estesi():
+    (riga,) = misura_raccolte([Raccolta("E01-u", "d", (Chiamata("riunione", None, None, 5),), None, 1.0)],
+                              RicercaFinta(), gruppo="estesi")
+    assert riga.utente.caso.codice == "E01-u"
+    assert riga.agente is None  # i casi estesi non hanno la forma agente
+
+
+def test_misura_raccolte_gruppo_sbagliato():
+    # Un caso esteso letto come caso fisso: la raccolta non è di quel gruppo.
+    with pytest.raises(ValueError, match="E01-u"):
+        misura_raccolte([Raccolta("E01-u", "d", (), None, 1.0)], RicercaFinta())
+
+
+def test_main_casi_estesi(servizi_finti, tmp_path):
+    agente = AgenteFinto()
+    main(["--nome", "estesi", "--casi", "estesi"], cartella=tmp_path, oggi=OGGI, agente=agente)
+
+    assert len(agente.domande) == 30
+    raccolte = raccolte_da_json((tmp_path / "2026-12-13-query-reali-estesi.json").read_text(encoding="utf-8"))
+    assert [r.codice for r in raccolte] == [c.codice for c in casi_utente("estesi")]
+    # Riscaldamento (1) + per caso: query reale e forma utente (nessuna forma agente).
+    assert len(servizi_finti.chiamate) == 1 + 30 * 2
+    assert servizi_finti.chiamate[0][0] == casi_utente("estesi")[0].domanda  # riscaldamento sul gruppo scelto
+
+
+def test_main_da_file_gruppo_sbagliato(servizi_finti, tmp_path):
+    # Una raccolta dei casi fissi riletta con --casi estesi: errore chiaro, prima di qualunque ricerca.
+    file = tmp_path / "raccolta.json"
+    file.write_text(raccolte_in_json([Raccolta("D01-u", "d", (), None, 1.0)], {}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="D01-u"):
+        main(["--nome", "x", "--casi", "estesi", "--da-file", str(file)], cartella=tmp_path, oggi=OGGI)
+    assert servizi_finti.chiamate == []
+
+
+def test_attesa_agente_300():
+    # L'agente si ferma da solo a AGENT_SCADENZA_SECONDI=240 s: chi misura deve aspettare di più.
+    assert query_reali.ATTESA_AGENTE == 300.0
