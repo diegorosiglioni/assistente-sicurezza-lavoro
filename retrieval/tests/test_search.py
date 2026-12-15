@@ -1,10 +1,13 @@
 """Test di cerca_normativa (retrieval/search.py) rispetto al contratto (docs/contratti.md, sezione 1)."""
 
+import logging
+
 import pytest
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams
 
-from retrieval import rerank, search
+from retrieval import rerank, riscrittura, search
+from retrieval.configurazione import ErroreConfigurazione
 from retrieval.embedding import ErroreEmbedding
 from retrieval.ingest.index import indicizza
 from retrieval.search import ALLEGATI_VALIDI, TITOLI_VALIDI, cerca_normativa
@@ -12,8 +15,9 @@ from retrieval.tests.finti import FRAMMENTI_FINTI, METADATI_FINTI, embedding_fin
 
 # Il vero _crea_client, preso all'import: la fixture qui sotto lo sostituisce in ogni test.
 _CREA_CLIENT_VERO = search._crea_client
-# La vera _cerca, presa all'import: la spia dei test del reranker la chiama dopo aver registrato k.
-_CERCA_VERA = search._cerca
+# La vera _cerca_piu, presa all'import: la spia dei test del reranker e della riscrittura la chiama dopo aver
+# registrato k. È _cerca_piu e non _cerca perché cerca_normativa chiama lei (una o più query).
+_CERCA_PIU_VERA = search._cerca_piu
 
 # Campi di ogni risultato, come da contratto.
 CAMPI = {"id", "testo", "titolo", "titolo_nome", "capo", "capo_nome", "sezione", "sezione_nome",
@@ -313,14 +317,14 @@ def _reranker_finto(monkeypatch, voti: dict[str, float]) -> list[tuple[str, list
 
 
 def _spia_su_cerca(monkeypatch) -> list[int]:
-    """Sostituisce search._cerca con una spia che registra k e chiama la vera; restituisce i k ricevuti."""
+    """Sostituisce search._cerca_piu con una spia che registra k e chiama la vera; restituisce i k ricevuti."""
     ricevuti = []
 
     def spia(query, titolo, allegato, k):
         ricevuti.append(k)
-        return _CERCA_VERA(query, titolo, allegato, k)
+        return _CERCA_PIU_VERA(query, titolo, allegato, k)
 
-    monkeypatch.setattr(search, "_cerca", spia)
+    monkeypatch.setattr(search, "_cerca_piu", spia)
     return ricevuti
 
 
@@ -412,3 +416,182 @@ def test_reranker_risultato_con_i_campi_del_contratto(monkeypatch):
     _reranker_finto(monkeypatch, VOTI)
     r = cerca_normativa("formazione")
     assert set(r["risultati"][0]) == CAMPI
+
+
+# --- Riscrittura della query e fusione RRF (design del 2026-12-15) -----------------------------------
+# Il modello di riscrittura vero non serve: riscrittura.riscrivi è sostituita da una funzione che restituisce
+# query scelte dal test. Punteggi coseno con embedding_finto, come sopra:
+#   "formazione"   → art37_c1 1,0; art73_c4 0,71; gli altri 0,01;
+#   "attrezzature" → allVI_p1 1,0; art73_c4 0,71; gli altri 0,01;
+#   "rumore"       → art190_c1 1,0; gli altri 0,01.
+# RRF: ogni lista dà 1/(60 + posto) a ogni frammento; il punteggio è la somma diviso il massimo possibile
+# (1° in tutte le liste: numero di liste / 61).
+
+
+def _riscrittura_finta(monkeypatch, nuove: list[str] | Exception) -> list[str]:
+    """Accende la riscrittura con query (o un errore) scelte dal test; restituisce le domande ricevute."""
+    monkeypatch.setenv("RISCRITTURA_BASE_URL", "http://lm-finto:1234/v1")
+    monkeypatch.setenv("RISCRITTURA_MODEL", "modello-finto")
+    domande = []
+
+    def riscrivi_finta(domanda):
+        domande.append(domanda)
+        if isinstance(nuove, Exception):
+            raise nuove
+        return list(nuove)
+
+    monkeypatch.setattr(riscrittura, "riscrivi", riscrivi_finta)
+    return domande
+
+
+def test_fondi_rrf():
+    # a: 1/61; b: 1/62 + 1/61; c: 1/62. Diviso 2/61: b 0,99; a 0,5; c 0,49.
+    a, b, c = ({"id": x, "punteggio": p} for x, p in (("a", 0.9), ("b", 0.8), ("c", 0.6)))
+    fusi = search._fondi_rrf([[a, b], [{**b, "punteggio": 0.7}, c]])
+    assert [(r["id"], r["punteggio"]) for r in fusi] == [("b", 0.99), ("a", 0.5), ("c", 0.49)]
+
+
+def test_fondi_rrf_parita_vince_il_coseno():
+    # Stesso RRF (1° in una lista ciascuno): passa davanti chi ha il coseno migliore.
+    fusi = search._fondi_rrf([[{"id": "a", "punteggio": 0.5}], [{"id": "b", "punteggio": 0.9}]])
+    assert [r["id"] for r in fusi] == ["b", "a"]
+
+
+def test_fondi_rrf_parita_completa_prima_comparsa():
+    fusi = search._fondi_rrf([[{"id": "a", "punteggio": 0.9}], [{"id": "b", "punteggio": 0.9}]])
+    assert [r["id"] for r in fusi] == ["a", "b"]
+
+
+def test_fondi_rrf_non_cambia_le_liste_ricevute():
+    lista = [{"id": "a", "punteggio": 0.9}]
+    search._fondi_rrf([lista, []])
+    assert lista == [{"id": "a", "punteggio": 0.9}]
+
+
+def test_riscrittura_spenta_non_chiama_il_modello(monkeypatch):
+    def non_chiamare(domanda):
+        raise AssertionError("la riscrittura spenta non va chiamata")
+
+    monkeypatch.setattr(riscrittura, "riscrivi", non_chiamare)
+    r = cerca_normativa("formazione")
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
+
+
+def test_riscrittura_fonde_i_risultati(monkeypatch):
+    # art73_c4 è 2° in tutte e due le liste: 2/62 diviso 2/61 = 0,98. art37_c1 e allVI_p1 sono 1° in una
+    # lista sola: 0,5; a parità (anche di coseno, 1,0) vince la prima comparsa.
+    domande = _riscrittura_finta(monkeypatch, ["attrezzature"])
+    r = cerca_normativa("formazione")
+    assert r["errore"] is None
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [
+        ("art73_c4", 0.98), ("art37_c1", 0.5), ("allVI_p1", 0.5),
+    ]
+    assert set(r["risultati"][0]) == CAMPI
+    assert r["query"] == "formazione"  # il risultato riporta la domanda ricevuta, non le riscritte
+    assert domande == ["formazione"]
+
+
+def test_riscrittura_rispetta_k(monkeypatch):
+    _riscrittura_finta(monkeypatch, ["attrezzature"])
+    ids = [x["id"] for x in cerca_normativa("formazione", k=2)["risultati"]]
+    assert ids == ["art73_c4", "art37_c1"]
+
+
+def test_riscrittura_con_filtro(monkeypatch):
+    # Il filtro vale per TUTTE le query: con il titolo I, "attrezzature" non trova allVI_p1 (è un allegato).
+    _riscrittura_finta(monkeypatch, ["attrezzature"])
+    r = cerca_normativa("formazione", titolo="I")
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 0.5)]
+
+
+def test_riscrittura_soglia_per_lista(monkeypatch):
+    # art190_c1 ha 0,01 nella lista di "formazione" ma 1,0 in quella di "rumore": entra nei risultati.
+    _riscrittura_finta(monkeypatch, ["rumore"])
+    r = cerca_normativa("formazione")
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [
+        ("art37_c1", 0.5), ("art190_c1", 0.5), ("art73_c4", 0.49),
+    ]
+
+
+def test_riscrittura_vuota_ricerca_di_oggi(monkeypatch):
+    # Nessuna query nuova: niente fusione, i punteggi restano i coseni.
+    _riscrittura_finta(monkeypatch, [])
+    k_ricevuti = _spia_su_cerca(monkeypatch)
+    r = cerca_normativa("formazione")
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
+    assert k_ricevuti == [5]
+
+
+@pytest.mark.parametrize("guasto", [riscrittura.ErroreRiscrittura("x"), ErroreConfigurazione("y"), RuntimeError("z")],
+                         ids=["riscrittura", "configurazione", "imprevisto"])
+def test_riscrittura_guasta_ripiego(monkeypatch, caplog, guasto):
+    # Mai un errore verso l'agente per colpa della riscrittura: si cerca con la sola domanda, e lo si scrive
+    # nel log.
+    _riscrittura_finta(monkeypatch, guasto)
+    with caplog.at_level(logging.WARNING, logger="retrieval.search"):
+        r = cerca_normativa("formazione")
+    assert r["errore"] is None
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
+    avvisi = [x for x in caplog.records if x.levelno == logging.WARNING]
+    assert len(avvisi) == 1 and "riscrittura non riuscita" in avvisi[0].getMessage()
+
+
+def test_riscrittura_query_usate_nel_log(monkeypatch, caplog):
+    _riscrittura_finta(monkeypatch, ["attrezzature"])
+    with caplog.at_level(logging.INFO, logger="retrieval.search"):
+        cerca_normativa("formazione")
+    assert any("formazione" in x.getMessage() and "attrezzature" in x.getMessage() for x in caplog.records)
+
+
+def test_riscrittura_embedding_guasto(monkeypatch):
+    # Un guasto dell'embedding o di Qdrant NON è un ripiego: è SERVIZIO_NON_DISPONIBILE, come oggi.
+    _riscrittura_finta(monkeypatch, ["attrezzature"])
+
+    def guasto(testi, timeout):
+        raise ErroreEmbedding("giù")
+
+    monkeypatch.setattr(search, "calcola_embedding", guasto)
+    assert "giù" in _servizio_non_disponibile(cerca_normativa("formazione"))
+
+
+def test_riscrittura_un_solo_embedding(monkeypatch):
+    # Domanda e query riscritte in UNA chiamata a LM Studio, non una per query.
+    _riscrittura_finta(monkeypatch, ["attrezzature"])
+    chiamate = []
+
+    def spia(testi, timeout):
+        chiamate.append(list(testi))
+        return embedding_finto(testi)
+
+    monkeypatch.setattr(search, "calcola_embedding", spia)
+    cerca_normativa("formazione")
+    assert chiamate == [["formazione", "attrezzature"]]
+
+
+def test_riscrittura_nessun_risultato(monkeypatch):
+    # Tutte e due le query fuori tema: NESSUN_RISULTATO con il massimo tra le liste (0,10, coseno).
+    _riscrittura_finta(monkeypatch, ["altra estranea"])
+    e = cerca_normativa("parola estranea")["errore"]
+    assert e["codice"] == "NESSUN_RISULTATO" and "0.10 < soglia 0.35" in e["messaggio"]
+
+
+def test_riscrittura_candidati(monkeypatch):
+    # Con la fusione servono più candidati per lista (un frammento al 7° posto di una lista può salire):
+    # 50 come per il reranker. Spenta, k come oggi.
+    _riscrittura_finta(monkeypatch, ["attrezzature"])
+    k_ricevuti = _spia_su_cerca(monkeypatch)
+    cerca_normativa("formazione", k=2)
+    assert k_ricevuti == [search.CANDIDATI_RERANK]
+
+
+def test_riscrittura_con_il_reranker(monkeypatch):
+    # Accesi insieme (non misurato): il reranker riordina i candidati FUSI rispetto alla domanda ORIGINALE.
+    _riscrittura_finta(monkeypatch, ["attrezzature"])
+    chiamate = _reranker_finto(monkeypatch, {"formazione dei lavoratori": 0.9, "formazione sulle attrezzature": 0.1,
+                                             "attrezzature di lavoro": 0.5})
+    r = cerca_normativa("formazione")
+    assert chiamate == [("formazione", ["formazione sulle attrezzature", "formazione dei lavoratori",
+                                        "attrezzature di lavoro"])]
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [
+        ("art37_c1", 0.9), ("allVI_p1", 0.5), ("art73_c4", 0.1),
+    ]

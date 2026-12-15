@@ -14,18 +14,24 @@ Come funziona:
 4. si tengono quelli sopra la soglia;
 5. se RERANK_BASE_URL è impostata (esperimento, spento nei container): al punto 3 si chiedono 50
    candidati invece di k, e dopo la soglia un reranker (``retrieval/rerank.py``) dà un voto a ogni
-   candidato rimasto; si tengono i primi k dal voto più alto.
+   candidato rimasto; si tengono i primi k dal voto più alto;
+6. se RISCRITTURA_BASE_URL e RISCRITTURA_MODEL sono impostate (esperimento, spento nei container):
+   prima del punto 2 un LLM (``retrieval/riscrittura.py``) scrive 1-3 query con le parole del decreto;
+   i punti 2-4 si fanno per la domanda E per ognuna di queste query (50 candidati per lista), e le
+   liste si fondono con la RRF (``_fondi_rrf``): ``punteggio`` diventa il voto RRF normalizzato 0..1.
+   Se la riscrittura non riesce si cerca con la sola domanda (avviso nel log), mai un errore.
 I frammenti in Qdrant li scrive ``retrieval/ingest/index.py`` (ingestion).
 
 Variabili d'ambiente (lette a ogni chiamata): QDRANT_URL, QDRANT_COLLECTION, EMBEDDING_BASE_URL,
 EMBEDDING_MODEL (per l'embedding della domanda e per il controllo del modello),
 RETRIEVAL_SOGLIA_PUNTEGGIO (facoltativa), RERANK_BASE_URL (facoltativa: se manca o è vuota, niente
-riordino).
+riordino), RISCRITTURA_BASE_URL e RISCRITTURA_MODEL (facoltative: se una manca, niente riscrittura).
 
 Regola 5 di CLAUDE.md: questa funzione non solleva MAI eccezioni verso l'agente; ogni problema
 diventa un campo ``errore`` del risultato.
 """
 
+import logging
 import math
 import os
 
@@ -34,10 +40,14 @@ import os
 from qdrant_client import QdrantClient, models
 
 # "from retrieval import rerank" e non "from retrieval.rerank import riordina": il nome non si
-# confonde con _riordina qui sotto, e i test sostituiscono rerank.riordina con un finto.
-from retrieval import rerank
+# confonde con _riordina qui sotto, e i test sostituiscono rerank.riordina con un finto. Lo stesso
+# per riscrittura.riscrivi.
+from retrieval import rerank, riscrittura
 from retrieval.configurazione import ErroreConfigurazione, variabile_obbligatoria
 from retrieval.embedding import METADATO_MODELLO, TIMEOUT_RICERCA, ErroreEmbedding, calcola_embedding
+
+# Log del modulo ("retrieval.search"): ci finiscono le query usate dalla riscrittura e i suoi ripieghi.
+log = logging.getLogger(__name__)
 
 # --- Valori validi dei filtri ----------------------------------------------------------------
 # Ricavati dal testo vigente scaricato da Normattiva (data/raw/dlgs81_2008_akn.xml, vigenza
@@ -90,6 +100,10 @@ K_MASSIMO: int = 20
 # Diego, il tempo di risposta conta meno. FISSO, non proporzionale a k: con il k=5 predefinito un
 # 2×k darebbe al reranker solo 10 candidati.
 CANDIDATI_RERANK: int = 50
+
+# Costante della RRF (lezione 8, slide 11; il valore usato di solito). Più è alta, meno conta la differenza
+# tra il 1° e il 2° posto di una lista: 1/61 contro 1/62.
+COSTANTE_RRF: int = 60
 
 
 # --- Costruzione della risposta -----------------------------------------------------------
@@ -215,9 +229,12 @@ def _controlla_modello(client: QdrantClient, nome: str) -> None:
         )
 
 
-def _cerca(query: str, titolo: str | None, allegato: str | None, k: int) -> list[dict]:
-    """I `k` frammenti più vicini alla domanda (filtrati), con il punteggio, dal più alto al più basso.
+def _cerca_piu(query: list[str], titolo: str | None, allegato: str | None, k: int) -> list[list[dict]]:
+    """Per OGNI query, i `k` frammenti più vicini (filtrati), con il punteggio, dal più alto al più basso.
 
+    Una lista per query, nello stesso ordine. Un solo client, un solo controllo del modello e UNA sola
+    chiamata all'embedding per tutte le query (calcola_embedding accetta una lista di testi), poi una
+    ricerca in Qdrant per vettore con gli stessi filtri. Con una query sola è la ricerca di sempre.
     Solleva eccezioni (configurazione, embedding, Qdrant): le trasforma in errori cerca_normativa.
     """
     nome = variabile_obbligatoria("QDRANT_COLLECTION")
@@ -230,19 +247,77 @@ def _cerca(query: str, titolo: str | None, allegato: str | None, k: int) -> list
     _controlla_modello(client, nome)
 
     # Stesso modello dei frammenti (vedi embedding.py), ma con il timeout corto della ricerca.
-    (vettore,) = calcola_embedding([query], timeout=TIMEOUT_RICERCA)
+    # calcola_embedding controlla che i vettori siano tanti quanti i testi (ErroreEmbedding se no).
+    vettori = calcola_embedding(query, timeout=TIMEOUT_RICERCA)
 
     # Filtro sul payload (valore esatto, già in forma canonica). Al massimo uno dei due è valorizzato:
-    # _controlla_parametri rifiuta titolo e allegato insieme.
+    # _controlla_parametri rifiuta titolo e allegato insieme. Vale per TUTTE le query.
     filtro = None
     for campo, valore in (("titolo", titolo), ("allegato", allegato)):
         if valore is not None:
             filtro = models.Filter(must=[models.FieldCondition(key=campo, match=models.MatchValue(value=valore))])
 
-    punti = client.query_points(nome, query=vettore, query_filter=filtro, limit=k, with_payload=True).points
-    # Qdrant li restituisce già dal più vicino. Il coseno va da -1 a 1, il contratto vuole 0..1:
-    # un valore negativo (testo "opposto") diventa 0. Due decimali, come nel mock.
-    return [{**punto.payload, "punteggio": round(max(punto.score, 0.0), 2)} for punto in punti]
+    liste = []
+    for vettore in vettori:
+        punti = client.query_points(nome, query=vettore, query_filter=filtro, limit=k, with_payload=True).points
+        # Qdrant li restituisce già dal più vicino. Il coseno va da -1 a 1, il contratto vuole 0..1:
+        # un valore negativo (testo "opposto") diventa 0. Due decimali, come nel mock.
+        liste.append([{**punto.payload, "punteggio": round(max(punto.score, 0.0), 2)} for punto in punti])
+    return liste
+
+
+def _cerca(query: str, titolo: str | None, allegato: str | None, k: int) -> list[dict]:
+    """I `k` frammenti più vicini a UNA domanda: _cerca_piu con una query sola (la usa la valutazione)."""
+    return _cerca_piu([query], titolo, allegato, k)[0]
+
+
+# --- Riscrittura della query e fusione RRF (esperimento, design del 2026-12-15) ---------------------
+
+
+def _query_riscritte(query: str) -> list[str]:
+    """Le query riscritte dal modello (0..3), oppure [] se la riscrittura è spenta o non riesce.
+
+    Se non riesce (modello spento, risposta non valida, variabile mancante, qualunque altro errore) si cerca
+    con la sola domanda, cioè la ricerca di oggi, e lo si scrive nel log: la riscrittura è un aiuto, non deve
+    MAI far arrivare un errore all'agente (design, "Ripieghi").
+    """
+    if not riscrittura.riscrittura_attiva():
+        return []
+    try:
+        nuove = riscrittura.riscrivi(query)
+    except Exception as e:  # noqa: BLE001 - voluto: qualunque guasto della riscrittura porta al ripiego
+        log.warning("riscrittura non riuscita, si cerca con la sola domanda: %s: %s", type(e).__name__, e)
+        return []
+    if nuove:
+        log.info("query usate: %r", [query, *nuove])
+    return nuove
+
+
+def _fondi_rrf(liste: list[list[dict]]) -> list[dict]:
+    """Fonde più liste di risultati con la Reciprocal Rank Fusion (lezione 8, slide 11).
+
+    Ogni lista dà a ogni suo frammento 1 / (COSTANTE_RRF + posto), con il posto che parte da 1; il voto di un
+    frammento è la somma sulle liste in cui compare. Conta il POSTO, non il coseno: un frammento che compare
+    in alto in più liste vince, anche se in nessuna ha il coseno più alto.
+
+    Ogni frammento compare una volta sola (per `id`). Ordine: voto RRF decrescente; a parità, coseno migliore
+    tra le liste; a parità anche di quello, prima comparsa (sorted è stabile). Il `punteggio` diventa il voto
+    RRF diviso il massimo possibile (1° in tutte le liste: len(liste) / (COSTANTE_RRF + 1)), cioè 0..1 e
+    ordinato dal più alto, come vuole il contratto. Funzione pura: nessun taglio a k, liste ricevute intatte.
+    """
+    voti: dict[str, float] = {}  # dict: l'ordine di inserimento è l'ordine di prima comparsa
+    coseno: dict[str, float] = {}
+    frammenti: dict[str, dict] = {}
+    for lista in liste:
+        for posto, risultato in enumerate(lista, start=1):
+            id_frammento = risultato["id"]
+            voti[id_frammento] = voti.get(id_frammento, 0.0) + 1 / (COSTANTE_RRF + posto)
+            coseno[id_frammento] = max(coseno.get(id_frammento, 0.0), risultato["punteggio"])
+            frammenti.setdefault(id_frammento, risultato)
+
+    massimo = len(liste) / (COSTANTE_RRF + 1)
+    ordinati = sorted(voti, key=lambda i: (voti[i], coseno[i]), reverse=True)
+    return [{**frammenti[i], "punteggio": round(voti[i] / massimo, 2)} for i in ordinati]
 
 
 def _riordina(query: str, risultati: list[dict]) -> list[dict]:
@@ -323,9 +398,15 @@ def _cerca_normativa(query: object, titolo: object, allegato: object, k: object)
     #      dettagli tecnici lunghi.
     #      Il reranker si guarda UNA volta, qui: decide quanti candidati chiedere e se riordinare,
     #      così le due scelte non possono essere diverse nella stessa ricerca.
+    #      La riscrittura (se accesa) aggiunge alla domanda 1-3 query: si cerca con tutte. Sta FUORI dal
+    #      try qui sotto: un suo guasto non diventa mai SERVIZIO_NON_DISPONIBILE, ma un ripiego sulla sola
+    #      domanda (_query_riscritte). Con più query la fusione RRF ha bisogno di più candidati per lista
+    #      (un frammento al 10° posto di una lista può salire): 50, come per il reranker.
     attivo = rerank.reranker_attivo()
+    query_usate = [query, *_query_riscritte(query)]
+    fusione = len(query_usate) > 1
     try:
-        trovati = _cerca(query, titolo, allegato, CANDIDATI_RERANK if attivo else k)
+        liste = _cerca_piu(query_usate, titolo, allegato, CANDIDATI_RERANK if (attivo or fusione) else k)
     except (ErroreConfigurazione, ErroreEmbedding, ErroreServizio) as e:
         return _risposta(query, titolo, allegato, [], _errore("SERVIZIO_NON_DISPONIBILE", str(e)))
     except Exception as e:  # noqa: BLE001
@@ -334,26 +415,31 @@ def _cerca_normativa(query: object, titolo: object, allegato: object, k: object)
 
     # 5. Soglia: meglio nessun risultato che un passaggio poco pertinente, che spingerebbe l'agente
     #    a citare un articolo che non risponde alla domanda (regola 6 di CLAUDE.md).
+    #    Si applica al coseno di OGNI lista, prima della fusione: dopo, i punteggi sono RRF.
     soglia = _soglia()
-    sopra_soglia = [r for r in trovati if r["punteggio"] >= soglia]
-    if not sopra_soglia:
-        # trovati è vuoto se il filtro esclude tutto (es. allegato "VII", solo immagini): niente max([]).
-        massimo = trovati[0]["punteggio"] if trovati else 0.0
+    sopra_soglia = [[r for r in lista if r["punteggio"] >= soglia] for lista in liste]
+    if not any(sopra_soglia):
+        # Una lista è vuota se il filtro esclude tutto (es. allegato "VII", solo immagini): default=0.0.
+        massimo = max((lista[0]["punteggio"] for lista in liste if lista), default=0.0)
         messaggio = (
             f"Nessun passaggio pertinente trovato "
             f"(punteggio massimo {massimo:.2f} < soglia {soglia:.2f})."
         )
         return _risposta(query, titolo, allegato, [], _errore("NESSUN_RISULTATO", messaggio))
 
-    if not attivo:
-        return _risposta(query, titolo, allegato, sopra_soglia, None)
+    # 6. Fusione (solo con più query): una lista sola, ordinata dal voto RRF, senza doppioni.
+    candidati = _fondi_rrf(sopra_soglia) if fusione else sopra_soglia[0]
 
-    # 6. Riordino (reranker acceso): solo i candidati sopra la soglia del coseno, poi i primi k.
+    if not attivo:
+        return _risposta(query, titolo, allegato, candidati[:k], None)
+
+    # 7. Riordino (reranker acceso): solo i candidati sopra la soglia del coseno (fusi, se c'è la
+    #    riscrittura), rispetto alla domanda ORIGINALE, poi i primi k.
     #    Se il reranker non risponde, errore e NESSUN ripiego sull'ordine del coseno (design §4 C):
     #    è un esperimento da misurare, un guasto nascosto falserebbe il confronto. Gli errori
     #    imprevisti li prende la rete di sicurezza di cerca_normativa.
     try:
-        riordinati = _riordina(query, sopra_soglia)[:k]
+        riordinati = _riordina(query, candidati)[:k]
     except (ErroreConfigurazione, rerank.ErroreRerank) as e:
         return _risposta(query, titolo, allegato, [], _errore("SERVIZIO_NON_DISPONIBILE", str(e)))
     return _risposta(query, titolo, allegato, riordinati, None)
