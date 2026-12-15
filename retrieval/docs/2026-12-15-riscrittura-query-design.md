@@ -54,9 +54,13 @@ Scelto **A** (Diego, 2026-12-15), **spento per predefinito**, come il reranker.
 4. **Soglia**: 0,35 sul coseno, applicata a **ogni lista prima della fusione**, come oggi. Se nessuna lista ha
    passaggi sopra soglia: `NESSUN_RISULTATO`, con il punteggio massimo tra tutte le liste.
 5. **Fusione RRF** (slide 11): `punteggio_RRF(p) = Σ 1 / (60 + posto di p nella lista)`, sulle liste in cui `p`
-   compare, senza doppioni (per `id`). Ordine per RRF decrescente; a parità, coseno migliore. Si restituiscono i primi
-   `k`. Il campo **`punteggio` resta il coseno migliore** del passaggio tra le query: così mantiene il significato del
-   contratto (0..1, confrontabile con la soglia) e l'agente non vede numeri RRF (0,01–0,07).
+   compare, senza doppioni (per `id`). Ordine per RRF decrescente; a parità, coseno migliore, poi ordine di prima
+   comparsa. Si restituiscono i primi `k`. Il campo **`punteggio` diventa l'RRF normalizzato**: diviso per il massimo
+   possibile (1° posto in tutte le liste, `numero_di_liste / 61`), quindi 0..1, 2 decimali. *(Corretto durante il
+   piano: il contratto vuole i risultati "ordinati dal più alto" per `punteggio`; con il coseno migliore e l'ordine
+   RRF non lo sarebbero. È la stessa scelta del reranker, dove `punteggio` è il voto e non il coseno. L'agente non usa
+   il valore del punteggio: lo legge solo il modello.)* Con la riscrittura spenta, o senza query riscritte, il
+   `punteggio` resta il coseno di oggi.
 6. **Reranker**: se fosse acceso insieme, riordina i candidati fusi (sopra soglia) rispetto alla **domanda
    originale**, poi i primi `k`. Non misurato.
 7. **Ripieghi** (slide 14): se il modello di riscrittura non risponde, risponde con un JSON non valido o senza query
@@ -67,7 +71,9 @@ Scelto **A** (Diego, 2026-12-15), **spento per predefinito**, come il reranker.
 ## Misura
 
 - `valuta.py`: nuova etichetta **`riscrittura`** in `RICERCHE` (base + riscrittura + RRF sui 50 candidati, senza
-  soglia, come la misura `base`). Nella misura **un ripiego ferma tutto** invece di passare in silenzio alla ricerca
+  soglia, come la misura `base`; i punteggi sono RRF, quindi la tabella della soglia non li conta come coseni).
+- **Il prompt non contiene esempi presi dai casi di prova** (niente "agenti chimici", "sanzioni"...): altrimenti la
+  misura premierebbe un prompt adattato alle domande che conosciamo. *(Scelta di Claude.)* Nella misura **un ripiego ferma tutto** invece di passare in silenzio alla ricerca
   base, come per il reranker (design del reranker §4 C): una riscrittura mancata falserebbe il confronto. *(Scelta di
   Claude.)*
 - Misure, stesso giorno e stessa collezione:
