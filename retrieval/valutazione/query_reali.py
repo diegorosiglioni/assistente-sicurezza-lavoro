@@ -145,7 +145,7 @@ def raccogli(casi: list[Caso], agente: Agente,
     """Fa all'agente la domanda di ogni caso (conversazione nuova) e registra le sue ricerche.
 
     Un errore dell'agente NON ferma la raccolta (design, "Scelte di Claude"): ogni domanda costa fino a
-    150 s, e perdere la raccolta per un caso non conviene. L'errore si registra nella Raccolta: un errore
+    ATTESA_AGENTE (300 s), e perdere la raccolta per un caso non conviene. L'errore si registra nella Raccolta: un errore
     gestito (HTTP 200, campo `errore`) come "CODICE: messaggio", un'eccezione (rete, timeout, HTTP 500,
     JSON non valido) come "TipoEccezione: messaggio". Le chiamate già fatte, se la risposta le riporta,
     restano.
@@ -191,7 +191,7 @@ def agente_http(url: str, attesa: float = ATTESA_AGENTE,
 def controlla_agente(url: str, attesa: float = 10.0, trasporto: httpx.BaseTransport | None = None) -> None:
     """GET {url}/health (contratto §3: {"stato": "ok"}); SystemExit se l'agente non è pronto.
 
-    Si chiama PRIMA della raccolta: con l'agente spento le 12 domande fallirebbero in un secondo e resterebbe
+    Si chiama PRIMA della raccolta: con l'agente spento tutte le domande (12 o 30) fallirebbero in un secondo e resterebbe
     una misura "ufficiale" fatta solo di errori, con un nome che quel giorno non si può più usare (regola 4).
     `trasporto` serve solo ai test.
     """

@@ -15,6 +15,11 @@ documento). Un riavvio o una pulizia di Windows possono cancellarle. Le hanno pr
 
 Le decisioni sono segnate **"da decidere: Diego"**. Qui i numeri sono riportati in modo neutro.
 
+> **Istantanea della notte 14–15/12, non aggiornata dopo.** Le decisioni prese dopo stanno in
+> [`valutazione-ricerca.md`](valutazione-ricerca.md): **reranker spento** (Diego, 2026-12-15, §8.2) e query reali,
+> compresa la valutazione estesa su 30 domande nuove (§8.1). Dei problemi del §8 sono stati corretti il 2 (documentazione del
+> compito 8), il 3 (attesa a 300 s) e il 6 ("entro il k"); parte delle cose da fare del §10 è fatta (§8.1 e §8.2, README di `retrieval/`, attesa a 300 s).
+
 Convenzione: `README.md:riga` da solo è **`retrieval/README.md`**; il README della radice della repo è sempre scritto
 "README radice".
 
@@ -384,7 +389,9 @@ Altri conteggi:
 - casi senza nessuna ricerca: **3** (D06, D07, D11);
 - errori: 0;
 - 9 ricerche, di cui 8 con la domanda intera (`S\C\query-reali-base.md:54, 57`);
-- casi in cui le fonti citate contengono l'atteso: 5 sì, 1 parziale, 6 no.
+- casi in cui le fonti citate contengono l'atteso: 5 sì, 1 parziale, 6 no. Nota: D12 è "parziale" in questa
+  conta fatta a mano; con la regola poi scritta nel codice (`query_reali.citazione`: un allegato citato per intero
+  vale "sì", perché il contratto cita gli allegati per intero) sarebbe "sì", cioè 6 sì, 0 parziale, 6 no.
 
 **Confronto con il 13/12**
 

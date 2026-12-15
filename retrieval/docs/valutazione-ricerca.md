@@ -406,7 +406,8 @@ l'agente. La **ricerca forzata** misura la ricerca da sola, su tutti i casi.
   codice dell'agente, "query del modello ... sostituita con ...", e 3 ricerche forzate dal codice). La forma agente
   del §7 quindi non si presenta: la forma che conta è quella **utente**.
 
-**Cosa è della ricerca** (2 casi nella base, gli stessi nelle due misure):
+**Cosa è della ricerca** (2 casi nella base, E05-u ed E17-u, in tutte e due le misure; con il reranker si
+aggiungono E25-u ed E26-u, vedi sotto):
 
 - **E05-u** ("cosa rischia il datore di lavoro se non fa il DVR?", attesi `art55_c1_a`, `art55_c2`, le sanzioni) ed
   **E17-u** (macchina con marcatura CE, attesi `art70_c1`, `art70_c2`): l'atteso **non è tra i 50 candidati** del
