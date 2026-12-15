@@ -1,0 +1,8 @@
+# Dipendenze del servizio mcp_server (versioni fissate).
+mcp==2.3.0                # SDK MCP: MCPServer (ex FastMCP), trasporto streamable HTTP; include uvicorn e starlette
+
+# --- Dipendenze di retrieval/ (Diego) ---
+# Ricavate dagli import di retrieval/ l'11/12: oggi search.py (mock) usa solo la libreria standard.
+# Il client Qdrant è aggiunto in anticipo per la ricerca vera, compatibile con il server Qdrant v1.20.3.
+# Se Diego aggiunge retrieval/requirements.txt, il Dockerfile installa anche quello (ha la precedenza).
+qdrant-client==1.20.1

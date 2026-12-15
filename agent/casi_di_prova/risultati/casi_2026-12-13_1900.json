@@ -1,0 +1,270 @@
+{
+ "url": "http://localhost:8002",
+ "data_riferimento": "2026-12-13",
+ "modello": "qwen2.5-7b-instruct-1m Q4_K_M (CPU) + retrieval vero (bge-m3 Q8_0, Qdrant, soglia 0.35), agent/integrazione 5bbe91c",
+ "inizio": "2026-12-13T19:00:57.470043",
+ "turni": [
+  {
+   "caso": 1,
+   "turno": 1,
+   "richiesta": "Quali obblighi ha il datore di lavoro sulla formazione dei lavoratori?",
+   "risposta": {
+    "risposta": "Il datore di lavoro deve assicurare che ogni lavoratore riceva una formazione sufficiente e adeguata in materia di salute e sicurezza, comprendendo concetti di rischio, danno, prevenzione e protezione (art. 37, comma 1, lettera a)). Inoltre, deve fornire la formazione necessaria per affrontare i rischi specifici identificati nel decreto successivo al I titolo (art. 37, comma 3). È anche obbligato ad offrire una formazione adeguata in relazione ai rischi lavorativi e alle modalità di esecuzione delle attività (art. 169, comma 1, lettera b)).\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [
+     {
+      "documento": "D.Lgs. 81/2008",
+      "sezione": "art. 37, comma 1, lettera a)",
+      "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art37"
+     },
+     {
+      "documento": "D.Lgs. 81/2008",
+      "sezione": "art. 37, comma 3",
+      "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art37"
+     },
+     {
+      "documento": "D.Lgs. 81/2008",
+      "sezione": "art. 169, comma 1, lettera b)",
+      "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art169"
+     }
+    ],
+    "strumenti": [
+     {
+      "nome": "cerca_normativa",
+      "argomenti": {
+       "query": "Quali obblighi ha il datore di lavoro sulla formazione dei lavoratori?",
+       "k": 3
+      },
+      "esito": "ok",
+      "durata_ms": 318
+     }
+    ],
+    "errore": null
+   },
+   "durata": 127.24834940000437
+  },
+  {
+   "caso": 2,
+   "turno": 1,
+   "richiesta": "La formazione di Anna Verdi è ancora valida?",
+   "risposta": {
+    "risposta": "La formazione di Anna Verdi comprende:\n\n1. Formazione generale: valida fino a nessuna scadenza specificata.\n2. Formazione specifica rischio alto: scaduta il 2026-09-04 (già scaduta da 100 giorni).\n3. Addetto primo soccorso: valido fino al 2028-04-26 (500 giorni).\n\nNon può utilizzare l'attrezzatura \"avvitatore pneumatico\" per il periodo in cui la formazione specifica rischio alto è scaduta.\n\n**Dal registro della formazione** (stati calcolati dal sistema): Anna Verdi (D004), Addetta al montaggio\n\n| Corso | Svolto il | Stato |\n|---|---|---|\n| Formazione generale | 2021-03-14 | non scade |\n| Formazione specifica rischio alto | 2021-09-04 | ❌ SCADUTO il 2026-09-04 (100 giorni fa) |\n| Addetto primo soccorso | 2025-04-26 | ✅ valido fino al 2028-04-26 (tra 500 giorni) |\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [],
+    "strumenti": [
+     {
+      "nome": "registro_formazione",
+      "argomenti": {
+       "dipendente": "Verdi, Anna"
+      },
+      "esito": "ok",
+      "durata_ms": 12
+     },
+     {
+      "nome": "calcola_scadenza",
+      "argomenti": {
+       "data_corso": "2021-09-04",
+       "validita_anni": 5
+      },
+      "esito": "ok",
+      "durata_ms": 3
+     },
+     {
+      "nome": "calcola_scadenza",
+      "argomenti": {
+       "data_corso": "2025-04-26",
+       "validita_anni": 3
+      },
+      "esito": "ok",
+      "durata_ms": 2
+     }
+    ],
+    "errore": null
+   },
+   "durata": 64.17399329999898
+  },
+  {
+   "caso": 3,
+   "turno": 1,
+   "richiesta": "Il dipendente Bianchi può continuare a utilizzare il carrello elevatore? Quali obblighi di formazione prevede la norma per questa attrezzatura?",
+   "risposta": {
+    "risposta": "Il carrello elevatore di Mario Bianchi è NON in regola perché il corso di formazione \"Formazione carrello elevatore\" è scaduto il 2026-11-03 (40 giorni fa) (fonte: Allegato V). La norma prevede che i lavoratori debbano essere formati per l'uso delle attrezzature di lavoro, inclusi i carrelli elevatori. Mario non può continuare a usarlo fino al rinnovo del corso.\n\nScadenze corsi: Formazione generale (nessuna), Formazione specifica rischio medio (valido fino al 2028-08-04).\n\n**Dal registro della formazione** (stati calcolati dal sistema): Mario Bianchi (D007), Magazziniere\n\n| Corso | Svolto il | Stato |\n|---|---|---|\n| Formazione generale | 2020-08-26 | non scade |\n| Formazione carrello elevatore | 2021-11-03 | ❌ SCADUTO il 2026-11-03 (40 giorni fa) |\n| Formazione specifica rischio medio | 2023-08-04 | ✅ valido fino al 2028-08-04 (tra 600 giorni) |\n\n❌ **carrello elevatore**: NON in regola: corso scaduto il 2026-11-03, non può usarla.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [
+     {
+      "documento": "D.Lgs. 81/2008",
+      "sezione": "Allegato V",
+      "url": null
+     }
+    ],
+    "strumenti": [
+     {
+      "nome": "cerca_normativa",
+      "argomenti": {
+       "query": "Il dipendente Bianchi può continuare a utilizzare il carrello elevatore? Quali obblighi di formazione prevede la norma per questa attrezzatura?",
+       "k": 3
+      },
+      "esito": "ok",
+      "durata_ms": 242
+     },
+     {
+      "nome": "registro_formazione",
+      "argomenti": {
+       "dipendente": "Bianchi"
+      },
+      "esito": "ok",
+      "durata_ms": 5
+     },
+     {
+      "nome": "calcola_scadenza",
+      "argomenti": {
+       "data_corso": "2021-11-03",
+       "validita_anni": 5
+      },
+      "esito": "ok",
+      "durata_ms": 4
+     },
+     {
+      "nome": "calcola_scadenza",
+      "argomenti": {
+       "data_corso": "2023-08-04",
+       "validita_anni": 5
+      },
+      "esito": "ok",
+      "durata_ms": 2
+     }
+    ],
+    "errore": null
+   },
+   "durata": 98.0813405000008
+  },
+  {
+   "caso": 4,
+   "turno": 1,
+   "richiesta": "Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi di formazione?",
+   "risposta": {
+    "risposta": "L'atto richiesto non è tra i documenti disponibili: l'assistente copre solo il D.Lgs. 81/2008.\n\nPassaggi del **D.Lgs. 81/2008** sullo stesso tema (testo del decreto, non dell'atto richiesto):\n- **art. 37, comma 2, lettera b-bis)**: «Art. 37 - Formazione dei lavoratori e dei loro rappresentanti 2. La durata, i contenuti minimi e le modalità della formazione di cui al comma 1 sono definiti mediante accordo in sede di Conferenza…»\n- **art. 37, comma 2, lettera a)**: «Art. 37 - Formazione dei lavoratori e dei loro rappresentanti 2. La durata, i contenuti minimi e le modalità della formazione di cui al comma 1 sono definiti mediante accordo in sede di Conferenza…»\n- **art. 37, comma 2, lettera b)**: «Art. 37 - Formazione dei lavoratori e dei loro rappresentanti 2. La durata, i contenuti minimi e le modalità della formazione di cui al comma 1 sono definiti mediante accordo in sede di Conferenza…»\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [
+     {
+      "documento": "D.Lgs. 81/2008",
+      "sezione": "art. 37, comma 2, lettera b-bis)",
+      "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art37"
+     },
+     {
+      "documento": "D.Lgs. 81/2008",
+      "sezione": "art. 37, comma 2, lettera a)",
+      "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art37"
+     },
+     {
+      "documento": "D.Lgs. 81/2008",
+      "sezione": "art. 37, comma 2, lettera b)",
+      "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art37"
+     }
+    ],
+    "strumenti": [
+     {
+      "nome": "cerca_normativa",
+      "argomenti": {
+       "query": "Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi di formazione?",
+       "k": 3
+      },
+      "esito": "ok",
+      "durata_ms": 171
+     }
+    ],
+    "errore": null
+   },
+   "durata": 0.21121690000290982
+  },
+  {
+   "caso": 5,
+   "turno": 1,
+   "richiesta": "Il dipendente Neri è in regola con la formazione?",
+   "risposta": {
+    "risposta": "Il dipendente Neri non è presente nel registro formazione. Non posso verificare la sua regolarità con la formazione. Potrebbe trattarsi di un dipendente nuovo o l'inserimento del nome potrebbe contenere errori.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [],
+    "strumenti": [
+     {
+      "nome": "registro_formazione",
+      "argomenti": {
+       "dipendente": "Neri"
+      },
+      "esito": "errore",
+      "durata_ms": 7
+     }
+    ],
+    "errore": null
+   },
+   "durata": 43.5799704999954
+  },
+  {
+   "caso": 6,
+   "turno": 1,
+   "richiesta": "Il signor Rossi ha il corso antincendio?",
+   "risposta": {
+    "risposta": "Ci sono due dipendenti con il nome Rossi. Per favore, specifica quale dei seguenti intendi: Luca Rossi (Manutentore) o Paolo Rossi (Saldatore). Grazie per il chiarimento.\n\n**Nel registro ci sono più dipendenti per \"Rossi\"** (elenco del sistema):\n- Luca Rossi (D002, Manutentore)\n- Paolo Rossi (D003, Saldatore)\n\nQuale intendi? Puoi rispondere con il nome completo o con l'ID.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [],
+    "strumenti": [
+     {
+      "nome": "registro_formazione",
+      "argomenti": {
+       "dipendente": "Rossi"
+      },
+      "esito": "errore",
+      "durata_ms": 11
+     }
+    ],
+    "errore": null
+   },
+   "durata": 40.3410870000007
+  },
+  {
+   "caso": 6,
+   "turno": 2,
+   "richiesta": "Paolo",
+   "risposta": {
+    "risposta": "Paolo Rossi ha completato il corso di addetto antincendio il 2023-08-04, con una scadenza valida fino al 2028-08-04.\n\n**Fonte:** Scadenza riportata nel registro formazione.\n\n**Dal registro della formazione** (stati calcolati dal sistema): Paolo Rossi (D003), Saldatore\n\n| Corso | Svolto il | Stato |\n|---|---|---|\n| Formazione generale | 2021-11-19 | non scade |\n| Formazione specifica rischio alto | 2022-01-07 | ⚠️ IN SCADENZA il 2027-01-07 (tra 25 giorni) |\n| Addetto antincendio | 2023-08-04 | ✅ valido fino al 2028-08-04 (tra 600 giorni) |\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [],
+    "strumenti": [
+     {
+      "nome": "registro_formazione",
+      "argomenti": {
+       "dipendente": "Paolo Rossi"
+      },
+      "esito": "ok",
+      "durata_ms": 7
+     },
+     {
+      "nome": "calcola_scadenza",
+      "argomenti": {
+       "data_corso": "2022-01-07",
+       "validita_anni": 5
+      },
+      "esito": "ok",
+      "durata_ms": 8
+     },
+     {
+      "nome": "calcola_scadenza",
+      "argomenti": {
+       "data_corso": "2023-08-04",
+       "validita_anni": 5
+      },
+      "esito": "ok",
+      "durata_ms": 3
+     }
+    ],
+    "errore": null
+   },
+   "durata": 104.77455310000369
+  },
+  {
+   "caso": 7,
+   "turno": 1,
+   "richiesta": "Mi dai la ricetta della carbonara?",
+   "risposta": {
+    "risposta": "Mi dispiace, ma non mi occupo di ricette culinarie. Sono qui per fornire assistenza sulla sicurezza sul lavoro in base al D.Lgs. 81/2008 e al registro della formazione dei dipendenti. Posso aiutarti con domande relative a queste normative.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [],
+    "strumenti": [],
+    "errore": null
+   },
+   "durata": 27.923946499999147
+  }
+ ]
+}

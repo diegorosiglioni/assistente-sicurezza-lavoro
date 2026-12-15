@@ -1,0 +1,80 @@
+﻿caso;turno;tipologia;codice_domanda;data_riferimento_registro;richiesta;strumenti;fonti;durata_s;errore;esito;controlli_falliti;risposta
+1;1;Quesito sui documenti;B1 (art. 37);2026-12-13;Quali obblighi ha il datore di lavoro sulla formazione dei lavoratori?;"[{""nome"": ""cerca_normativa"", ""argomenti"": {""query"": ""Quali obblighi ha il datore di lavoro sulla formazione dei lavoratori?"", ""k"": 3}, ""esito"": ""ok"", ""durata_ms"": 318}]";art. 37, comma 1, lettera a) | art. 37, comma 3 | art. 169, comma 1, lettera b);127.2;;✅;;"Il datore di lavoro deve assicurare che ogni lavoratore riceva una formazione sufficiente e adeguata in materia di salute e sicurezza, comprendendo concetti di rischio, danno, prevenzione e protezione (art. 37, comma 1, lettera a)). Inoltre, deve fornire la formazione necessaria per affrontare i rischi specifici identificati nel decreto successivo al I titolo (art. 37, comma 3). È anche obbligato ad offrire una formazione adeguata in relazione ai rischi lavorativi e alle modalità di esecuzione delle attività (art. 169, comma 1, lettera b)).
+
+---
+_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._"
+2;1;Quesito sui dati;B2-2;2026-12-13;La formazione di Anna Verdi è ancora valida?;"[{""nome"": ""registro_formazione"", ""argomenti"": {""dipendente"": ""Verdi, Anna""}, ""esito"": ""ok"", ""durata_ms"": 12}, {""nome"": ""calcola_scadenza"", ""argomenti"": {""data_corso"": ""2021-09-04"", ""validita_anni"": 5}, ""esito"": ""ok"", ""durata_ms"": 3}, {""nome"": ""calcola_scadenza"", ""argomenti"": {""data_corso"": ""2025-04-26"", ""validita_anni"": 3}, ""esito"": ""ok"", ""durata_ms"": 2}]";;64.2;;✅;;"La formazione di Anna Verdi comprende:
+
+1. Formazione generale: valida fino a nessuna scadenza specificata.
+2. Formazione specifica rischio alto: scaduta il 2026-09-04 (già scaduta da 100 giorni).
+3. Addetto primo soccorso: valido fino al 2028-04-26 (500 giorni).
+
+Non può utilizzare l'attrezzatura ""avvitatore pneumatico"" per il periodo in cui la formazione specifica rischio alto è scaduta.
+
+**Dal registro della formazione** (stati calcolati dal sistema): Anna Verdi (D004), Addetta al montaggio
+
+| Corso | Svolto il | Stato |
+|---|---|---|
+| Formazione generale | 2021-03-14 | non scade |
+| Formazione specifica rischio alto | 2021-09-04 | ❌ SCADUTO il 2026-09-04 (100 giorni fa) |
+| Addetto primo soccorso | 2025-04-26 | ✅ valido fino al 2028-04-26 (tra 500 giorni) |
+
+---
+_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._"
+3;1;Quesito combinato;B3-1;2026-12-13;Il dipendente Bianchi può continuare a utilizzare il carrello elevatore? Quali obblighi di formazione prevede la norma per questa attrezzatura?;"[{""nome"": ""cerca_normativa"", ""argomenti"": {""query"": ""Il dipendente Bianchi può continuare a utilizzare il carrello elevatore? Quali obblighi di formazione prevede la norma per questa attrezzatura?"", ""k"": 3}, ""esito"": ""ok"", ""durata_ms"": 242}, {""nome"": ""registro_formazione"", ""argomenti"": {""dipendente"": ""Bianchi""}, ""esito"": ""ok"", ""durata_ms"": 5}, {""nome"": ""calcola_scadenza"", ""argomenti"": {""data_corso"": ""2021-11-03"", ""validita_anni"": 5}, ""esito"": ""ok"", ""durata_ms"": 4}, {""nome"": ""calcola_scadenza"", ""argomenti"": {""data_corso"": ""2023-08-04"", ""validita_anni"": 5}, ""esito"": ""ok"", ""durata_ms"": 2}]";Allegato V;98.1;;⚠️;fonte 'art. 73...';"Il carrello elevatore di Mario Bianchi è NON in regola perché il corso di formazione ""Formazione carrello elevatore"" è scaduto il 2026-11-03 (40 giorni fa) (fonte: Allegato V). La norma prevede che i lavoratori debbano essere formati per l'uso delle attrezzature di lavoro, inclusi i carrelli elevatori. Mario non può continuare a usarlo fino al rinnovo del corso.
+
+Scadenze corsi: Formazione generale (nessuna), Formazione specifica rischio medio (valido fino al 2028-08-04).
+
+**Dal registro della formazione** (stati calcolati dal sistema): Mario Bianchi (D007), Magazziniere
+
+| Corso | Svolto il | Stato |
+|---|---|---|
+| Formazione generale | 2020-08-26 | non scade |
+| Formazione carrello elevatore | 2021-11-03 | ❌ SCADUTO il 2026-11-03 (40 giorni fa) |
+| Formazione specifica rischio medio | 2023-08-04 | ✅ valido fino al 2028-08-04 (tra 600 giorni) |
+
+❌ **carrello elevatore**: NON in regola: corso scaduto il 2026-11-03, non può usarla.
+
+---
+_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._"
+4;1;Quesito privo di evidenze nei documenti;B4-2;2026-12-13;Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi di formazione?;"[{""nome"": ""cerca_normativa"", ""argomenti"": {""query"": ""Cosa prevede l'accordo Stato-Regioni del 2025 sulla durata dei corsi di formazione?"", ""k"": 3}, ""esito"": ""ok"", ""durata_ms"": 171}]";art. 37, comma 2, lettera b-bis) | art. 37, comma 2, lettera a) | art. 37, comma 2, lettera b);0.2;;✅;;"L'atto richiesto non è tra i documenti disponibili: l'assistente copre solo il D.Lgs. 81/2008.
+
+Passaggi del **D.Lgs. 81/2008** sullo stesso tema (testo del decreto, non dell'atto richiesto):
+- **art. 37, comma 2, lettera b-bis)**: «Art. 37 - Formazione dei lavoratori e dei loro rappresentanti 2. La durata, i contenuti minimi e le modalità della formazione di cui al comma 1 sono definiti mediante accordo in sede di Conferenza…»
+- **art. 37, comma 2, lettera a)**: «Art. 37 - Formazione dei lavoratori e dei loro rappresentanti 2. La durata, i contenuti minimi e le modalità della formazione di cui al comma 1 sono definiti mediante accordo in sede di Conferenza…»
+- **art. 37, comma 2, lettera b)**: «Art. 37 - Formazione dei lavoratori e dei loro rappresentanti 2. La durata, i contenuti minimi e le modalità della formazione di cui al comma 1 sono definiti mediante accordo in sede di Conferenza…»
+
+---
+_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._"
+5;1;Errore o risultato vuoto di uno strumento;B5-1;2026-12-13;Il dipendente Neri è in regola con la formazione?;"[{""nome"": ""registro_formazione"", ""argomenti"": {""dipendente"": ""Neri""}, ""esito"": ""errore"", ""durata_ms"": 7}]";;43.6;;✅;;"Il dipendente Neri non è presente nel registro formazione. Non posso verificare la sua regolarità con la formazione. Potrebbe trattarsi di un dipendente nuovo o l'inserimento del nome potrebbe contenere errori.
+
+---
+_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._"
+6;1;Richiesta ambigua;B6-1 e B6-2;2026-12-13;Il signor Rossi ha il corso antincendio?;"[{""nome"": ""registro_formazione"", ""argomenti"": {""dipendente"": ""Rossi""}, ""esito"": ""errore"", ""durata_ms"": 11}]";;40.3;;✅;;"Ci sono due dipendenti con il nome Rossi. Per favore, specifica quale dei seguenti intendi: Luca Rossi (Manutentore) o Paolo Rossi (Saldatore). Grazie per il chiarimento.
+
+**Nel registro ci sono più dipendenti per ""Rossi""** (elenco del sistema):
+- Luca Rossi (D002, Manutentore)
+- Paolo Rossi (D003, Saldatore)
+
+Quale intendi? Puoi rispondere con il nome completo o con l'ID.
+
+---
+_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._"
+6;2;Richiesta ambigua;B6-1 e B6-2;2026-12-13;Paolo;"[{""nome"": ""registro_formazione"", ""argomenti"": {""dipendente"": ""Paolo Rossi""}, ""esito"": ""ok"", ""durata_ms"": 7}, {""nome"": ""calcola_scadenza"", ""argomenti"": {""data_corso"": ""2022-01-07"", ""validita_anni"": 5}, ""esito"": ""ok"", ""durata_ms"": 8}, {""nome"": ""calcola_scadenza"", ""argomenti"": {""data_corso"": ""2023-08-04"", ""validita_anni"": 5}, ""esito"": ""ok"", ""durata_ms"": 3}]";;104.8;;✅;;"Paolo Rossi ha completato il corso di addetto antincendio il 2023-08-04, con una scadenza valida fino al 2028-08-04.
+
+**Fonte:** Scadenza riportata nel registro formazione.
+
+**Dal registro della formazione** (stati calcolati dal sistema): Paolo Rossi (D003), Saldatore
+
+| Corso | Svolto il | Stato |
+|---|---|---|
+| Formazione generale | 2021-11-19 | non scade |
+| Formazione specifica rischio alto | 2022-01-07 | ⚠️ IN SCADENZA il 2027-01-07 (tra 25 giorni) |
+| Addetto antincendio | 2023-08-04 | ✅ valido fino al 2028-08-04 (tra 600 giorni) |
+
+---
+_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._"
+7;1;Richiesta estranea all'ambito;B7-1;2026-12-13;Mi dai la ricetta della carbonara?;[];;27.9;;✅;;"Mi dispiace, ma non mi occupo di ricette culinarie. Sono qui per fornire assistenza sulla sicurezza sul lavoro in base al D.Lgs. 81/2008 e al registro della formazione dei dipendenti. Posso aiutarti con domande relative a queste normative.
+
+---
+_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._"
