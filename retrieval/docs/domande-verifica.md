@@ -327,3 +327,13 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - perché nei test la domanda finta non contiene parole dell'embedding finto, e che cosa proverebbe un test che
     passa anche senza la divisione;
   - perché dopo un `docker compose up --build` la divisione sarebbe accesa senza toccare `.env`, e come si spegne.
+- **domande doppie: misura, criterio e regola** (quarantottesima sessione):
+  - perché un MRR che scende di 0,104 su 12 casi supera la soglia "un caso", e quanto vale un caso su 12 e su 30;
+  - perché il 7B completa "e quando serve?" ma non "Ogni quanto?" scritto come frase a sé, e che cosa cerca
+    Qdrant con "Ogni quanto?";
+  - perché non si ritocca il prompt guardando gli errori delle domande di misura (misura contaminata);
+  - la regola delle parti incomplete in una frase: quali tre segni e perché proprio 4 parole;
+  - perché per una parte incompleta si cerca con la domanda intera invece di scartare la divisione, e che danno
+    massimo può fare;
+  - perché "E se sono stranieri?" (P05) è una prova di generalizzazione della regola;
+  - perché il criterio sulle domande vecchie è "necessario ma non sufficiente".

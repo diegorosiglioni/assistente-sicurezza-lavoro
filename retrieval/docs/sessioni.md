@@ -4,6 +4,50 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantottesima sessione (15/12): misure del Task 5, criterio non passato, design della regola
+
+**Novità della repo**: nessuna; `origin/main` resta a `7a15a64` (ultima la PR #23, unita). Nessuna PR aperta.
+
+**Fatto**:
+- **Task 5, passo 1 (misure)**, commit misurato `45f6c34` (nelle intestazioni `-modificato` per
+  `retrieval/lezioni/`), tutte exit 0; file in `retrieval/valutazione/risultati/` **non ancora committati**:
+  `2026-12-15-doppie.md`, `2026-12-15-query-reali-estesi-doppie.md` (`--nome estesi --da-file`, come la
+  riscrittura), `2026-12-15-copertura-base.md`, `2026-12-15-copertura-doppie.md`, `2026-12-15-giudizi-singole.md`.
+- **Tabella del criterio** (contata dai file e ricontata a mano dalle righe):
+  - criterio 1 (12 doppie, coperte entro 3): base **1**, doppie **6** (+5) ✅; entro 5: 4 → 7. Migliorano M01, M02,
+    M03, M05, M08, M10; peggiorano M07 (prima parte al 4° posto) e M09 (entro 5: no).
+  - criterio 2: casi fissi forma utente primi 5 8 → 7 (−1) ✅, MRR 0,448 → 0,385 (−0,063) ✅; forma agente primi 5
+    10 → 10 ✅, **MRR 0,688 → 0,584 (−0,104 > 0,083) ❌** (D01-a 1→2, D11-a 1→4); 30 estese forma utente primi 5
+    25 → 24 ✅, **MRR 0,710 → 0,666 (−0,045 > 0,033) ❌** (E02-u 1→9, E29-u 1→2); query dell'agente 0,325 → 0,295.
+    Peggiora anche D11-u (3→47); migliorano D04-u (15→8), E20-u (9→6).
+  - criterio 3: per ricerca 0,64 → 7,39 s (+6,75 s) sui casi fissi, 0,7 → 9,2 s sulle doppie ✅.
+  - giudizi: **9 singole su 42** divise; 6,0 s medi a chiamata.
+- **Passo 1.5** (rischio "domanda con la precedente", script nello scratchpad): "Chi è il preposto? Ogni quanto?",
+  "Quando va rielaborato il DVR? Chi lo firma?", "Ogni quanto va aggiornata la formazione dei preposti? E i
+  dirigenti?" → divise tutte e tre, **seconda parte mai completata**; 5,3–7,1 s.
+- **Diagnosi**: (1) la seconda parte dipendente in una frase a sé non viene completata ("Ogni quanto?", "Che
+  requisiti servono?"): cercata da sola porta frammenti a caso; il 7B completa solo quando è nella stessa frase
+  (E20 "e quando serve?" → "Quando serve il coordinatore per la sicurezza?"); (2) singole tagliate su una relativa
+  ("che non può delegare?") o sui due punti ("Elena Conti è RLS:").
+- **Design della regola** (`d3b1fe6`, `retrieval/docs/2026-12-15-domande-doppie-regola-design.md`): parte
+  **incompleta** se ha meno di 4 parole, comincia con la minuscola o finisce con ":"; per quella si cerca con la
+  **domanda intera**; in `divisione.py` dentro `dividi` (dopo `_pulisci`). **23 domande nuove congelate** (8 doppie
+  P01–P08, 15 singole S01–S15, argomenti non in `casi.py`, attesi letti sui frammenti). Criterio proposto: accesa
+  solo se passa sulle **nuove** (+2 su 8; singole ≤1 caso in meno nei primi 5, MRR ≥ −1/15; ≤ ~10 s in più) **e** sulle
+  **vecchie** con il criterio di prima (necessario, non sufficiente).
+- Suite invariata: **559 passed, 5 skipped**.
+
+**Decisioni di Diego**: chiesta la spiegazione di come divide; proposto da Claude di non ritoccare il prompt (misura
+contaminata) con opzione A "unire spento"; Diego: **"proviamo il miglioramento"**, poi **"la regola nel codice"**
+(scartati prompt nuovo e modello più grande, `gemma-4-26b`); **"approvo le domande e gli attesi, continua"**.
+**In sospeso**: approvazione del design, in particolare criterio doppio (nuove **e** vecchie) o solo sulle nuove.
+
+**Ledger**: nota del passo 1 e "Task 5: in pausa per la decisione di Diego". Nessun Ruling nuovo.
+
+**Resta**: approvazione del design → writing-plans (2 Task: regola con TDD; domande nuove nella misura e misure con
+pausa per la decisione) → misure → decisione (accesa/spenta; se spenta, predefinito dell'interruttore) → documenti
+(§8.5, §9, README con il comando delle estese corretto, citazione di M04/E15-u/D05) → revisione finale e finishing.
+
 ## Quarantasettesima sessione (15/12): Task 3 e 4 delle domande doppie (`cerca_normativa` e valutazione)
 
 **Novità della repo**: `origin/main` da `e0d904e` a **`7a15a64`** con la **PR #23** di Gabriele (solo

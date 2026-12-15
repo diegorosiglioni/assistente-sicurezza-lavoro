@@ -1,6 +1,6 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-15**, quarantasettesima sessione. Consegna ufficiale **16 dicembre 2026**, cioè
+Ultimo aggiornamento: **2026-12-15**, quarantottesima sessione. Consegna ufficiale **16 dicembre 2026**, cioè
 **domani** (1 giorno). Pesare la semplicità.
 
 Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni `/chiudi-sessione`. Altri file:
@@ -26,10 +26,20 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
     ripiego sulla ricerca di oggi; solo con reranker e riscrittura spenti); etichetta `doppie` in `valuta.py`
     (`ricerca_doppie`, ordine dei turni, senza ripiego né soglia) e `valutazione/doppie.py` (`--etichetta
     base|doppie` per la copertura delle 12, `--giudizi` sulle 42 singole in forma utente).
-  - **Prossimo: Task 5** (misure, tabella del criterio, **decisione di Diego**, documenti). Nel §8.5 citare la
-    sovrapposizione di argomenti della prova a mano con **M04** parte 2, **E15-u** e **D05**. Il README
-    (`retrieval/README.md`, "Misura della divisione") dice di misurare le estese con `query_reali` che interroga
-    l'agente: il piano usa `--da-file .../2026-12-15-query-reali-estesi.json`; correggere il README nel Task 5.
+  - **Task 5, passo 1 fatto: il criterio NON passa.** Copertura doppie 1 → 6 su 12 (+5 ✅), tempo +6,75 s ✅, ma
+    MRR delle singole: casi fissi forma agente −0,104 (soglia 0,083) ❌ e 30 estese forma utente −0,045 (soglia
+    0,033) ❌. Causa: il 7B non completa la seconda parte dipendente scritta come frase a sé ("Ogni quanto?") e
+    taglia 9 singole su 42 (relative, due punti). Numeri e casi in `sessioni.md` (48ª). **File di risultato non
+    ancora committati** (5, `risultati/2026-12-15-{doppie,query-reali-estesi-doppie,copertura-base,copertura-doppie,giudizi-singole}.md`):
+    vanno nel commit delle misure.
+  - **Miglioramento scelto da Diego: regola nel codice** (design `d3b1fe6`,
+    `retrieval/docs/2026-12-15-domande-doppie-regola-design.md`): parte incompleta (meno di 4 parole, minuscola
+    iniziale o ":" finale) → si cerca con la domanda intera; in `dividi`. **23 domande nuove congelate** (P01–P08
+    doppie, S01–S15 singole) che decidono. **Design in attesa di approvazione**: Claude propone criterio doppio
+    (nuove **e** vecchie col criterio di prima); alternativa: solo sulle nuove.
+  - Poi resta il Task 5 del piano vecchio (documenti): §8.5 con le due misure (senza e con regola), citare la
+    sovrapposizione della prova a mano con **M04** parte 2, **E15-u** e **D05**; correggere nel README ("Misura della
+    divisione") il comando delle estese (`--nome estesi --da-file .../2026-12-15-query-reali-estesi.json`).
   - **Demo**: il codice di `mcp_server` è nell'immagine; dopo un merge e `docker compose up --build` la divisione è
     **accesa** (le `LLM_*` sono in `.env`); si spegne con `RETRIEVAL_DIVIDI_DOMANDE=0` in `.env`.
     Accesa nella demo **solo se** passa il criterio del design (copertura delle 12 doppie +2 entro i primi 3; singole
@@ -44,7 +54,7 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 
 | Branch | Cosa contiene | Stato |
 |---|---|---|
-| **`retrieval/domande-doppie`** | design, piano, Task 1–4 (domande, `divisione.py`, `cerca_normativa`, valutazione) | solo locale, **in corso** |
+| **`retrieval/domande-doppie`** | design, piano, Task 1–4, design della regola (`d3b1fe6`) | solo locale, **in corso** |
 | `retrieval/riscrittura-query` | unito con la PR #18 | locale e remoto, cancellabile |
 | `retrieval/chiusura-valutazione`, `docs/readme-ingestion`, `app/mock-interfaccia` | uniti | locali, cancellabili |
 | `prova/agente-locale` | worktree `../prova-agente` in detached HEAD su `788f1c0` | solo locale, da decidere (Diego) |
@@ -54,15 +64,18 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
 
 ## Cose da fare, in ordine
 
-1. **Executing-plans delle domande doppie** dal **Task 5** (il ledger dice Task 1–4 `complete`): misure (passo 1,
-   ~15–20 min col 7B), tabella del criterio **contata dai file**, **pausa per la decisione di Diego**, documenti
-   (§8.5 e §9 di `valutazione-ricerca.md`, README, correzione del comando delle estese), prova sul sistema vero solo
-   se accesa. Il prompt di `divisione.py` **non** si ritocca più; il criterio del design non si cambia.
-2. Revisione finale del branch (review-package, Review Focus del piano, Ruling del ledger) e finishing: push e PR
+1. **Approvazione del design della regola** (criterio doppio o solo nuove), poi **writing-plans** (piano nuovo,
+   2 Task: regola in `dividi` con TDD; P01–P08 e S01–S15 in `casi.py`, misura in `doppie.py`, misure nuove e vecchie
+   con pausa per la decisione di Diego) ed executing-plans in sessione con pausa a fine Task.
+2. **Task 5 del piano vecchio** (ledger: "in pausa"): con la decisione presa, documenti (§8.5 e §9 di
+   `valutazione-ricerca.md`, README: stato accesa/spenta, comando delle estese corretto); se spenta, il predefinito
+   dell'interruttore si decide con Diego (oggi assente = accesa: dopo un merge e `--build` sarebbe accesa); prova sul
+   sistema vero solo se accesa. Il prompt di `divisione.py` **non** si ritocca; i criteri non si cambiano.
+3. Revisione finale del branch (review-package, Review Focus del piano, Ruling del ledger) e finishing: push e PR
    **solo con il sì di Diego**.
-3. Pulizia locale (Diego decide): worktree `../prova-agente` e branch uniti; ledger
+4. Pulizia locale (Diego decide): worktree `../prova-agente` e branch uniti; ledger
    `.superpowers/sdd/2026-12-15-valutazione-estesa-piano/` (di un piano chiuso).
-4. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
+5. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
 
 ## Minori rimandati (aperti)
 
@@ -153,6 +166,10 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
   uguale per base e divisione. Per leggere frammenti per prefisso o cercare parole nel decreto bastano poche righe
   sopra `crea_frammenti` (gli script della 45ª sessione erano nello scratchpad, non versionati).
 
+- **Misure delle doppie in un colpo**: `.superpowers/sdd/2026-12-15-domande-doppie-piano/misure.sh` (variabili su
+  `127.0.0.1`, le 5 misure in fila, log `m*.log` nella stessa cartella; ~15 min, in background). Le misure non vanno
+  lanciate in parallelo ad altre chiamate al 7B: falsano i tempi del criterio 3.
+
 ## Come lavorare con Diego
 
 - Spiegare **prima** cosa e perché, con le alternative scartate; codice commentato; piccoli passi.
@@ -169,18 +186,19 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md.
-Branch retrieval/domande-doppie (solo locale, da main b36fdc7), HEAD dopo 201d792 (Task 4). Consegna 16/12.
+Branch retrieval/domande-doppie (solo locale, da main b36fdc7), HEAD dopo d3b1fe6. Consegna 16/12.
 Fai git fetch e dimmi in breve se ci sono novità su main (remoto era 7a15a64) o PR nuove.
-Lavoro: domande doppie in cerca_normativa. Design: retrieval/docs/2026-12-15-domande-doppie-design.md.
-Piano APPROVATO: retrieval/docs/2026-12-15-domande-doppie-piano.md (5 Task). Continua con executing-plans in sessione
-(niente subagenti), pausa alla fine di ogni Task. Il punto di ripartenza lo decide il ledger
-.superpowers/sdd/2026-12-15-domande-doppie-piano/progress.md (Task 1-4 complete, leggi anche Ruling e Nota):
-riparti dal Task 5 (misure, tabella del criterio contata dai file, poi PAUSA per la mia decisione: accesa o spenta
-nella demo; poi documenti), leggendo il brief con task-start. Nel Task 5 correggi il comando delle 30 estese nel
-README (il piano usa query_reali --da-file, non l'agente) e cita nel §8.5 la sovrapposizione di argomenti della
-prova a mano con M04, E15-u e D05. Il prompt di divisione.py non si ritocca più; il criterio del design non si cambia.
-Servono accesi LM Studio (qwen2.5-7b-instruct-1m e text-embedding-bge-m3) e Qdrant: controlla.
-Dopo il Task 5: revisione finale del branch e finishing.
+Lavoro: domande doppie in cerca_normativa. La misura del Task 5 (piano 2026-12-15-domande-doppie-piano.md) NON passa
+il criterio 2 (MRR delle singole); ho scelto di provare una regola nel codice sulle parti incomplete.
+Design della regola: retrieval/docs/2026-12-15-domande-doppie-regola-design.md (d3b1fe6, 23 domande nuove congelate):
+riassumimelo in breve e chiedimi l'approvazione, in particolare il criterio (doppio: domande nuove E vecchie, oppure
+solo nuove). Poi writing-plans (piano nuovo, 2 Task) ed executing-plans in sessione, niente subagenti, pausa alla fine
+di ogni Task e PAUSA per la mia decisione (accesa o spenta) dopo le misure. Le 5 misure del Task 5 sono in
+retrieval/valutazione/risultati/ NON committate: vanno nel commit delle misure. Dopo: Task 5 del piano vecchio
+(ledger .superpowers/sdd/2026-12-15-domande-doppie-piano/progress.md: "in pausa") per i documenti: §8.5 con le due
+misure, correzione del comando delle 30 estese nel README, citazione di M04, E15-u e D05. Il prompt di divisione.py
+non si ritocca; i criteri non si cambiano. Servono accesi LM Studio (qwen2.5-7b-instruct-1m e text-embedding-bge-m3)
+e Qdrant: controlla. Alla fine: revisione finale del branch e finishing.
 Push e PR solo con il mio sì. Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md, sessioni.md e CLAUDE.local.md.
