@@ -174,7 +174,7 @@ def test_tabella_markdown_mrr():
 
 def test_tabella_markdown_soglia_con_il_reranker():
     # Con il reranker i punteggi sono voti, ma la soglia agisce sul coseno PRIMA del riordino: contare i
-    # casi con voto sotto 0.35 darebbe un numero sbagliato. La riga rimanda alla misura base dello stesso giorno.
+    # casi con voto sotto 0.35 darebbe un numero sbagliato. La riga dice che la soglia agisce sul coseno.
     testo = tabella_markdown({}, _misure_esempio((0.50, 0.38)), soglia=0.35, voti_reranker=True)
     assert "casi scartati" not in testo
     assert "sul coseno" in testo

@@ -82,11 +82,15 @@ def _pulisci(domanda: str, query: list[object]) -> list[str]:
     for q in query:
         if not isinstance(q, str):
             continue
-        chiave = _chiave(q)
-        if not chiave or chiave in viste:
+        tagliata = q.strip()[:MAX_CARATTERI]
+        # Due chiavi: quella del testo troncato (due query uguali nei primi MAX_CARATTERI diventerebbero la
+        # stessa query) e quella del testo intero (una domanda lunga ripetuta dal modello, troncata, non
+        # sembrerebbe più la domanda).
+        chiavi = {_chiave(q), _chiave(tagliata)}
+        if not _chiave(tagliata) or chiavi & viste:
             continue
-        viste.add(chiave)
-        nuove.append(q.strip()[:MAX_CARATTERI])
+        viste |= chiavi
+        nuove.append(tagliata)
         if len(nuove) == MAX_QUERY:
             break
     return nuove

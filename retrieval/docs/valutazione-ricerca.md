@@ -579,7 +579,9 @@ resta (`retrieval/riscrittura.py`, spento per predefinito) ed è documentato com
 
 Cosa servirebbe per riprovarla (non fatto): query a frase con un modello più stabile su JSON; nella fusione più peso
 alla domanda originale o meno candidati per lista (per esempio i primi 10), così una lista rumorosa non mette in
-minoranza il 1° posto della domanda; un tetto ai token in `riscrivi`.
+minoranza il 1° posto della domanda; un tetto ai token in `riscrivi`. Prima di riaccenderla va concordato con
+Federica il significato di `punteggio`: con la fusione è un voto RRF normalizzato, ancora 0..1 e ordinato come
+chiede il contratto (§1 di `docs/contratti.md`), ma non più una similarità (un fuori tema arriva a 0,94–0,99).
 
 **Avvertenze.** Una sola esecuzione per configurazione; `temperature` 0 ma modello locale (le query possono
 cambiare con un'altra versione del modello o di LM Studio); le query dell'agente degli estesi sono quelle raccolte

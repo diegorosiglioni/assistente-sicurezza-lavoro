@@ -11,7 +11,7 @@ import pytest
 
 from retrieval import riscrittura
 from retrieval.configurazione import ErroreConfigurazione
-from retrieval.riscrittura import ErroreRiscrittura, riscrittura_attiva, riscrivi
+from retrieval.riscrittura import MAX_CARATTERI, ErroreRiscrittura, riscrittura_attiva, riscrivi
 
 
 def _risposta_modello(contenuto: str) -> httpx.Response:
@@ -118,6 +118,22 @@ def test_spazi_interni_contano_come_uno(riscrittura_finta):
         json.dumps({"query": ["obblighi  del   datore", "Obblighi del datore", "la  domanda"]})
     )
     assert riscrivi("La domanda") == ["obblighi  del   datore"]
+
+
+def test_doppioni_dopo_il_taglio(riscrittura_finta):
+    # Due query uguali nei primi MAX_CARATTERI e diverse solo dopo diventano identiche una volta troncate:
+    # la seconda è un doppione (altrimenti la stessa lista conterebbe due volte nella fusione RRF).
+    inizio = "x" * MAX_CARATTERI
+    riscrittura_finta["risposta"] = _risposta_modello(json.dumps({"query": [inizio + " a", inizio + " b"]}))
+    assert riscrivi("domanda") == [inizio]
+
+
+def test_domanda_lunga_ripetuta_scartata(riscrittura_finta):
+    # Una domanda più lunga di MAX_CARATTERI, restituita uguale dal modello, resta "la domanda stessa" anche se
+    # la query si tronca: il confronto con la domanda si fa anche sul testo intero.
+    domanda = "y" * (MAX_CARATTERI + 10)
+    riscrittura_finta["risposta"] = _risposta_modello(json.dumps({"query": [domanda, "b"]}))
+    assert riscrivi(domanda) == ["b"]
 
 
 def test_troncate_a_200_caratteri(riscrittura_finta):
