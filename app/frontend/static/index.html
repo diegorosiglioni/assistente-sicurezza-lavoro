@@ -3,32 +3,68 @@
   Librerie in vendor/ (scaricate da cdnjs, versioni fissate):
   - marked 18.3.0      https://cdnjs.cloudflare.com/ajax/libs/marked/18.3.0/lib/marked.umd.min.js
   - DOMPurify 3.5.0    https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.5.0/purify.min.js
+  Nessuna risorsa esterna: font di sistema, icone SVG scritte qui sotto, logo in questa cartella.
 -->
 <html lang="it">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Assistente sicurezza sul lavoro</title>
+  <meta name="color-scheme" content="light">
+  <title>FDG · Assistente sicurezza sul lavoro</title>
+  <link rel="icon" type="image/png" href="LOGO_FDG.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <aside>
-    <button id="nuova" type="button">+ Nuova conversazione</button>
+  <aside id="laterale" aria-label="Conversazioni">
+    <div class="marchio">
+      <img class="logo" src="LOGO_FDG.png" alt="FDG, assistente per la sicurezza sul lavoro">
+    </div>
+
+    <button id="nuova" type="button">
+      <svg class="icona" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+      <span>Nuova conversazione</span>
+    </button>
+
+    <p class="etichetta-sezione">Conversazioni</p>
     <ul id="elenco"></ul>
   </aside>
+  <div id="velo" hidden></div>
 
   <main>
-    <h2 id="titolo">Crea o seleziona una conversazione</h2>
+    <header class="testata">
+      <button id="menu" class="pulsante-icona" type="button" aria-label="Mostra le conversazioni"
+              aria-controls="laterale" aria-expanded="false">
+        <svg class="icona" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      </button>
+      <img class="logo logo-mobile" src="LOGO_FDG.png" alt="FDG">
+      <h2 id="titolo">Crea o seleziona una conversazione</h2>
+    </header>
+
     <div id="messaggi"></div>
-    <div id="attesa" hidden>Sto consultando la normativa e il registro: la risposta può richiedere fino a 4 minuti…</div>
-    <div id="avviso" hidden></div>
-    <form id="modulo">
-      <textarea id="testo" rows="3" placeholder="Scrivi una domanda (Invio per inviare, Shift+Invio per andare a capo)" disabled></textarea>
-      <button id="invia" type="submit" disabled>Invia</button>
-    </form>
-    <!-- Avvertenza (requisito F): fissa sotto la casella, una volta sola invece che in ogni risposta -->
-    <p id="avvertenza">Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza
-      di un professionista della sicurezza sul lavoro.</p>
+
+    <div class="zona-invio">
+      <div id="attesa" hidden role="status">
+        <span class="puntini" aria-hidden="true"><span></span><span></span><span></span></span>
+        Sto consultando la normativa e il registro: la risposta può richiedere fino a 4 minuti…
+      </div>
+      <div id="avviso" hidden role="alert"></div>
+      <form id="modulo">
+        <label for="testo" class="solo-lettori">Messaggio per FDG</label>
+        <textarea id="testo" rows="1" placeholder="Chiedi ad FDG..." disabled></textarea>
+        <button id="invia" type="submit" aria-label="Invia messaggio" title="Invia (Invio)" disabled>
+          <svg class="icona" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 19V5M6 11l6-6 6 6" />
+          </svg>
+        </button>
+      </form>
+      <!-- Avvertenza (requisito F): fissa sotto la casella, una volta sola invece che in ogni risposta -->
+      <p id="avvertenza">Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza
+        di un professionista della sicurezza sul lavoro.</p>
+    </div>
   </main>
 
   <script src="vendor/marked.min.js"></script>
