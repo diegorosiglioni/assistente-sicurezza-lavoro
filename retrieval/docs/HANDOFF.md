@@ -1,6 +1,6 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-15**, quarantaseiesima sessione. Consegna ufficiale **16 dicembre 2026**, cioè
+Ultimo aggiornamento: **2026-12-15**, quarantasettesima sessione. Consegna ufficiale **16 dicembre 2026**, cioè
 **domani** (1 giorno). Pesare la semplicità.
 
 Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni `/chiudi-sessione`. Altri file:
@@ -14,28 +14,27 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 
 ## Stato in breve
 
-- **Su `origin/main` (`e0d904e`) c'è tutto il retrieval** (PR #18, #19) più le PR #20 (rapporto di valutazione di
-  Federica, README), #21 (restyling UI) e #22 (rinomina conversazioni), che **non toccano** `retrieval/`, contratti,
-  `mcp_server/`, Compose o `.env.example`. Il `main` **locale** è ancora a `b36fdc7` (fast-forward quando serve).
+- **Su `origin/main` (`7a15a64`) c'è tutto il retrieval** (PR #18, #19) più le PR #20–#23 (rapporto di Federica,
+  UI, rinomina conversazioni, README di `app/`), che **non toccano** `retrieval/`, contratti, `mcp_server/`, Compose
+  o `.env.example`. Il `main` **locale** è ancora a `b36fdc7` (fast-forward quando serve).
 - **Lavoro in corso: domande doppie** sul branch `retrieval/domande-doppie` (solo locale, da `main` `b36fdc7`):
   - design approvato: `retrieval/docs/2026-12-15-domande-doppie-design.md`;
   - piano **approvato**: `retrieval/docs/2026-12-15-domande-doppie-piano.md` (5 Task), executing-plans in sessione
     con pausa alla fine di ogni Task; ledger `.superpowers/sdd/2026-12-15-domande-doppie-piano/progress.md`.
-  - **Task 1 completo** (`8062a30`): `CasoDoppio` e `CASI_DOPPI` (M01–M12, attesi per parte) in `casi.py`.
-  - **Task 2 completo** (`9ac961d`): `retrieval/divisione.py` (`dividi`, `divisione_attiva`, `ErroreDivisione`,
-    costanti `TIMEOUT_DIVISIONE`, `MAX_TOKEN`, `MAX_PARTI`, `MAX_CARATTERI`), 30 test. **Prompt D** scelto da Diego
-    dopo la prova a mano col 7B (6 su 7; resta incompleta "Chi li controlla?"; ≈ 6 s a chiamata). 2 Ruling nel
-    ledger (test in più; prova estesa a 7 domande e prompt da A a D).
-  - **Attenzione per la misura**: 3 domande della prova a mano hanno lo stesso argomento di casi della misura
-    (scale portatili ~ **M04** parte 2; uscita di emergenza ~ **E15-u**; formazione dei lavoratori ~ **D05**), con
-    testo diverso. Il commento sopra `PROMPT_SISTEMA` dice "fuori da M01–M12 e da casi.py": va corretto (con l'ok
-    di Diego) e la sovrapposizione va citata nel Task 5.
-  - **Prossimo: Task 3** (`cerca_normativa` in `search.py`: `_parti`, `_scegli_a_turno`).
-  - In breve: il 7B (variabili `LLM_*` che `mcp_server` vede già da `.env`) giudica ogni domanda; se è doppia, una
-    ricerca per parte, k posti a turno, poi ordine per punteggio (contratto invariato); ripiego sulla ricerca di oggi.
+  - **Task 1–4 completi**: `CASI_DOPPI` (M01–M12) in `casi.py`; `retrieval/divisione.py` (prompt D scelto da Diego);
+    in `search.py` `_parti` e `_scegli_a_turno` (una ricerca per parte, k posti a turno, poi ordine per punteggio;
+    ripiego sulla ricerca di oggi; solo con reranker e riscrittura spenti); etichetta `doppie` in `valuta.py`
+    (`ricerca_doppie`, ordine dei turni, senza ripiego né soglia) e `valutazione/doppie.py` (`--etichetta
+    base|doppie` per la copertura delle 12, `--giudizi` sulle 42 singole in forma utente).
+  - **Prossimo: Task 5** (misure, tabella del criterio, **decisione di Diego**, documenti). Nel §8.5 citare la
+    sovrapposizione di argomenti della prova a mano con **M04** parte 2, **E15-u** e **D05**. Il README
+    (`retrieval/README.md`, "Misura della divisione") dice di misurare le estese con `query_reali` che interroga
+    l'agente: il piano usa `--da-file .../2026-12-15-query-reali-estesi.json`; correggere il README nel Task 5.
+  - **Demo**: il codice di `mcp_server` è nell'immagine; dopo un merge e `docker compose up --build` la divisione è
+    **accesa** (le `LLM_*` sono in `.env`); si spegne con `RETRIEVAL_DIVIDI_DOMANDE=0` in `.env`.
     Accesa nella demo **solo se** passa il criterio del design (copertura delle 12 doppie +2 entro i primi 3; singole
     non peggiori di un caso; al massimo ~10 s in più).
-- Suite **519 passed, 5 skipped**.
+- Suite **559 passed, 5 skipped**.
 - **Federica**: il suo rapporto è unito con la PR #20 (`docs/rapporto_valutazione.md` su `main`). Il codice
   dell'agente è congelato; **non scriverle** (decisione di Diego).
 - **Accesi**: sistema Docker (`app`, `agent`, `mcp_server`, `qdrant`) e in LM Studio `qwen2.5-7b-instruct-1m` e
@@ -45,32 +44,32 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 
 | Branch | Cosa contiene | Stato |
 |---|---|---|
-| **`retrieval/domande-doppie`** | design, piano, Task 1 (12 domande doppie), Task 2 (`divisione.py`) | solo locale, **in corso** |
+| **`retrieval/domande-doppie`** | design, piano, Task 1–4 (domande, `divisione.py`, `cerca_normativa`, valutazione) | solo locale, **in corso** |
 | `retrieval/riscrittura-query` | unito con la PR #18 | locale e remoto, cancellabile |
 | `retrieval/chiusura-valutazione`, `docs/readme-ingestion`, `app/mock-interfaccia` | uniti | locali, cancellabili |
 | `prova/agente-locale` | worktree `../prova-agente` in detached HEAD su `788f1c0` | solo locale, da decidere (Diego) |
-| `main` | tutto, PR #13–#22 unite | remoto `e0d904e`, locale `b36fdc7` |
+| `main` | tutto, PR #13–#23 unite | remoto `7a15a64`, locale `b36fdc7` |
 
 Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/12). Nessuna PR aperta.
 
 ## Cose da fare, in ordine
 
-1. **Executing-plans delle domande doppie** dal **Task 3** (il ledger dice Task 1 e 2 `complete`):
-   - **Task 3** `cerca_normativa` (TDD); chiedere a Diego se correggere nello stesso commit il commento sopra
-     `PROMPT_SISTEMA` in `divisione.py` (sovrapposizione di argomenti, vedi sopra);
-   - Task 4 valutazione; Task 5 misure (citare la sovrapposizione con M04, E15-u, D05) e **decisione di Diego** sul
-     criterio del design. Il prompt di `divisione.py` **non** si ritocca più.
-2. Revisione finale e finishing del branch: push e PR **solo con il sì di Diego**.
+1. **Executing-plans delle domande doppie** dal **Task 5** (il ledger dice Task 1–4 `complete`): misure (passo 1,
+   ~15–20 min col 7B), tabella del criterio **contata dai file**, **pausa per la decisione di Diego**, documenti
+   (§8.5 e §9 di `valutazione-ricerca.md`, README, correzione del comando delle estese), prova sul sistema vero solo
+   se accesa. Il prompt di `divisione.py` **non** si ritocca più; il criterio del design non si cambia.
+2. Revisione finale del branch (review-package, Review Focus del piano, Ruling del ledger) e finishing: push e PR
+   **solo con il sì di Diego**.
 3. Pulizia locale (Diego decide): worktree `../prova-agente` e branch uniti; ledger
    `.superpowers/sdd/2026-12-15-valutazione-estesa-piano/` (di un piano chiuso).
 4. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
 
 ## Minori rimandati (aperti)
 
-- **Riscrittura**: mypy su `search.py` 9 errori (erano 7), tutti dai parametri `object` di
-  `_cerca_normativa` controllati a runtime; si toglierebbero con un restringimento del tipo dopo i controlli.
-  `riscrivi` senza `max_tokens`: un modello che deraglia blocca la ricerca 60 s prima del ripiego, più del
-  `tempo_residuo()` dell'agente (`agent/grafo.py:395`) (spenta: non tocca la demo).
+- **Riscrittura e divisione**: mypy su `search.py` 14 errori (erano 9 prima del Task 3), tutti (tranne la riga 274)
+  dai parametri `object` di `_cerca_normativa` controllati a runtime; si toglierebbero con un restringimento del
+  tipo dopo i controlli. `riscrivi` senza `max_tokens`: un modello che deraglia blocca la ricerca 60 s prima del
+  ripiego, più del `tempo_residuo()` dell'agente (`agent/grafo.py:395`) (spenta: non tocca la demo).
 - **Valutazione**: `_commit()` scrive `-modificato` per la cartella non versionata `retrieval/lezioni/`
   (conta come codice della ricerca); si toglierebbe con `retrieval/lezioni/` in `.git/info/exclude` o
   nell'esclusione di `_CODICE_DELLA_RICERCA`. `valuta.py` non ha `--nome`: una seconda misura della stessa
@@ -132,7 +131,12 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
 - **Ingestion da capo**: `docker compose run --rm ingest --ricrea` (5–7 min); senza `--ricrea` salta (~2 s).
 - **mypy e ruff senza toccare la `.venv`**: `uvx ruff check --isolated --no-cache --select F,E9,E7,E4 retrieval/`;
   `uvx mypy --python-executable <percorso ASSOLUTO>/.venv/Scripts/python.exe retrieval/`.
-- **Prove di mutazione**: copia del file nello scratchpad, `sed -i`, test, ricopia.
+- **Prove di mutazione**: copia del file nello scratchpad, sostituzione esatta, test, ricopia (`cmp` per
+  controllare). Con uno script Python e `subprocess`: `sys.executable` (non `.venv/Scripts/python`, che su Windows
+  non si avvia) e `encoding="utf-8", errors="replace"` con `PYTHONIOENCODING=utf-8`; oltre 120 s va in background.
+- **Misure delle domande doppie** (Task 5): oltre alle variabili di `query_reali`, `LLM_BASE_URL=http://127.0.0.1:1234/v1`
+  e `LLM_MODEL=qwen2.5-7b-instruct-1m`; base già misurata: `2026-12-15-base.md` e
+  `2026-12-15-query-reali-estesi-base.md`.
 - **`llama-server`**: con `Start-Process` (PowerShell) resta acceso dopo la sessione; dal background di Bash no.
 - Una porta chiusa su `127.0.0.1` costa ~2,2–2,5 s (Windows ritenta). Compose usa `qdrant/qdrant:v1.20.3`.
 - **Punteggi grezzi**: `cerca_normativa` con `RETRIEVAL_SOGLIA_PUNTEGGIO=0` e `RERANK_BASE_URL=""`.
@@ -165,16 +169,18 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md.
-Branch retrieval/domande-doppie (solo locale, da main b36fdc7), HEAD dopo 9ac961d (Task 2). Consegna 16/12.
-Fai git fetch e dimmi in breve se ci sono novità su main (remoto era e0d904e) o PR nuove.
+Branch retrieval/domande-doppie (solo locale, da main b36fdc7), HEAD dopo 201d792 (Task 4). Consegna 16/12.
+Fai git fetch e dimmi in breve se ci sono novità su main (remoto era 7a15a64) o PR nuove.
 Lavoro: domande doppie in cerca_normativa. Design: retrieval/docs/2026-12-15-domande-doppie-design.md.
 Piano APPROVATO: retrieval/docs/2026-12-15-domande-doppie-piano.md (5 Task). Continua con executing-plans in sessione
-(niente subagenti), TDD, pausa alla fine di ogni Task. Il punto di ripartenza lo decide il ledger
-.superpowers/sdd/2026-12-15-domande-doppie-piano/progress.md (Task 1 e 2 complete, leggi anche Ruling e Nota):
-riparti dal Task 3 (cerca_normativa in search.py), leggendo il brief con task-start. Prima di cominciare chiedimi
-se correggere il commento sopra PROMPT_SISTEMA in divisione.py (sovrapposizione di argomenti con M04, E15-u, D05).
-Il prompt di divisione.py non si ritocca più. Il criterio di misura è fissato nel design: non cambiarlo.
+(niente subagenti), pausa alla fine di ogni Task. Il punto di ripartenza lo decide il ledger
+.superpowers/sdd/2026-12-15-domande-doppie-piano/progress.md (Task 1-4 complete, leggi anche Ruling e Nota):
+riparti dal Task 5 (misure, tabella del criterio contata dai file, poi PAUSA per la mia decisione: accesa o spenta
+nella demo; poi documenti), leggendo il brief con task-start. Nel Task 5 correggi il comando delle 30 estese nel
+README (il piano usa query_reali --da-file, non l'agente) e cita nel §8.5 la sovrapposizione di argomenti della
+prova a mano con M04, E15-u e D05. Il prompt di divisione.py non si ritocca più; il criterio del design non si cambia.
 Servono accesi LM Studio (qwen2.5-7b-instruct-1m e text-embedding-bge-m3) e Qdrant: controlla.
+Dopo il Task 5: revisione finale del branch e finishing.
 Push e PR solo con il mio sì. Le domande di verifica le facciamo tutte alla fine del progetto.
 
 Prima di chiudere aggiorna HANDOFF.md, sessioni.md e CLAUDE.local.md.

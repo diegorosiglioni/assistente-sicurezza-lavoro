@@ -314,3 +314,16 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - perché scegliere il prompt su poche domande è rischioso, e che effetto può avere la sovrapposizione di
     argomenti con M04, E15-u e D05 sulla misura;
   - che cosa dimostra una prova di mutazione sul controllo "almeno 2 parti".
+- **domande doppie: `cerca_normativa` e la valutazione** (quarantasettesima sessione):
+  - perché la divisione si chiama DOPO i controlli di parametri e filtri, e che cosa costerebbe il contrario;
+  - perché si ordina per punteggio dopo la scelta a turno e non prima, e perché `sorted` deve essere stabile;
+  - con `[[a, b], [a, c]]` e k=2, che cosa sceglie `_scegli_a_turno` e perché la seconda parte resta senza un
+    frammento solo suo;
+  - perché la divisione non si usa con reranker o riscrittura accesi;
+  - perché un guasto della divisione in `cerca_normativa` è un ripiego, mentre nella misura ferma tutto;
+  - perché `ricerca_doppie` restituisce i risultati nell'ordine dei turni e non per punteggio, e che cosa ha
+    obbligato a cambiare `punteggio_max` in `misura_caso`;
+  - perché la misura senza soglia è "prudente" per la copertura delle domande doppie;
+  - perché nei test la domanda finta non contiene parole dell'embedding finto, e che cosa proverebbe un test che
+    passa anche senza la divisione;
+  - perché dopo un `docker compose up --build` la divisione sarebbe accesa senza toccare `.env`, e come si spegne.

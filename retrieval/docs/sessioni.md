@@ -4,6 +4,45 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantasettesima sessione (15/12): Task 3 e 4 delle domande doppie (`cerca_normativa` e valutazione)
+
+**Novità della repo**: `origin/main` da `e0d904e` a **`7a15a64`** con la **PR #23** di Gabriele (solo
+`app/README.md`: stato finale e limiti noti). Nessuna PR aperta; issue #8 aperta.
+
+**Fatto**:
+- **Commento sopra `PROMPT_SISTEMA`** corretto (`9dee42e`, ok di Diego: "sì, commit separato"): le 7 domande della
+  prova a mano hanno testo diverso da M01–M12 e `casi.py`, ma 3 hanno lo stesso argomento (M04 parte 2, E15-u, D05).
+- **Task 3 completo** (`7434c14`): in `search.py` `_parti` (ripiego con `log.warning`, `log.info` delle parti) e
+  `_scegli_a_turno` (funzione pura, per posto: il 1° di ogni lista, poi il 2°; doppioni per `id` saltati).
+  `_cerca_normativa`: divisione dopo i controlli di parametri e filtri, solo con reranker e riscrittura spenti; con
+  parti una ricerca per parte (`k` per lista, stessi filtri), soglia per lista, scelta a turno, poi `sorted` per
+  punteggio (stabile). 20 test nuovi in `test_search.py` (13 rossi prima, 7 di protezione verificati con 5 prove
+  di mutazione). Docstring (punto 7, variabili) e README (sezione "Domande doppie", tabella delle variabili).
+- **Task 4 completo** (`201d792`): etichetta `doppie` in `valuta.py` (`ricerca_doppie` nell'ordine dei turni, senza
+  ripiego e senza soglia; `controlla_servizi("doppie")` esige `LLM_*` e interruttore non a `"0"`, righe `llm_*`
+  nell'intestazione); nuovo `valutazione/doppie.py` (`copertura`, `MisuraDoppia`, `misura_doppio`,
+  `--etichetta base|doppie` → `AAAA-MM-GG-copertura-<etichetta>.md`, `--giudizi` → `AAAA-MM-GG-giudizi-singole.md`
+  sulle 42 singole in forma utente). 20 test nuovi (`test_valutazione.py`, `test_doppie.py`), 7 prove di mutazione
+  tutte prese. README (struttura, sezione della misura).
+- Suite **559 passed, 5 skipped**; ruff: solo i 3 E741 noti.
+
+**Ruling** (ledger): Task 3: test in più; domanda finta neutra ("domanda doppia di prova") e parti
+["rumore valori", "formazione"] nel test dell'ordine (con "formazione e rumore" l'ordine dei turni coincide già con
+quello per punteggio); "a turno" per posto (l'unica lettura coerente con il test del piano `[[a,b],[a,c]] → [a,b,c]`).
+Task 4: `punteggio_max` = massimo dei punteggi e non il primo (ordine dei turni); `doppie` con la sezione della
+soglia di `base` (`ETICHETTE_COSENO`); niente soglia nella misura (limite scritto: misura prudente); test in più.
+
+**Scoperte**:
+- Il codice di `mcp_server` è **nell'immagine** (nessun volume su `retrieval/`): la demo in esecuzione non cambia;
+  dopo un merge e `--build` la divisione è **accesa** (`LLM_*` in `.env`), si spegne con `RETRIEVAL_DIVIDI_DOMANDE=0`.
+- mypy su `search.py`: **14 errori** (erano 9); i 5 nuovi del Task 3 hanno la causa del minore già rimandato.
+- Nelle prove di mutazione con `subprocess` su Windows: `sys.executable` (un percorso relativo `.venv/...` non si
+  avvia) e `encoding="utf-8", errors="replace"` con `PYTHONIOENCODING=utf-8`.
+- Uno script di modifica di `valuta.py` è stato scritto in un heredoc (contro la regola): diff controllato, integro.
+
+**Resta**: Task 5 (misure, tabella del criterio, decisione di Diego, documenti); il README dice di misurare le
+estese con `query_reali` che interroga l'agente, il piano usa `--da-file`: da correggere nel Task 5.
+
 ## Quarantaseiesima sessione (15/12): Task 2 delle domande doppie (`divisione.py`, prompt scelto a mano)
 
 **Novità della repo**: nessuna. `origin/main` ancora `e0d904e`, nessuna PR nuova dopo la #22; issue #8 aperta.
