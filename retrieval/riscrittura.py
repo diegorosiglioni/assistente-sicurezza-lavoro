@@ -29,25 +29,12 @@ MAX_QUERY: int = 3
 MAX_CARATTERI: int = 200
 
 # Il prompt NON contiene esempi presi dai casi di prova (design, "Misura"): altrimenti la misura premierebbe
-# un prompt adattato alle domande che già conosciamo. L'esempio è sul rischio elettrico, argomento che non
-# compare in nessun caso (test_prompt_senza_domande_dei_casi_di_prova).
-# Prompt 2 (15/12, dopo la diagnosi in valutazione-ricerca.md §8.3): con il primo ("query brevi", "una query
-# per parte") il modello spezzava la domanda in parole singole ("obbligo", "uso"), che trovano frammenti
-# qualsiasi e con la RRF mettono in minoranza la domanda originale. Ora: frasi complete, più query solo per
-# richieste distinte, un esempio che mostra la forma della risposta.
+# un prompt adattato alle domande che già conosciamo.
 PROMPT_SISTEMA: str = (
     "Trasformi domande sulla salute e sicurezza sul lavoro in query di ricerca per il testo del D.Lgs. 81/2008. "
-    "Ogni query è una frase completa di 6-15 parole che riformula TUTTA la richiesta con le parole che userebbe "
-    "il decreto: lessico tecnico e giuridico invece delle parole di tutti i giorni (chi ha l'obbligo, su che "
-    "cosa, che cosa prevede). Non spezzare la domanda in parole o concetti singoli: una query di una o due "
-    "parole non serve. Scrivi una query per ogni richiesta distinta della domanda; se la richiesta è una sola, "
-    "scrivi una o due formulazioni della stessa richiesta. Al massimo 3 query. Non scrivere nomi di persone, di "
-    "aziende o di luoghi. "
-    "Esempio. Domanda: «Chi lavora vicino ai cavi della corrente rischia la scossa: cosa deve fare il "
-    "titolare?» Risposta: "
-    '{"query": ["obblighi del datore di lavoro per la protezione dei lavoratori dai rischi di natura '
-    'elettrica", "misure di sicurezza per i lavori in prossimità di parti attive di impianti elettrici"]}. '
-    "Rispondi solo con il JSON richiesto."
+    "Scrivi da 1 a 3 query brevi (al massimo 15 parole ciascuna) con le parole che userebbe il decreto: lessico "
+    "tecnico e giuridico invece delle parole di tutti i giorni. Se la domanda ha più parti, scrivi una query per "
+    "parte. Non scrivere nomi di persone, di aziende o di luoghi. Rispondi solo con il JSON richiesto."
 )
 
 # Schema JSON della risposta (lezione 8, slide 14): un oggetto con una lista di stringhe "query".
