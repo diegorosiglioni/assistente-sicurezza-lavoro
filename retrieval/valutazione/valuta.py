@@ -4,9 +4,10 @@ Design: retrieval/docs/2026-12-09-valutazione-ricerca-design.md. Le REGOLE FISSE
 (casi scritti prima delle misure e mai ritoccati, stessi criteri, un file per misura); le misure nel §6.2.
 
 La funzione di ricerca è un PARAMETRO (tipo `Ricerca`), scelta con --etichetta: "base" (la ricerca di oggi,
-solo coseno) o "reranker" (gli stessi candidati riordinati dal reranker, fase 3: design
-retrieval/docs/2026-12-11-reranker-design.md, §6.4). Le funzioni di misura e riepilogo sono "pure" (niente
-servizi, niente file): i test le provano con ricerche e orologi finti.
+solo coseno), "reranker" (gli stessi candidati riordinati dal reranker, fase 3: design
+retrieval/docs/2026-12-11-reranker-design.md, §6.4) o "riscrittura" (domanda + query riscritte dal modello,
+fuse con la RRF: design retrieval/docs/2026-12-15-riscrittura-query-design.md). Le funzioni di misura e
+riepilogo sono "pure" (niente servizi, niente file): i test le provano con ricerche e orologi finti.
 """
 
 import argparse
@@ -22,7 +23,7 @@ from statistics import mean
 from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
-from retrieval import search
+from retrieval import riscrittura, search
 from retrieval.configurazione import ErroreConfigurazione, variabile_obbligatoria
 from retrieval.ingest.chunk import crea_frammenti
 from retrieval.ingest.index import collezione_completa, metadati_collezione
@@ -166,17 +167,18 @@ def _righe_riepilogo(r: RiepilogoForma) -> list[str]:
 def _righe_soglia(misure: list[Misura], soglia: float, voti_reranker: bool) -> list[str]:
     """La sezione "Soglia attuale".
 
-    Senza reranker i punteggi sono coseni: si conta quanti casi la soglia scarterebbe, per tipo.
-    Con il reranker i punteggi sono VOTI, mentre la soglia agisce sul coseno prima del riordino: contare i voti
-    sotto la soglia darebbe un numero senza senso. I casi scartati sono gli stessi della misura base dello
-    stesso giorno (stessi 50 candidati, stesso coseno massimo), quindi si rimanda a quella.
+    Nella misura "base" i punteggi sono coseni: si conta quanti casi la soglia scarterebbe, per tipo.
+    Con `voti_reranker=True` (ogni etichetta diversa da "base": voti del reranker, RRF della riscrittura) i
+    punteggi NON sono coseni, mentre la soglia agisce sul coseno prima del riordino o della fusione: contarli
+    contro la soglia darebbe un numero senza senso. Nessun rimando alla misura base: con la riscrittura le
+    query nuove portano candidati diversi, quindi i casi scartati non sarebbero più gli stessi.
     """
     if voti_reranker:
         return [
             f"### Soglia attuale ({soglia:.2f}, sul coseno)",
             "",
-            "- i punteggi di questa misura sono voti del reranker; la soglia agisce sul coseno, prima del "
-            "riordino: quanti casi scarta lo dice la misura base dello stesso giorno (stessi 50 candidati)",
+            "- i punteggi di questa misura non sono coseni (vedi «punteggio» nell'intestazione); la soglia "
+            "agisce sul coseno, prima del riordino o della fusione",
         ]
     scartati = {tipo: sum(1 for m in misure if m.caso.tipo == tipo and m.punteggio_max < soglia) for tipo in TIPI}
     return [
@@ -192,9 +194,9 @@ def tabella_markdown(
 ) -> str:
     """Il documento dei risultati: intestazione, una riga per caso, riepilogo per forma, soglia e tempi.
 
-    `soglia` è quella di search.py al momento della misura. `voti_reranker=True` per la misura "reranker":
-    cambia solo la sezione della soglia (vedi _righe_soglia); posizioni, MRR e "una soglia li separa?"
-    valgono anche sui voti.
+    `soglia` è quella di search.py al momento della misura. `voti_reranker=True` quando i punteggi non sono
+    coseni (ogni etichetta diversa da "base"): cambia solo la sezione della soglia (vedi _righe_soglia);
+    posizioni, MRR e "una soglia li separa?" valgono anche su voti e RRF.
     """
     righe = ["# Valutazione della ricerca", ""]
     righe += [f"- **{chiave}**: {valore}" for chiave, valore in intestazione.items()]
@@ -253,13 +255,37 @@ def ricerca_reranker(query: str, titolo: str | None, allegato: str | None, n: in
     return [(r["id"], r["punteggio"]) for r in riordinati]
 
 
-# Etichetta → ricerca da misurare. "base" deve restare, così la misura di oggi si può rifare uguale anche
-# dopo (regola 1 del confronto); "reranker" è la misura della fase 4.
-RICERCHE: dict[str, Ricerca] = {"base": ricerca_base, "reranker": ricerca_reranker}
+def ricerca_riscrittura(query: str, titolo: str | None, allegato: str | None, n: int) -> list[tuple[str, float]]:
+    """La domanda più le query riscritte dal modello, `n` candidati per query, fusi con la RRF: i primi `n`.
 
-# Etichetta → che cosa è il "punteggio" nel file dei risultati: coseni e voti non sono la stessa scala, e
-# chi legge un file deve saperlo (anti-obiettivo del design del reranker: non mescolarli).
-PUNTEGGI: dict[str, str] = {"base": "coseno", "reranker": "voto del reranker (sigmoide)"}
+    Usa riscrittura.riscrivi, search._cerca_piu e search._fondi_rrf, le STESSE funzioni di cerca_normativa.
+    Due differenze volute:
+    - NESSUN ripiego: se la riscrittura non riesce l'errore si propaga e _cerca_o_fermati ferma la misura.
+      Ripiegare sulla sola domanda vorrebbe dire misurare la ricerca di oggi chiamandola "riscrittura".
+    - niente soglia, come base e reranker: le posizioni 1-50 restano confrontabili tra le misure.
+    Se il modello non dà query nuove resta una lista sola: niente fusione, i punteggi restano coseni (come
+    in cerca_normativa).
+    """
+    tutte = [query, *riscrittura.riscrivi(query)]  # la domanda originale sempre per prima
+    liste = search._cerca_piu(tutte, titolo, allegato, n)
+    risultati = search._fondi_rrf(liste) if len(liste) > 1 else liste[0]
+    return [(r["id"], r["punteggio"]) for r in risultati[:n]]
+
+
+# Etichetta → ricerca da misurare. "base" deve restare, così la misura di oggi si può rifare uguale anche
+# dopo (regola 1 del confronto); "reranker" è la misura della fase 4; "riscrittura" l'esperimento della
+# lezione 8 (design 2026-12-15).
+RICERCHE: dict[str, Ricerca] = {
+    "base": ricerca_base, "reranker": ricerca_reranker, "riscrittura": ricerca_riscrittura,
+}
+
+# Etichetta → che cosa è il "punteggio" nel file dei risultati: coseni, voti e RRF non sono la stessa scala,
+# e chi legge un file deve saperlo (anti-obiettivo del design del reranker: non mescolarli).
+PUNTEGGI: dict[str, str] = {
+    "base": "coseno",
+    "reranker": "voto del reranker (sigmoide)",
+    "riscrittura": "RRF normalizzato (domanda + query riscritte)",
+}
 
 
 def controlla_servizi(etichetta: str) -> dict[str, str]:
@@ -269,7 +295,9 @@ def controlla_servizi(etichetta: str) -> dict[str, str]:
     del testo): su una collezione parziale le posizioni non varrebbero nulla. LM Studio e il reranker non si
     chiamano qui: se sono spenti, si ferma la ricerca di riscaldamento, con il suo messaggio.
     Con `etichetta` "reranker" serve anche RERANK_BASE_URL; con "base" non si legge (base non dipende dal
-    reranker). In caso di problema SystemExit("Errore: ..."), come index.py.
+    reranker). Con "riscrittura" servono RISCRITTURA_BASE_URL e RISCRITTURA_MODEL: senza, la riscrittura è
+    spenta e si misurerebbe la ricerca di oggi con un altro nome. In caso di problema
+    SystemExit("Errore: ..."), come index.py.
     """
     try:
         url = variabile_obbligatoria("QDRANT_URL")
@@ -282,6 +310,14 @@ def controlla_servizi(etichetta: str) -> dict[str, str]:
         # Stesso motivo per l'indirizzo del reranker (anche i suoi tempi dipendono da localhost/127.0.0.1).
         reranker = (
             {"rerank_base_url": variabile_obbligatoria("RERANK_BASE_URL")} if etichetta == "reranker" else {}
+        )
+        # Indirizzo (tempi, come sopra) e modello (le query riscritte dipendono dal modello).
+        riscrittura_righe = (
+            {
+                "riscrittura_base_url": variabile_obbligatoria("RISCRITTURA_BASE_URL"),
+                "riscrittura_model": variabile_obbligatoria("RISCRITTURA_MODEL"),
+            }
+            if etichetta == "riscrittura" else {}
         )
     except ErroreConfigurazione as e:
         raise SystemExit(f"Errore: {e}") from e
@@ -301,7 +337,7 @@ def controlla_servizi(etichetta: str) -> dict[str, str]:
         )
     return {
         "modello": modello, "versione": decreto.versione, "collezione": nome, "punti": str(attesi),
-        "embedding_base_url": embedding_url, "qdrant_url": url, **reranker,
+        "embedding_base_url": embedding_url, "qdrant_url": url, **reranker, **riscrittura_righe,
     }
 
 
@@ -384,7 +420,8 @@ def main(argv: list[str] | None = None, cartella: Path = CARTELLA_RISULTATI, ogg
         "soglia": f"{search._soglia():.2f}",
         "candidati": str(CANDIDATI),
     }
-    testo = tabella_markdown(intestazione, misure, search._soglia(), voti_reranker=etichetta == "reranker")
+    # Solo in "base" i punteggi sono coseni; reranker (voti) e riscrittura (RRF) hanno la sezione neutra.
+    testo = tabella_markdown(intestazione, misure, search._soglia(), voti_reranker=etichetta != "base")
     cartella.mkdir(parents=True, exist_ok=True)
     # "x": crea il file e fallisce se esiste già (seconda protezione, se due misure partono insieme).
     # newline="\n": su Windows niente CRLF nel file versionato.

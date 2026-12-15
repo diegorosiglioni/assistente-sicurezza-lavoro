@@ -11,7 +11,7 @@ import httpx
 import pytest
 from qdrant_client.http.exceptions import ResponseHandlingException
 
-from retrieval import rerank, search
+from retrieval import rerank, riscrittura, search
 from retrieval.valutazione import valuta
 from retrieval.valutazione.casi import CASI, Caso
 from retrieval.valutazione.valuta import (
@@ -178,7 +178,17 @@ def test_tabella_markdown_soglia_con_il_reranker():
     testo = tabella_markdown({}, _misure_esempio((0.50, 0.38)), soglia=0.35, voti_reranker=True)
     assert "casi scartati" not in testo
     assert "sul coseno" in testo
-    assert "base" in testo
+    assert "non sono coseni" in testo
+
+
+def test_tabella_markdown_soglia_non_coseno():
+    # Lo stesso testo vale per la riscrittura (punteggi RRF): neutro, dice che la soglia agisce sul coseno
+    # PRIMA del riordino o della fusione. Niente rimando alla misura base: con la riscrittura le query nuove
+    # portano candidati diversi, quindi i casi scartati non sono più quelli di base.
+    testo = tabella_markdown({}, _misure_esempio((0.50, 0.38)), soglia=0.35, voti_reranker=True)
+    assert "vedi «punteggio» nell'intestazione" in testo
+    assert "prima del riordino o della fusione" in testo
+    assert "misura base" not in testo
 
 
 # --- main: il comando (con servizi finti) ------------------------------------------------------
@@ -221,9 +231,20 @@ def test_main_scrive_il_tipo_di_punteggio(ricerca_finta, monkeypatch, tmp_path):
     assert "- **punteggio**: voto del reranker (sigmoide)" in reranker
 
 
+def test_main_riscrittura_punteggio_e_soglia(ricerca_finta, monkeypatch, tmp_path):
+    # La misura "riscrittura": punteggi RRF, quindi intestazione giusta e sezione della soglia neutra
+    # (main passa voti_reranker=True per ogni etichetta diversa da "base").
+    monkeypatch.setitem(valuta.RICERCHE, "riscrittura", valuta.RICERCHE["base"])  # la stessa ricerca finta
+    testo = main(["--etichetta", "riscrittura"], cartella=tmp_path, oggi=OGGI).read_text(encoding="utf-8")
+    assert "- **punteggio**: RRF normalizzato (domanda + query riscritte)" in testo
+    assert "non sono coseni" in testo
+    assert "casi scartati" not in testo
+
+
 def test_ricerche_disponibili():
-    # "base" deve restare (la misura di oggi si rifà uguale); "reranker" è la misura della fase 4.
-    assert set(valuta.RICERCHE) == {"base", "reranker"}
+    # "base" deve restare (la misura di oggi si rifà uguale); "reranker" è la misura della fase 4;
+    # "riscrittura" l'esperimento della lezione 8.
+    assert set(valuta.RICERCHE) == {"base", "reranker", "riscrittura"}
 
 
 def test_ogni_ricerca_ha_il_suo_tipo_di_punteggio():
@@ -372,6 +393,26 @@ def test_controlla_servizi_base_non_legge_il_reranker(monkeypatch):
     assert "rerank_base_url" not in righe
 
 
+def test_controlla_servizi_riscrittura_senza_variabili(monkeypatch):
+    # Misurare "riscrittura" a riscrittura spenta misurerebbe la ricerca di oggi con un altro nome: stop subito.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setattr(valuta, "collezione_completa", lambda client, nome, attesi, metadati: True)
+    with pytest.raises(SystemExit, match=r"^Errore: .*RISCRITTURA_"):
+        valuta.controlla_servizi("riscrittura")
+
+
+def test_controlla_servizi_riscrittura_registra(monkeypatch):
+    # Indirizzo (tempi) e modello (le query dipendono dal modello) vanno nel file dei risultati.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setenv("RISCRITTURA_BASE_URL", "http://127.0.0.1:1234/v1")
+    monkeypatch.setenv("RISCRITTURA_MODEL", "modello-che-riscrive")
+    monkeypatch.setattr(valuta, "collezione_completa", lambda client, nome, attesi, metadati: True)
+    righe = valuta.controlla_servizi("riscrittura")
+    assert righe["riscrittura_base_url"] == "http://127.0.0.1:1234/v1"
+    assert righe["riscrittura_model"] == "modello-che-riscrive"
+    assert "rerank_base_url" not in righe
+
+
 def test_main_qdrant_spento(monkeypatch, tmp_path):
     _imposta_variabili(monkeypatch)
 
@@ -487,3 +528,63 @@ def test_ricerca_reranker_riordina_tutti_i_candidati(monkeypatch):
     assert ricevuti_cerca == [50]
     # Tutti e 3 al reranker, anche "a" sotto soglia: stessi criteri di base (posizioni 1-50 confrontabili).
     assert ricevuti_reranker == [["testo x", "testo y", "testo a"]]
+
+
+# --- ricerca_riscrittura (riscrittura e ricerca finte) ------------------------------------------
+
+# Due liste fatte a mano: "b" è 2° nella prima e 1° nella seconda, quindi con la RRF passa davanti ad "a"
+# (1° solo nella prima). Voti: b = 1/62 + 1/61, a = 1/61, c = 1/62; diviso il massimo 2/61:
+# b 0.99, a 0.50, c 0.49. L'ordine NON è quello della prima lista: così si vede che la fusione c'è.
+_LISTA_DOMANDA = [{"id": "a", "punteggio": 0.80}, {"id": "b", "punteggio": 0.70}]
+_LISTA_RISCRITTA = [{"id": "b", "punteggio": 0.90}, {"id": "c", "punteggio": 0.60}]
+
+
+def _cerca_piu_finta(ricevuti: list, liste: list[list[dict]]):
+    def cerca_piu(query, titolo, allegato, k):
+        ricevuti.append((list(query), titolo, allegato, k))
+        return liste
+    return cerca_piu
+
+
+def test_ricerca_riscrittura_fonde(monkeypatch):
+    ricevuti: list = []
+    monkeypatch.setattr(riscrittura, "riscrivi", lambda domanda: ["q2"])
+    monkeypatch.setattr(search, "_cerca_piu", _cerca_piu_finta(ricevuti, [_LISTA_DOMANDA, _LISTA_RISCRITTA]))
+    risultati = valuta.ricerca_riscrittura("q", "TITOLO I", None, 50)
+    # La domanda originale PRIMA, poi le riscritte; filtri e n passati così come sono.
+    assert ricevuti == [(["q", "q2"], "TITOLO I", None, 50)]
+    assert risultati == [("b", 0.99), ("a", 0.5), ("c", 0.49)]
+    # Lo stesso ordine di _fondi_rrf (la funzione di cerca_normativa: si misura ciò che riceverebbe l'agente).
+    assert risultati == [(r["id"], r["punteggio"]) for r in search._fondi_rrf([_LISTA_DOMANDA, _LISTA_RISCRITTA])]
+
+
+def test_ricerca_riscrittura_taglia_a_n(monkeypatch):
+    # Più query portano più frammenti: nel risultato al massimo n.
+    monkeypatch.setattr(riscrittura, "riscrivi", lambda domanda: ["q2"])
+    monkeypatch.setattr(search, "_cerca_piu", _cerca_piu_finta([], [_LISTA_DOMANDA, _LISTA_RISCRITTA]))
+    assert valuta.ricerca_riscrittura("q", None, None, 2) == [("b", 0.99), ("a", 0.5)]
+
+
+def test_ricerca_riscrittura_senza_query_nuove(monkeypatch):
+    # Il modello non ha dato query nuove: una lista sola, niente fusione, i punteggi restano coseni
+    # (come cerca_normativa, punto 2 della revisione).
+    ricevuti: list = []
+    monkeypatch.setattr(riscrittura, "riscrivi", lambda domanda: [])
+    monkeypatch.setattr(search, "_cerca_piu", _cerca_piu_finta(ricevuti, [_LISTA_DOMANDA]))
+    assert valuta.ricerca_riscrittura("q", None, None, 50) == [("a", 0.8), ("b", 0.7)]
+    assert ricevuti == [(["q"], None, None, 50)]
+
+
+def test_ricerca_riscrittura_errore_non_ripiega(monkeypatch):
+    # Nella misura un errore della riscrittura NON diventa la ricerca di oggi (sarebbe misurare "base"
+    # chiamandola "riscrittura"): si propaga, e _cerca_o_fermati ferma la misura dicendo il caso.
+    ricevuti: list = []
+
+    def riscrivi_guasta(domanda):
+        raise riscrittura.ErroreRiscrittura("risposta non valida")
+
+    monkeypatch.setattr(riscrittura, "riscrivi", riscrivi_guasta)
+    monkeypatch.setattr(search, "_cerca_piu", _cerca_piu_finta(ricevuti, [_LISTA_DOMANDA]))
+    with pytest.raises(riscrittura.ErroreRiscrittura, match="risposta non valida"):
+        valuta.ricerca_riscrittura("q", None, None, 50)
+    assert ricevuti == []  # nessuna ricerca con la sola domanda
