@@ -587,6 +587,47 @@ chiede il contratto (§1 di `docs/contratti.md`), ma non più una similarità (u
 cambiare con un'altra versione del modello o di LM Studio); le query dell'agente degli estesi sono quelle raccolte
 il 15/12, quindi la riscrittura lavora sulle stesse domande della misura base.
 
+### 8.4 Domande doppie (prova osservativa, 2026-12-15)
+
+Una domanda che ne contiene due ("Ogni quanto va fatta la visita periodica **e** chi nomina il medico competente?")
+è uno dei casi per cui la riscrittura era pensata. Dopo averla spenta si è guardato, **senza un criterio fissato
+prima** e su 3 domande scritte apposta, che cosa succede oggi. È un'osservazione, non una misura: serve a dire se il
+problema esiste, non quanto è grande.
+
+Script e dati: `retrieval/valutazione/domande_doppie_ricerca.py` → `risultati/2026-12-15-domande-doppie-ricerca.json`
+(ricerca diretta, rieseguita il 15/12 per salvarne l'output, uguale a quello della prima esecuzione);
+`domande_doppie_agente.py` → `risultati/2026-12-15-domande-doppie-agente.json` (le 3 domande) e
+`...-agente-meta.json` (le 4 metà e 2 ripetizioni delle domande doppie, identiche alla prima volta).
+
+**`cerca_normativa` diretta** (senza filtri, k=5): la domanda intera porta tra i primi 5 gli articoli di **tutte e
+due** le parti in **1 caso su 3**.
+
+| Domanda | Articoli attesi | Domanda intera (primi 5) | Metà da sole |
+|---|---|---|---|
+| delega della valutazione dei rischi + chi elegge l'RLS | art. 17; art. 47 | solo art. 47 e 50 (5 su 5): **manca l'art. 17** | art. 17 1°; art. 47 1° |
+| visita medica periodica + chi nomina il medico competente | art. 41; art. 2 c.1 h) o art. 18 | art. 41 2°, art. 25: **manca la nomina** | art. 41 2°; art. 2 c.1 h) 1° |
+| obblighi del preposto + sanzioni | art. 19; art. 56 | art. 19 1°, art. 56 3° | (non divisa) |
+
+Le metà da sole trovano l'articolo giusto in alto: il problema è che una parte "prende" tutti i posti dell'altra.
+
+**L'agente** (container acceso il 15/12, immagine delle 09:29, prima delle PR #16 e #17: nelle risposte c'è ancora
+l'avvertenza): con le 3 domande doppie chiama `cerca_normativa` **in 1 caso su 3** (il preposto, con la domanda
+intera, grazie alla ricerca forzata dal codice dell'agente). Negli altri due non cerca: una volta cita a memoria gli
+art. 10 e 13 (segnalati come non verificati dall'avviso), una volta dà la risposta fissa "Non sono riuscito a
+completare la richiesta". Con le metà mette filtri `titolo` non chiesti dall'utente ("III" per la delega, "X" per
+l'RLS, con fonti fuori tema) e sulla visita periodica non cerca. Dai log dell'agente (non salvati): alla correzione
+delle citazioni il modello scrive "cerca_normativa" nel testo invece di chiamarlo, e una volta chiama
+`registro_formazione` con un dipendente inventato ("D007").
+
+**Nei nostri casi** (`casi.py`, 61 testi) le domande doppie sono 4 e in tutte la seconda parte dipende dalla prima
+("Ogni quanto?", "Che requisiti servono?", "per questa attrezzatura", "e quando serve"): dividere sul "?" darebbe
+mezze domande.
+
+**Conclusione.** Il limite c'è, sia nella ricerca (una query per due argomenti) sia nell'agente (che spesso non
+cerca). È uno **sviluppo futuro**: per esempio cercare sempre la domanda intera e aggiungere una ricerca per ogni
+parte, solo quando la domanda è davvero doppia, fondendo le liste senza perdere il significato di `punteggio`. Va
+misurato con un criterio fissato prima e un insieme di domande doppie con l'articolo atteso per ogni parte.
+
 ## 9. Limiti
 
 - La **forma agente era una nostra stima** di come riformula l'agente di Federica (design §6.1). Misurato con
@@ -605,3 +646,5 @@ il 15/12, quindi la riscrittura lavora sulle stesse domande della misura base.
   posti tra i primi 5 e togliere spazio ad altri articoli: osservato il 2026-12-13 sulle domande sulla durata dei
   corsi (art. 37 c.2, lettere a, b, b-bis). Non corretto: cambierebbe il chunking e andrebbero rifatte tutte le
   misure.
+- **Domande doppie** (§8.4): una sola ricerca con la domanda intera copre le due parti in 1 caso su 3 (prova
+  osservativa su 3 domande). Sviluppo futuro, non fatto.

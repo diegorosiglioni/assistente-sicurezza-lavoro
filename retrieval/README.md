@@ -29,6 +29,7 @@ retrieval/
 │   ├── casi.py            i 31 casi fissi della valutazione della ricerca (domande e frammenti attesi)
 │   ├── valuta.py          misura la ricerca sui casi e scrive una tabella Markdown (--etichetta base)
 │   ├── query_reali.py     chiede all'agente vero le domande utente e misura le query che passa alla ricerca
+│   ├── domande_doppie_*.py prova osservativa sulle domande doppie (ricerca diretta e agente), §8.4
 │   └── risultati/         un file per misura (AAAA-MM-GG-<etichetta>.md), mai sovrascritto
 └── tests/                 test pytest (conftest.py azzera le variabili del retrieval prima di ogni test)
 ```
@@ -602,6 +603,13 @@ L'agente riceve solo i primi `k` risultati con coseno sopra la soglia (0,35), me
 ricevuto niente (esito `vuoto`); un atteso nei primi 5 ma con coseno sotto la soglia non gli sarebbe arrivato, e
 questa tabella non lo mostra (vale anche per "entro il k" e per i passi). Con `--casi estesi` il riepilogo "Forma
 agente" dà 0 su 30: i casi estesi non hanno la forma agente, quella riga non ha significato. Solo domande a un turno.
+
+### Domande doppie (`valutazione/domande_doppie_ricerca.py`, `domande_doppie_agente.py`)
+
+Prova osservativa del 15/12, senza criterio fissato prima: 3 domande che ne contengono due, cercate con
+`cerca_normativa` (domanda intera e metà) e mandate all'agente vero. Risultati in `valutazione/risultati/` e
+commento in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md) §8.4: la domanda intera copre le due
+parti in 1 caso su 3. Uso nella docstring di ciascuno script.
 
 ## Metadati minimi per frammento (traccia §2.2)
 
