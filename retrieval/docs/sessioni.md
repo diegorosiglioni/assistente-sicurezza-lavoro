@@ -4,6 +4,40 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantacinquesima sessione (15/12): piano delle domande doppie approvato, Task 1 (12 domande doppie)
+
+**Novità della repo**: su `main` (ora `e0d904e`, il `main` locale è ancora a `b36fdc7`) sono unite tre PR nuove:
+**#20** (Federica, `agent/integrazione`: rapporto di valutazione, README, 7 casi del 15/12; il rapporto vero è ora
+`docs/rapporto_valutazione.md` su `main`), **#21** (restyling dell'interfaccia, logo FDG), **#22** (rinomina delle
+conversazioni). Nessuna tocca `retrieval/`, `docs/contratti.md`, `mcp_server/`, il Compose o `.env.example`: il
+branch `retrieval/domande-doppie` non ha conflitti. Nessuna PR aperta; issue #8 ancora aperta.
+
+**Fatto**:
+- **Piano delle domande doppie approvato** da Diego ("sì, approvo il piano"); executing-plans in sessione, ledger
+  `.superpowers/sdd/2026-12-15-domande-doppie-piano/progress.md` (pre-flight: interfacce tra i Task coerenti).
+- **Task 1 completo** (`8062a30`): `CasoDoppio` e `CASI_DOPPI` (M01–M12) in fondo a `retrieval/valutazione/casi.py`,
+  tre test in `test_valutazione_casi.py`. Domande approvate da Diego **prima** di leggere i frammenti ("approvo
+  continua"), attesi per parte fissati leggendo il testo con `crea_frammenti` (non con la ricerca) e approvati
+  ("approvo gli attesi, continua"). Varietà: M01–M04 due "?" indipendenti (M04 con tre parti), M05–M08 una frase
+  con "e chi / e quali / e quando / e come", M09–M12 seconda parte dipendente. Argomenti nuovi (illuminazione,
+  ATEX, lavori sotto tensione, telelavoro, notifica preliminare, scale portatili, parapetti, progettisti e
+  fabbricanti, sanzioni dei lavoratori, vigilanza, spogliatoi e refettorio, segnali gestuali, campi
+  elettromagnetici, agenti biologici, tesserino in appalto, linee elettriche). Test visti fallire (ImportError),
+  poi verdi; prova di mutazione (`art181_c20` → il test lo segnala). Suite **489 passed, 5 skipped**.
+
+**Scoperte**:
+- **M12, seconda parte** ("a che distanza minima?"): l'unico frammento che dà i numeri è una **tabella**
+  (`allIX_p2`); `art83_c1` e `art117_c2` rimandano alla tabella senza numeri. Atteso severo ma uguale per la base
+  e per la divisione.
+- Le sanzioni dei lavoratori (`art59_c1_b`) sono atteso sia di M06 sia di M11 (casi diversi, nessun problema).
+- Script di lettura nello scratchpad (non versionati): `leggi_frammenti.py` (testo per prefisso), `inizi.py`
+  (inizio di ogni paragrafo di un allegato), `cerca_parole.py` (id dei frammenti con tutte le regex date).
+
+**Decisioni di Diego**: piano approvato; 12 domande approvate; attesi approvati. Nessun Ruling nel ledger.
+
+**Resta**: Task 2–5 del piano (divisione, `cerca_normativa`, valutazione, misure e decisione), revisione finale,
+PR solo con il sì di Diego.
+
 ## Quarantaquattresima sessione (15/12): PR #18 e #19 unite, design e piano delle domande doppie
 
 **Novità della repo**: Federica ha 5 commit nuovi su `agent/integrazione` (15/12 16:35, senza PR): README radice,

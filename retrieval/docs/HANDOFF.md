@@ -1,7 +1,7 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-15**, quarantaquattresima sessione. Consegna ufficiale **16 dicembre 2026**, cioè
-**domani**. Pesare la semplicità.
+Ultimo aggiornamento: **2026-12-15**, quarantacinquesima sessione. Consegna ufficiale **16 dicembre 2026**, cioè
+**domani** (1 giorno). Pesare la semplicità.
 
 Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni `/chiudi-sessione`. Altri file:
 
@@ -14,19 +14,22 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 
 ## Stato in breve
 
-- **Su `main` (`b36fdc7`) c'è tutto il retrieval**: PR #18 (riscrittura spenta + prova delle domande doppie) e PR #19
-  (requisiti del retrieval spuntati) unite oggi. Il `main` locale è aggiornato.
+- **Su `origin/main` (`e0d904e`) c'è tutto il retrieval** (PR #18, #19) più le PR #20 (rapporto di valutazione di
+  Federica, README), #21 (restyling UI) e #22 (rinomina conversazioni), che **non toccano** `retrieval/`, contratti,
+  `mcp_server/`, Compose o `.env.example`. Il `main` **locale** è ancora a `b36fdc7` (fast-forward quando serve).
 - **Lavoro in corso: domande doppie** sul branch `retrieval/domande-doppie` (solo locale, da `main` `b36fdc7`):
-  - design approvato: `retrieval/docs/2026-12-15-domande-doppie-design.md` (`57b8cda`);
-  - piano scritto, **da far approvare a Diego**: `retrieval/docs/2026-12-15-domande-doppie-piano.md` (`98c9326`),
-    5 Task, executing-plans in sessione con pausa alla fine di ogni Task. Nessun Task iniziato, nessun ledger.
+  - design approvato: `retrieval/docs/2026-12-15-domande-doppie-design.md`;
+  - piano **approvato**: `retrieval/docs/2026-12-15-domande-doppie-piano.md` (5 Task), executing-plans in sessione
+    con pausa alla fine di ogni Task; ledger `.superpowers/sdd/2026-12-15-domande-doppie-piano/progress.md`.
+  - **Task 1 completo** (`8062a30`): `CasoDoppio` e `CASI_DOPPI` (M01–M12, attesi per parte) in `casi.py`, domande
+    e attesi approvati da Diego. **Prossimo: Task 2** (`retrieval/divisione.py`). Nessun Ruling finora.
   - In breve: il 7B (variabili `LLM_*` che `mcp_server` vede già da `.env`) giudica ogni domanda; se è doppia, una
     ricerca per parte, k posti a turno, poi ordine per punteggio (contratto invariato); ripiego sulla ricerca di oggi.
     Accesa nella demo **solo se** passa il criterio del design (copertura delle 12 doppie +2 entro i primi 3; singole
     non peggiori di un caso; al massimo ~10 s in più).
-- Suite **486 passed, 5 skipped**.
-- **Federica**: 5 commit di documenti su `agent/integrazione` (rapporto di valutazione quasi completo, README),
-  senza PR. **Decisione di Diego: non toccarli e non scriverle.** Il codice dell'agente è congelato.
+- Suite **489 passed, 5 skipped**.
+- **Federica**: il suo rapporto è unito con la PR #20 (`docs/rapporto_valutazione.md` su `main`). Il codice
+  dell'agente è congelato; **non scriverle** (decisione di Diego).
 - **Accesi**: sistema Docker (`app`, `agent`, `mcp_server`, `qdrant`) e in LM Studio `qwen2.5-7b-instruct-1m` e
   `text-embedding-bge-m3`. Il container `prenotazioni_campi-db-1` non è di questo progetto: non toccarlo.
 
@@ -34,19 +37,20 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 
 | Branch | Cosa contiene | Stato |
 |---|---|---|
-| **`retrieval/domande-doppie`** | design e piano delle domande doppie | solo locale, **in corso** |
+| **`retrieval/domande-doppie`** | design, piano, Task 1 (12 domande doppie) | solo locale, **in corso** |
 | `retrieval/riscrittura-query` | unito con la PR #18 | locale e remoto, cancellabile |
 | `retrieval/chiusura-valutazione`, `docs/readme-ingestion`, `app/mock-interfaccia` | uniti | locali, cancellabili |
 | `prova/agente-locale` | worktree `../prova-agente` in detached HEAD su `788f1c0` | solo locale, da decidere (Diego) |
-| `main` | tutto, PR #13–#19 unite | `b36fdc7` |
+| `main` | tutto, PR #13–#22 unite | remoto `e0d904e`, locale `b36fdc7` |
 
 Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/12). Nessuna PR aperta.
 
 ## Cose da fare, in ordine
 
-1. **Approvazione del piano** delle domande doppie da parte di Diego, poi executing-plans:
-   - **Task 1**: 12 domande doppie (Diego approva le domande **prima** che si leggano i frammenti, poi gli attesi);
-   - Task 2 `divisione.py`; Task 3 `cerca_normativa`; Task 4 valutazione; Task 5 misure e **decisione di Diego**.
+1. **Executing-plans delle domande doppie** dal **Task 2** (il ledger dice Task 1 `complete`):
+   - **Task 2** `divisione.py` (TDD, poi prova a mano col 7B su 2 domande del §8.4 e 1 singola: il prompt **non** si
+     ritocca guardando le 12 domande M01–M12);
+   - Task 3 `cerca_normativa`; Task 4 valutazione; Task 5 misure e **decisione di Diego** sul criterio del design.
 2. Revisione finale e finishing del branch: push e PR **solo con il sì di Diego**.
 3. Pulizia locale (Diego decide): worktree `../prova-agente` e branch uniti; ledger
    `.superpowers/sdd/2026-12-15-valutazione-estesa-piano/` (di un piano chiuso).
@@ -125,7 +129,10 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
   arriva anche a `cerca_normativa` senza toccare il Compose.
 - **Prova dentro il container**: `docker compose exec -T mcp_server python - < script.py` (script nello scratchpad)
   esegue `cerca_normativa` con le variabili vere del container.
-- **Rapporto di valutazione**: la versione vera è quella di Federica su `agent/integrazione`, non lo scheletro su `main`.
+- **Rapporto di valutazione**: la versione vera è `docs/rapporto_valutazione.md` su `main` (PR #20 di Federica).
+- **Casi doppi** (`CASI_DOPPI` in `casi.py`): M12 parte 2 ha come unico atteso una **tabella** (`allIX_p2`): severo ma
+  uguale per base e divisione. Per leggere frammenti per prefisso o cercare parole nel decreto bastano poche righe
+  sopra `crea_frammenti` (gli script della 45ª sessione erano nello scratchpad, non versionati).
 
 ## Come lavorare con Diego
 
@@ -143,13 +150,14 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
 
 ```text
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md.
-Branch retrieval/domande-doppie (solo locale, da main b36fdc7), HEAD dopo 98c9326 (design e piano). Consegna 16/12.
-Fai git fetch e dimmi in breve se ci sono novità su main o PR nuove.
-Lavoro: domande doppie in cerca_normativa. Design approvato: retrieval/docs/2026-12-15-domande-doppie-design.md.
-Piano: retrieval/docs/2026-12-15-domande-doppie-piano.md (5 Task), NON ancora approvato: riassumimelo in breve e
-chiedimi l'approvazione. Poi executing-plans in sessione (niente subagenti), TDD, pausa alla fine di ogni Task.
-Task 1: scrivi le 12 domande doppie e mostramele PRIMA di leggere i frammenti; gli attesi dopo, con una seconda
-approvazione. Il criterio di misura è fissato nel design: non cambiarlo.
+Branch retrieval/domande-doppie (solo locale, da main b36fdc7), HEAD dopo 8062a30 (Task 1). Consegna 16/12.
+Fai git fetch e dimmi in breve se ci sono novità su main (remoto era e0d904e) o PR nuove.
+Lavoro: domande doppie in cerca_normativa. Design: retrieval/docs/2026-12-15-domande-doppie-design.md.
+Piano APPROVATO: retrieval/docs/2026-12-15-domande-doppie-piano.md (5 Task). Continua con executing-plans in sessione
+(niente subagenti), TDD, pausa alla fine di ogni Task. Il punto di ripartenza lo decide il ledger
+.superpowers/sdd/2026-12-15-domande-doppie-piano/progress.md (Task 1 complete): riparti dal Task 2
+(retrieval/divisione.py), leggendo il brief con task-start. Nella prova a mano col 7B il prompt NON si ritocca
+guardando le 12 domande M01-M12. Il criterio di misura è fissato nel design: non cambiarlo.
 Servono accesi LM Studio (qwen2.5-7b-instruct-1m e text-embedding-bge-m3) e Qdrant: controlla.
 Push e PR solo con il mio sì. Le domande di verifica le facciamo tutte alla fine del progetto.
 

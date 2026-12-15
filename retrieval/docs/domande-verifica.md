@@ -297,3 +297,10 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - perché nella misura la lista resta nell'ordine dei turni e non per punteggio;
   - perché il criterio si fissa prima della misura e perché le 12 domande si scrivono prima di leggere i frammenti;
   - quale rischio porta `testo_domanda` dell'agente (domanda precedente più una corta) alla divisione.
+- **domande doppie: le 12 domande e gli attesi** (quarantacinquesima sessione):
+  - perché le domande si approvano prima di leggere i frammenti e gli attesi dopo, in due momenti separati;
+  - perché nelle domande dipendenti (M09–M12) la seconda parte punta a un articolo diverso dalla prima;
+  - che cosa vuol dire "copertura" di una domanda doppia e perché si conta entro 3;
+  - perché `art83_c1` non è atteso per "a che distanza minima?" e che effetto ha sulla misura un atteso che è una
+    tabella;
+  - a che cosa serve la prova di mutazione su un atteso scritto male, e che cosa proverebbe se il test non fallisse.
