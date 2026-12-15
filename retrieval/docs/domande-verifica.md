@@ -263,3 +263,17 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - perché `sorted(..., reverse=True)` mantiene la prima comparsa a parità;
   - perché alcuni test nuovi passavano già prima del codice (riscrittura spenta, nessuna query nuova) e a che
     cosa servono lo stesso.
+- **riscrittura della query, misure e diagnosi** (quarantaduesima sessione):
+  - perché nella misura `ricerca_riscrittura` non ha ripiego, mentre `cerca_normativa` sì;
+  - perché la sezione "Soglia" non rimanda più alla misura base quando la riscrittura è accesa;
+  - leggere la tabella del §8.3.1 e dire perché, con il criterio del reranker, la riscrittura resta spenta;
+  - spiegare con i numeri (1/61 e 1/110) perché un frammento al 50° posto in due liste batte il 1° posto della sola
+    domanda;
+  - perché in D01-u l'atteso, 1° in due liste su tre, finisce 4° dopo la fusione;
+  - perché con la RRF una domanda fuori tema (la carbonara) può avere punteggio 0,94, e che cosa vuol dire per
+    l'agente;
+  - come si è controllato che il codice fosse corretto (lista della domanda in `_cerca_piu` uguale a `_cerca`);
+  - perché il prompt 2 cambiava "un solo fattore" e perché va dichiarato che è stato scritto dopo le diagnosi;
+  - che cosa vuol dire `finish_reason=length` e perché il modello che deraglia produce un timeout di 60 s;
+  - perché il prompt 2 è stato annullato con `git revert` e non con `git reset`;
+  - che cosa servirebbe per riprovare la riscrittura (due fattori: query a frase e peso della domanda nella fusione).

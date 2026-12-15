@@ -4,6 +4,54 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Quarantaduesima sessione (15/12): riscrittura della query, Task 3–5, misure, diagnosi, spenta
+
+**Novità della repo**: nessuna (`origin/main` = `49cf6b4`, nessuna PR aperta).
+
+**Task 3** (`518bfb6`): in `valuta.py` `ricerca_riscrittura` (`[domanda, *riscrivi(domanda)]` → `_cerca_piu(..., n)`
+→ `_fondi_rrf` se più liste, altrimenti la lista sola → primi `n`; **nessun ripiego**: un errore ferma la misura),
+`RICERCHE`/`PUNTEGGI["riscrittura"]` ("RRF normalizzato (domanda + query riscritte)"), `controlla_servizi` con le due
+variabili `RISCRITTURA_*` obbligatorie e nell'intestazione, `voti_reranker=etichetta != "base"` con il testo neutro
+della soglia (tolto il rimando alla misura base: con la riscrittura i candidati cambiano). Docstring di
+`query_reali.py`. 10 test nuovi o modificati, visti fallire. Suite 484 passed, 5 skipped.
+
+**Task 4** (`412092c`): Qdrant e i due modelli erano già accesi. Prova a mano di `riscrivi`: D09-u → `saldo`,
+`officina`, `fumi`; E05-u → `rischio`, `valutazione`, `documento`; D03-u → una frase buona (4–6 s a chiamata).
+**Decisione di Diego**: misurare il prompt di oggi senza ritocchi. Misure `2026-12-15-base.md`,
+`2026-12-15-riscrittura.md`, `2026-12-15-query-reali-estesi-riscrittura.md` (`--da-file`). Risultati (§8.3 di
+`valutazione-ricerca.md`): casi fissi utente nei primi 5 8 → 9, MRR +0,024; agente 10 → 9, MRR −0,067; estesi,
+domanda dell'utente, nei primi 5 **25 → 20**, MRR 0,710 → 0,579; query dell'agente entro il k 11 → 8; tempo
+643 ms → 5520 ms. Estesi: 11 peggiorano, 2 migliorano; D09-u, E05-u, E17-u restano fuori dai 50. Fuori tema e non
+coperte arrivano a 0,71–0,99 di punteggio RRF (la carbonara 0,94). Controllo a mano con `cerca_normativa` (E26-u,
+E25-u, D04-u): coincide.
+
+**Diagnosi** (chiesta da Diego, systematic-debugging; script nello scratchpad): il codice è corretto (lista della
+domanda in `_cerca_piu` identica a `_cerca` in 15 casi su 15; punteggi fusi tornano con la formula). Due cause nel
+design: (1) il modello 7B spezza la domanda in parole singole (prompt "query brevi", "una query per parte");
+(2) la RRF con costante 60 su 50 candidati pesa poco il posto (1° = 0,0164, 50° = 0,0091): un frammento al 50° in
+due liste batte il 1° della sola domanda, che è un voto su quattro (E03-u 1 → 14; D01-u 1 → 4 anche con una
+riscrittura buona).
+
+**Prompt 2** (`65874c8`, chiesto da Diego, un solo fattore): frasi complete, niente "una query per parte", esempio
+generico sul rischio elettrico; 3 test nuovi visti fallire. Le query diventano frasi, ma su E04-u il modello
+**deraglia** (cinese e simboli ripetuti, `finish_reason=length`, timeout 60 s, 2 volte su 2); nei 4 casi arrivati
+in fondo D03-u 1 → 6, E03-u 1 → 4, D09-u ed E05-u ancora fuori. **Decisione di Diego**: annullato con `git revert`
+(`5c9efcd`; codice identico a `412092c`, verificato con `git diff`).
+
+**Decisione di Diego (15/12): riscrittura SPENTA.** Criterio del reranker non soddisfatto su nessuna misura.
+
+**Task 5** (`1ff701d`): §8.3 di `valutazione-ricerca.md` (numeri, casi uno per uno, non coperte e fuori tema,
+diagnosi, prompt 2 dichiarato scritto dopo le diagnosi, criterio e decisione, avvertenze); README: sezione
+"Riscrittura della query (esperimento)", variabili, `rerank.py` e `riscrittura.py` nella struttura, `--etichetta
+riscrittura`, voce nello Stato. Test sul sistema vero: 488 passed, 1 skipped (il reranker, senza `llama-server`).
+
+**Ruling** (ledger): test in più nei Task 3 (taglio a n, nessuna query nuova, main con l'etichetta); ruff con i 3
+E741 di prima; Task 4 senza `lms load` (già caricati); servizi non spenti (non accesi in sessione; Diego non ha
+risposto); prompt 2 fuori piano e poi annullato; nel README anche `rerank.py`.
+
+**Cosa resta**: revisione finale del branch (auto-revisione o subagente, sceglie Diego), finishing, PR con il suo sì;
+rapporto di valutazione; messaggio a Federica; righe di `requisiti.md`; pulizia dei branch.
+
 ## Quarantunesima sessione (15/12): riscrittura della query, Task 1 e 2
 
 **Novità della repo**: nessuna (`origin/main` = `49cf6b4`; il `main` locale era indietro di 4 commit, le PR #16 e #17).

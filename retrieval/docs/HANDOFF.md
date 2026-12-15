@@ -1,6 +1,6 @@
 # Handoff: retrieval (Diego)
 
-Ultimo aggiornamento: **2026-12-15**, quarantunesima sessione. Consegna ufficiale **16 dicembre 2026**, cioè
+Ultimo aggiornamento: **2026-12-15**, quarantaduesima sessione. Consegna ufficiale **16 dicembre 2026**, cioè
 **domani**. Pesare la semplicità.
 
 Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni `/chiudi-sessione`. Altri file:
@@ -9,38 +9,30 @@ Questo file contiene **solo ciò che serve per ripartire** e si riscrive a ogni 
 - `retrieval/docs/domande-verifica.md`: le domande di verifica, da fare **tutte alla fine del progetto**.
 - `retrieval/docs/documento-retrieval.md`: documento completo sulla mia parte (numeri con le fonti, reranker,
   problemi, scheda per la presentazione).
-- `retrieval/docs/valutazione-ricerca.md`: tutte le misure; §8.1.1 valutazione estesa, §8.2 decisione sul reranker.
+- `retrieval/docs/valutazione-ricerca.md`: tutte le misure; §8.1.1 valutazione estesa, §8.2 decisione sul reranker,
+  **§8.3 riscrittura della query** (numeri, diagnosi, decisione).
 
 ## Stato in breve
 
 - **Su `main` (`49cf6b4`) c'è tutto**: retrieval e compito 8 chiuso (PR #14, reranker **spento**), README radice
   "Ingestion" (PR #15), agente di Federica (PR #13), avvertenza fissa nell'interfaccia (PR #16, #17).
-- **Lavoro in corso: riscrittura della query** (lezione 8, slide 10–14 e 25), **esperimento spento per
-  predefinito**. Perché: molte domande non trovano il frammento per le **parole diverse** (D09, E05-u, E17-u fuori
-  dai 50 candidati, che il reranker non può recuperare).
-- **Piano approvato da Diego**, executing-plans in sessione con pausa a fine Task:
-  - Design: `retrieval/docs/2026-12-15-riscrittura-query-design.md`
-  - Piano: `retrieval/docs/2026-12-15-riscrittura-query-piano.md` (5 Task)
-  - Ledger: `.superpowers/sdd/2026-12-15-riscrittura-query-piano/progress.md` (Task 1 e 2 `complete`, Ruling)
-- **Fatti**: Task 1 (`retrieval/riscrittura.py`, `12a7814`) e Task 2 (riscrittura + RRF in `cerca_normativa`,
-  `b497910`). Suite **476 passed, 5 skipped**.
-- **Prossimo**: **Task 3** (etichetta `riscrittura` in `valuta.py`).
-- **Tutto spento**. Restano accesi il server di LM Studio e Docker Desktop.
-
-### Com'è fatta (per il Task 3 e seguenti)
-
-- `riscrittura.riscrivi(domanda) -> list[str]` (0..3 query nuove, mai la domanda); solleva `ErroreConfigurazione` o
-  `ErroreRiscrittura`. Accesa solo con `RISCRITTURA_BASE_URL` **e** `RISCRITTURA_MODEL`.
-- `search._cerca_piu(query: list[str], titolo, allegato, k) -> list[list[dict]]`; `search._cerca` = una query sola
-  (la usa `valuta.py`); `search._fondi_rrf(liste)` (pura, nessun taglio a k, `punteggio` = RRF / (liste/61));
-  `search._query_riscritte` (ripiego con `log.warning`). La spia dei test `_spia_su_cerca` avvolge `_cerca_piu`.
-- Misura: `ricerca_riscrittura` in `valuta.py` **senza ripiego** (un errore ferma la misura).
+- **Riscrittura della query: piano eseguito (Task 1–5 `complete` nel ledger), misurata e SPENTA** (decisione di
+  Diego, 15/12): peggiora la ricerca (estesi, domanda dell'utente, nei primi 5 25 → 20) e costa ~5 s a ricerca.
+  Diagnosi e numeri nel §8.3; README "Riscrittura della query (esperimento)". Il prompt 2 è stato provato e
+  annullato con `git revert`: il codice è quello misurato (`412092c`).
+  - Piano: `retrieval/docs/2026-12-15-riscrittura-query-piano.md`; design: `...-riscrittura-query-design.md`
+  - Ledger: `.superpowers/sdd/2026-12-15-riscrittura-query-piano/progress.md` (Ruling e minori)
+- Suite **484 passed, 5 skipped**; sul sistema vero 488 passed, 1 skipped (reranker senza `llama-server`).
+- **Prossimo**: **revisione finale del branch** (manca solo questa del piano), poi finishing e PR con il sì di Diego.
+- **Accesi a fine sessione**: Qdrant (`docker compose`) e in LM Studio `text-embedding-bge-m3` e
+  `qwen2.5-7b-instruct-1m` (erano già accesi a inizio sessione; Diego non ha detto se spegnerli). Non servono più:
+  `lms unload --all` e `docker compose stop qdrant`, se Diego è d'accordo.
 
 ## Branch e PR
 
 | Branch | Cosa contiene | Stato |
 |---|---|---|
-| **`retrieval/riscrittura-query`** | design + piano + Task 1 (`12a7814`) e 2 (`b497910`) + handoff | solo locale |
+| **`retrieval/riscrittura-query`** | design, piano, Task 1–5, misure, prompt 2 e il suo revert, §8.3, README, handoff | solo locale, da revisionare e proporre in PR |
 | `retrieval/chiusura-valutazione` | unito con la PR #14 | locale, cancellabile |
 | `prova/agente-locale` | worktree `../prova-agente` in detached HEAD su `788f1c0` | solo locale, da cancellare (Diego) |
 | `main` | tutto, PR #13–#17 unite | `49cf6b4` (il `main` locale è indietro: `git pull` se serve) |
@@ -49,25 +41,31 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
 
 ## Cose da fare, in ordine
 
-1. **Task 3** (etichetta `riscrittura` in `valuta.py`, docstring di `query_reali.py`, test in
-   `test_valutazione.py`), pausa a fine Task.
-2. **Task 4** (misura: accendere `docker compose up -d qdrant`, `lms load text-embedding-bge-m3 --context-length
-   2048`, `lms load qwen2.5-7b-instruct-1m --context-length 8192 --identifier qwen2.5-7b-instruct-1m -y`; **prima**
-   mostrare a Diego le query riscritte di D09-u, E05-u, D03-u), **Task 5** (§8.3 di `valutazione-ricerca.md`,
-   decisione di Diego, README, revisione finale, PR con il suo sì).
-3. **Rapporto di valutazione** `docs/rapporto_valutazione.md`: è ancora lo scheletro (una sola riga del retrieval,
+1. **Revisione finale del branch** `retrieval/riscrittura-query` (executing-plans, "Final Review"): pacchetto con
+   `review-package` (MERGE_BASE = `git merge-base origin/main HEAD`), `requesting-code-review/code-reviewer.md`,
+   "Punti da guardare in revisione" del piano e Ruling del ledger. **Chiedere a Diego**: auto-revisione (da dire che
+   è più debole) o subagente revisore. Critical/Important → una passata di correzioni con TDD; Minor → ledger.
+   Poi finishing-a-development-branch; **push e PR verso `main` solo con il sì di Diego**; cancellare il workspace
+   `.superpowers/sdd/2026-12-15-riscrittura-query-piano/` solo a revisione chiusa.
+2. **Rapporto di valutazione** `docs/rapporto_valutazione.md`: è ancora lo scheletro (una sola riga del retrieval,
    il carrello). Mettere i limiti del retrieval da `valutazione-ricerca.md` §9 (file condiviso, PR). Requisito 62.
-4. **Messaggio a Federica** (testo da mostrare prima a Diego; **non risulta mandato**): 16 domande su 30 senza
-   ricerca, `k=3` in 12 chiamate su 14 (E25-u perso), "non cita" (E02-u, E16-u), D07 senza ricerca. Se la
-   riscrittura viene accesa: le due variabili nel servizio `mcp_server`.
-5. **Decisione aperta**: spuntare le righe 13, 24, 25, 31 e 60 di `docs/requisiti.md` (file condiviso).
-6. Worktree di prova e branch locali uniti: tenerli o toglierli (Diego).
-7. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
+3. **Messaggio a Federica** (testo da mostrare prima a Diego; **non risulta mandato**): 16 domande su 30 senza
+   ricerca, `k=3` in 12 chiamate su 14 (E25-u perso), "non cita" (E02-u, E16-u), D07 senza ricerca. La riscrittura
+   è spenta: nessuna variabile da aggiungere a `mcp_server` (al più una riga: provata e spenta, §8.3).
+4. **Decisione aperta**: spuntare le righe 13, 24, 25, 31 e 60 di `docs/requisiti.md` (file condiviso).
+5. Worktree di prova e branch locali uniti: tenerli o toglierli (Diego).
+6. **Domande di verifica**: alla fine del progetto, da `retrieval/docs/domande-verifica.md`.
 
 ## Minori rimandati (aperti)
 
-- **Riscrittura (nuovo)**: mypy su `search.py` 9 errori (erano 7), tutti dai parametri `object` di
+- **Riscrittura**: mypy su `search.py` 9 errori (erano 7), tutti dai parametri `object` di
   `_cerca_normativa` controllati a runtime; si toglierebbero con un restringimento del tipo dopo i controlli.
+  `riscrivi` senza `max_tokens`: un modello che deraglia blocca la ricerca 60 s prima del ripiego (spenta: non
+  tocca la demo).
+- **Valutazione (nuovo)**: `_commit()` scrive `-modificato` per la cartella non versionata `retrieval/lezioni/`
+  (conta come codice della ricerca); si toglierebbe con `retrieval/lezioni/` in `.git/info/exclude` o
+  nell'esclusione di `_CODICE_DELLA_RICERCA`. `valuta.py` non ha `--nome`: una seconda misura della stessa
+  etichetta nello stesso giorno si fa con `main(cartella=...)` e spostando il file.
 - **Query reali** (`query_reali.py`): percorso assoluto nell'intestazione (`raccolta`); `type: ignore` non valido
   (`_filtri_validi`); Ctrl+C perde le domande; `--da-file` accetta duplicati e lista vuota, non passa l'intestazione
   e ignora `--agente`; le chiamate in "errore" contano; percorsi non testati, `NaN` in `secondi`, "None: None", spazi
@@ -94,8 +92,13 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
   L'agente non usa il valore del punteggio (solo il modello lo legge).
 - **Script di executing-plans**: `bash <skills>/executing-plans/scripts/task-start <piano assoluto> N` (brief e
   BASE) e `task-done <piano> N BASE -- <comando test>` (scrive la riga `complete` nel ledger); `<skills>` =
-  `~/.claude/plugins/cache/anthropic-plugin-directory/superpowers/7.1.0-522986dabe61/skills`. BASE del Task 3 =
-  `b497910`.
+  `~/.claude/plugins/cache/anthropic-plugin-directory/superpowers/7.1.0-522986dabe61/skills`. Revisione finale:
+  `bash <skills>/subagent-driven-development/scripts/review-package <piano assoluto> <MERGE_BASE> HEAD`.
+- **`qwen2.5-7b-instruct-1m` con schema JSON** può **deragliare** (cinese e simboli ripetuti fino al tetto dei
+  token) con un prompt più lungo: a `temperature` 0 succede sempre sulla stessa domanda. Diagnosi con
+  `max_tokens` e `finish_reason` in una chiamata fatta a mano a `/chat/completions` (§8.3.2).
+- **Diagnosi per lista** (§8.3.2): per capire una fusione guardare la posizione dell'atteso in **ogni** lista,
+  non solo nel risultato fuso.
 - **Con Federica (e il gruppo) si comunica via GitHub**: issue o commenti con menzione (`@federicacanton25`), con
   `gh` da Bash, solo dopo l'ok di Diego su testo e destinazione; testi lunghi con `--body-file` nello scratchpad.
 - **`query_reali`**: variabili del retrieval su `127.0.0.1` (`QDRANT_URL`, `QDRANT_COLLECTION`,
@@ -139,12 +142,12 @@ Issue aperta: **#8** ("Retrieval: proposta sulla query di cerca_normativa", 13/1
 Riprendiamo la mia parte (Documenti e retrieval). Leggi prima CLAUDE.local.md e retrieval/docs/HANDOFF.md.
 Branch retrieval/riscrittura-query (solo locale, da main 49cf6b4). Consegna 16/12.
 Fai git fetch e dimmi in breve se ci sono novità su main.
-Stiamo eseguendo il piano della riscrittura della query (già approvato): retrieval/docs/2026-12-15-riscrittura-query-piano.md
-con il design retrieval/docs/2026-12-15-riscrittura-query-design.md. Task 1 e 2 sono complete nel ledger
-.superpowers/sdd/2026-12-15-riscrittura-query-piano/progress.md (controlla anche git log): non rifarli.
-Riparti con executing-plans in sessione dal Task 3 (etichetta riscrittura in valuta.py), con test prima del codice
-e pausa alla fine di ogni Task. Nel Task 4, prima delle misure, mostrami le query riscritte per D09-u, E05-u e D03-u.
-La decisione se accenderla la prendo io, con il criterio del reranker.
+Il piano della riscrittura della query (retrieval/docs/2026-12-15-riscrittura-query-piano.md) è eseguito: Task 1-5
+complete nel ledger .superpowers/sdd/2026-12-15-riscrittura-query-piano/progress.md, riscrittura misurata e SPENTA
+(mia decisione, §8.3 di valutazione-ricerca.md). Non rifare niente.
+Manca la revisione finale del branch (executing-plans, "Final Review"): prima chiedimi se la fai tu (auto-revisione)
+o un subagente revisore. Poi finishing-a-development-branch; push e PR solo con il mio sì.
+Chiedimi anche se spegnere Qdrant e i modelli di LM Studio, se sono ancora accesi.
 Dopo: rapporto di valutazione (limiti del retrieval), messaggio a Federica (mostrami il testo prima).
 Le domande di verifica le facciamo tutte alla fine del progetto.
 
