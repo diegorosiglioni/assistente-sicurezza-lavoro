@@ -11,7 +11,14 @@ import pytest
 
 from retrieval import divisione
 from retrieval.configurazione import ErroreConfigurazione
-from retrieval.divisione import MAX_CARATTERI, MAX_PARTI, ErroreDivisione, divisione_attiva, dividi
+from retrieval.divisione import (
+    MAX_CARATTERI,
+    MAX_PARTI,
+    ErroreDivisione,
+    dividi,
+    divisione_attiva,
+    parte_incompleta,
+)
 
 
 def _risposta_modello(contenuto: str | None) -> httpx.Response:
@@ -144,14 +151,66 @@ def test_una_parte_sola_e_singola(divisione_finta, parti):
     assert dividi("La domanda") == []
 
 
-def test_pulizia_delle_parti(divisione_finta):
+def test_pulizia_delle_parti():
     # Non stringhe e vuote scartate, spazi agli estremi tolti, troncate a MAX_CARATTERI, al massimo MAX_PARTI.
-    divisione_finta["risposta"] = _risposta_json(
-        True, [3, "", "   ", " a ", None, "x" * 500, "b", "c", "d"]
-    )
-    parti = dividi("domanda")
+    # Si chiama _pulisci direttamente: parti di una parola come "a" sarebbero "incomplete" per la regola, che ha
+    # i suoi test più sotto; qui si guarda solo la pulizia.
+    parti = divisione._pulisci("domanda", [3, "", "   ", " a ", None, "x" * 500, "b", "c", "d"])
     assert parti == ["a", "x" * MAX_CARATTERI, "b"]
     assert len(parti) == MAX_PARTI
+
+
+# --- regola sulle parti incomplete (design 2026-12-15-domande-doppie-regola-design.md) -------------------
+
+
+@pytest.mark.parametrize("parte, atteso", [
+    ("Ogni quanto?", True),                                   # 2 parole
+    ("Che requisiti servono?", True),                         # 3 parole
+    ("E se sono stranieri?", False),                          # 4 parole e maiuscola (P05 del design)
+    ("che non può delegare?", True),                          # minuscola
+    ("è obbligatorio il corso di formazione?", True),         # minuscola accentata
+    ("Elena Conti è RLS:", True),                             # ":" finale
+    ("Elena Conti è RLS:  ", True),                           # ":" finale con spazi
+    ("Le macchine dell'officina vanno controllate?", False),
+    ("«Chi nomina il medico competente?»", False),            # iniziale non alfabetica
+    ("81 articoli parlano di formazione?", False),            # cifra iniziale
+    ("Chi   nomina il   medico?", False),                     # spazi ripetuti: 4 parole
+], ids=["due_parole", "tre_parole", "quattro_parole", "minuscola", "accentata", "due_punti",
+        "due_punti_con_spazi", "completa", "virgolette", "cifra", "spazi_ripetuti"])
+def test_parte_incompleta(parte, atteso):
+    assert parte_incompleta(parte) is atteso
+
+
+def test_dividi_parte_incompleta_diventa_domanda(divisione_finta):
+    domanda = "Le macchine dell'officina vanno controllate? Ogni quanto?"
+    divisione_finta["risposta"] = _risposta_json(
+        True, ["Le macchine dell'officina vanno controllate?", "Ogni quanto?"]
+    )
+    assert dividi(domanda) == ["Le macchine dell'officina vanno controllate?", domanda]
+
+
+def test_dividi_domanda_intera_al_posto_giusto_e_senza_spazi(divisione_finta):
+    # La domanda intera prende il POSTO della parte incompleta; gli spazi agli estremi si tolgono.
+    divisione_finta["risposta"] = _risposta_json(True, ["Ogni quanto?", "Chi controlla le scale portatili?"])
+    assert dividi("  Ogni quanto e chi controlla le scale portatili?  ") == [
+        "Ogni quanto e chi controlla le scale portatili?",
+        "Chi controlla le scale portatili?",
+    ]
+
+
+def test_dividi_due_incomplete_una_volta(divisione_finta):
+    # Due parti incomplete diventano due volte la domanda intera: resta una volta sola.
+    domanda = "Chi nomina il medico competente? Ogni quanto? che cosa controlla?"
+    divisione_finta["risposta"] = _risposta_json(
+        True, ["Chi nomina il medico competente?", "Ogni quanto?", "che cosa controlla?"]
+    )
+    assert dividi(domanda) == ["Chi nomina il medico competente?", domanda]
+
+
+def test_dividi_tutte_incomplete_e_singola(divisione_finta):
+    # Tutte incomplete: resta solo la domanda intera, cioè meno di 2 ricerche diverse = ricerca di oggi.
+    divisione_finta["risposta"] = _risposta_json(True, ["Ogni quanto?", "che non può delegare?"])
+    assert dividi("Ogni quanto si fa e che non può delegare?") == []
 
 
 # --- dividi: errori -----------------------------------------------------------------------------------

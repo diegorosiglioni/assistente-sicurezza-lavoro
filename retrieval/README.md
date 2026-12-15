@@ -257,9 +257,19 @@ i primi 5 solo in 1 caso su 3: la parte con i coseni più alti prende tutti i po
 
 **Cosa fa.** Il modello dell'agente (LM Studio, `temperature` 0, risposta in JSON con schema, al massimo 150 token e
 20 s) dice se la domanda è doppia e, se sì, la riscrive come 2–3 domande **complete** ("Ogni quanto?" diventa
-"Ogni quanto va fatta la formazione?"), in [`divisione.py`](divisione.py). Poi `cerca_normativa`:
+"Ogni quanto va fatta la formazione?"), in [`divisione.py`](divisione.py).
 
-1. fa una ricerca per **parte** (la domanda intera non si cerca), `k` candidati per lista, con lo stesso filtro
+**Regola sulle parti incomplete** (design
+[`docs/2026-12-15-domande-doppie-regola-design.md`](docs/2026-12-15-domande-doppie-regola-design.md)). Il 7B non
+sempre completa le parti: una parte con **meno di 4 parole**, che **comincia con la minuscola** o che **finisce con
+":"** si cerca con la **domanda intera** al suo posto (`parte_incompleta`, nel codice e non nel prompt). Esempio:
+"Le macchine dell'officina vanno controllate? Ogni quanto?" → ricerche "Le macchine dell'officina vanno
+controllate?" e la domanda intera (non "Ogni quanto?"). Se così restano meno di 2 ricerche diverse, si fa la
+ricerca di oggi.
+
+Poi `cerca_normativa`:
+
+1. fa una ricerca per **parte** (la domanda intera si cerca solo al posto di una parte incompleta), `k` candidati per lista, con lo stesso filtro
    `titolo`/`allegato` per tutte e un solo embedding per tutte le parti;
 2. applica la soglia al coseno di ogni lista; se **tutte** sono vuote, `NESSUN_RISULTATO` come oggi (una parte
    senza risultati lascia i posti alle altre);

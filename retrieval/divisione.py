@@ -10,6 +10,12 @@ Perché un modello e non delle regole (taglio sui "?" o su "e chi"): nei nostri 
 prima ("Ogni quanto?", "Che requisiti servono?"). Tagliata da sola sarebbe una mezza domanda; il modello invece la
 completa con l'argomento della prima.
 
+Regola sulle parti incomplete (design retrieval/docs/2026-12-15-domande-doppie-regola-design.md): nella misura il
+7B NON completava sempre la seconda parte ("Ogni quanto?" restava così) e tagliava alcune domande singole a metà
+("Elena Conti è RLS:" / "ha diritto..."). Cercata da sola, una parte così porta frammenti a caso. Quindi, nel codice
+e non nel prompt: una parte con meno di 4 parole, che comincia con la minuscola o che finisce con ":" si cerca con
+la domanda intera al suo posto (parte_incompleta, _completa).
+
 Quando è accesa: se LLM_BASE_URL e LLM_MODEL sono impostate (sono le variabili dell'agente: nei container ci sono
 già, perché mcp_server legge tutto .env) e RETRIEVAL_DIVIDI_DOMANDE non vale "0" (interruttore per spegnerla
 nella demo senza toccare il codice).
@@ -38,6 +44,10 @@ MAX_TOKEN: int = 150
 MAX_PARTI: int = 3
 # Una domanda è una frase: un testo più lungo vuol dire che il modello sta "rispondendo".
 MAX_CARATTERI: int = 200
+# Sotto le 4 parole una parte non si capisce da sola ("Ogni quanto?"). È la stessa soglia di PAROLE_MINIME_DOMANDA
+# dell'agente (che sotto le 4 parole considera una domanda non autonoma), ripetuta e non importata: retrieval/ non
+# dipende da agent/.
+PAROLE_MINIME: int = 4
 
 # Il prompt NON contiene esempi presi dalle domande di prova (design, "Come funziona"): altrimenti la misura
 # premierebbe un prompt adattato alle domande che già conosciamo. L'unico esempio è di un altro campo (un contratto
@@ -131,8 +141,43 @@ def _pulisci(domanda: str, parti: list[object]) -> list[str]:
     return pulite if len(pulite) >= 2 else []
 
 
+def parte_incompleta(parte: str) -> bool:
+    """True se la parte non si capisce letta da sola (regola del design 2026-12-15-domande-doppie-regola-design.md).
+
+    Tre segni, basta uno:
+    - meno di PAROLE_MINIME parole: "Ogni quanto?", "Che requisiti servono?" (manca l'argomento);
+    - comincia con una lettera minuscola: è il seguito di una frase tagliata ("che non può delegare?");
+    - finisce con ":": è l'inizio di una frase tagliata ("Elena Conti è RLS:").
+    Una cifra o una virgoletta all'inizio non sono "minuscole": per quel segno la parte resta completa.
+    """
+    testo = parte.strip()  # non ci si fida di chi chiama: "RLS:  " deve finire con ":"
+    return len(testo.split()) < PAROLE_MINIME or testo[:1].islower() or testo.endswith(":")
+
+
+def _completa(domanda: str, parti: list[str]) -> list[str]:
+    """Le parti con la domanda intera al posto di ogni parte incompleta; [] se restano meno di 2 ricerche diverse.
+
+    Perché la domanda intera e non niente: la parte incompleta di solito contiene una richiesta vera ("Ogni
+    quanto?") che senza il suo argomento porterebbe frammenti a caso; la domanda intera è la ricerca di oggi, che
+    quella richiesta la contiene con l'argomento. I doppioni (due parti incomplete) si tolgono con _chiave.
+    """
+    intera = domanda.strip()
+    viste: set[str] = set()
+    complete: list[str] = []
+    for parte in parti:
+        ricerca = intera if parte_incompleta(parte) else parte
+        if _chiave(ricerca) in viste:
+            continue
+        viste.add(_chiave(ricerca))
+        complete.append(ricerca)
+    return complete if len(complete) >= 2 else []
+
+
 def dividi(domanda: str, timeout: float = TIMEOUT_DIVISIONE) -> list[str]:
-    """Le parti di `domanda` (da 2 a MAX_PARTI) se è doppia, [] se è singola.
+    """Le ricerche da fare per `domanda` (da 2 a MAX_PARTI) se è doppia, [] se è singola.
+
+    Una parte incompleta (parte_incompleta) è sostituita dalla domanda intera; se così restano meno di 2 ricerche
+    diverse, [] come per una domanda singola.
 
     Solleva ErroreConfigurazione se manca una delle due variabili LLM_*, ErroreDivisione se il modello non è
     raggiungibile o la risposta non è valida. search.py, in tutti e due i casi, cerca con la domanda intera.
@@ -184,5 +229,6 @@ def dividi(domanda: str, timeout: float = TIMEOUT_DIVISIONE) -> list[str]:
             "una lista."
         )
 
-    # "doppia: false" decide da solo: eventuali parti scritte lo stesso si ignorano.
-    return _pulisci(domanda, parti) if doppia else []
+    # "doppia: false" decide da solo: eventuali parti scritte lo stesso si ignorano. Prima la pulizia, poi la regola
+    # sulle parti incomplete (che può rimettere la domanda intera, tolta da _pulisci come doppione).
+    return _completa(domanda, _pulisci(domanda, parti)) if doppia else []
