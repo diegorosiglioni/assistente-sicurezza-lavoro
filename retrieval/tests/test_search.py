@@ -701,6 +701,16 @@ def test_parte_senza_risultati(monkeypatch):
     assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
 
 
+def test_stesso_frammento_in_cima_a_due_parti(monkeypatch):
+    # Review Focus 3, attraverso cerca_normativa: le due parti contengono "formazione" e nessun'altra parola finta,
+    # quindi hanno lo stesso vettore e le stesse liste (art37_c1 1,0; art73_c4 0,71). art37_c1 compare una volta
+    # sola e al suo posto entra il successivo (art73_c4), non un doppione.
+    _divisione_finta(monkeypatch, ["formazione", "formazione e obblighi"])
+    r = cerca_normativa(DOMANDA_DOPPIA, k=2)
+    assert r["errore"] is None
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
+
+
 def test_divisione_tutte_le_parti_senza_risultati(monkeypatch):
     # Nessuna parte sopra la soglia: NESSUN_RISULTATO come oggi, con il massimo tra le liste (0,10).
     _divisione_finta(monkeypatch, ["parola estranea", "altra estranea"])

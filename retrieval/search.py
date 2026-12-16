@@ -23,7 +23,8 @@ Come funziona:
 7. se LLM_BASE_URL e LLM_MODEL sono impostate e RETRIEVAL_DIVIDI_DOMANDE non vale "0" (e reranker e
    riscrittura sono spenti): prima del punto 2 un LLM (``retrieval/divisione.py``) dice se la domanda è
    doppia ("chi deve fare X e ogni quanto?") e, se sì, la riscrive come 2-3 domande complete. I punti 2-4 si
-   fanno per OGNI parte (la domanda intera non si cerca), k candidati per lista; i k risultati si scelgono a
+   fanno per OGNI parte (la domanda intera si cerca solo al posto di una parte incompleta, regola in
+   ``divisione.py``), k candidati per lista; i k risultati si scelgono a
    turno tra le liste (``_scegli_a_turno``: il 1° di ogni parte, poi il 2°...) e si ordinano per punteggio,
    che resta il coseno. Così ogni parte ha almeno un posto. Domanda singola o divisione non riuscita: la
    ricerca dei punti 1-4 con la domanda intera (avviso nel log se non riesce), mai un errore.
@@ -458,7 +459,8 @@ def _cerca_normativa(query: object, titolo: object, allegato: object, k: object)
     #      (un frammento al 10° posto di una lista può salire): 50, come per il reranker.
     #      La divisione delle domande doppie (se accesa) si usa solo con reranker e riscrittura spenti: sono
     #      esperimenti separati, misurati uno per volta. Con parti, una ricerca per PARTE (la domanda intera
-    #      non si cerca), k candidati per lista: al massimo k ne restano comunque dopo la scelta a turno. Come
+    #      solo al posto di una parte incompleta, vedi divisione.py), k candidati per lista: al massimo k ne
+    #      restano comunque dopo la scelta a turno. Come
     #      la riscrittura, sta fuori dal try: un suo guasto è un ripiego sulla domanda intera (_parti).
     attivo = rerank.reranker_attivo()
     query_usate = [query, *_query_riscritte(query)]
