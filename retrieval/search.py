@@ -20,12 +20,22 @@ Come funziona:
    i punti 2-4 si fanno per la domanda E per ognuna di queste query (50 candidati per lista), e le
    liste si fondono con la RRF (``_fondi_rrf``): ``punteggio`` diventa il voto RRF normalizzato 0..1.
    Se la riscrittura non riesce si cerca con la sola domanda (avviso nel log), mai un errore.
+7. se LLM_BASE_URL e LLM_MODEL sono impostate e RETRIEVAL_DIVIDI_DOMANDE non vale "0" (e reranker e
+   riscrittura sono spenti): prima del punto 2 un LLM (``retrieval/divisione.py``) dice se la domanda è
+   doppia ("chi deve fare X e ogni quanto?") e, se sì, la riscrive come 2-3 domande complete. I punti 2-4 si
+   fanno per OGNI parte (la domanda intera si cerca solo al posto di una parte incompleta, regola in
+   ``divisione.py``), k candidati per lista; i k risultati si scelgono a
+   turno tra le liste (``_scegli_a_turno``: il 1° di ogni parte, poi il 2°...) e si ordinano per punteggio,
+   che resta il coseno. Così ogni parte ha almeno un posto. Domanda singola o divisione non riuscita: la
+   ricerca dei punti 1-4 con la domanda intera (avviso nel log se non riesce), mai un errore.
 I frammenti in Qdrant li scrive ``retrieval/ingest/index.py`` (ingestion).
 
 Variabili d'ambiente (lette a ogni chiamata): QDRANT_URL, QDRANT_COLLECTION, EMBEDDING_BASE_URL,
 EMBEDDING_MODEL (per l'embedding della domanda e per il controllo del modello),
 RETRIEVAL_SOGLIA_PUNTEGGIO (facoltativa), RERANK_BASE_URL (facoltativa: se manca o è vuota, niente
-riordino), RISCRITTURA_BASE_URL e RISCRITTURA_MODEL (facoltative: se una manca, niente riscrittura).
+riordino), RISCRITTURA_BASE_URL e RISCRITTURA_MODEL (facoltative: se una manca, niente riscrittura),
+LLM_BASE_URL e LLM_MODEL (quelle dell'agente, già in .env: se una manca, niente divisione) e
+RETRIEVAL_DIVIDI_DOMANDE (facoltativa: "0" spegne la divisione; assente = accesa).
 
 Regola 5 di CLAUDE.md: questa funzione non solleva MAI eccezioni verso l'agente; ogni problema
 diventa un campo ``errore`` del risultato.
@@ -41,8 +51,8 @@ from qdrant_client import QdrantClient, models
 
 # "from retrieval import rerank" e non "from retrieval.rerank import riordina": il nome non si
 # confonde con _riordina qui sotto, e i test sostituiscono rerank.riordina con un finto. Lo stesso
-# per riscrittura.riscrivi.
-from retrieval import rerank, riscrittura
+# per riscrittura.riscrivi e divisione.dividi.
+from retrieval import divisione, rerank, riscrittura
 from retrieval.configurazione import ErroreConfigurazione, variabile_obbligatoria
 from retrieval.embedding import METADATO_MODELLO, TIMEOUT_RICERCA, ErroreEmbedding, calcola_embedding
 
@@ -320,6 +330,51 @@ def _fondi_rrf(liste: list[list[dict]]) -> list[dict]:
     return [{**frammenti[i], "punteggio": round(voti[i] / massimo, 2)} for i in ordinati]
 
 
+# --- Domande doppie: una ricerca per parte e scelta a turno (design del 2026-12-15) -------------------
+
+
+def _parti(query: str) -> list[str]:
+    """Le parti della domanda (2..3) se è doppia, oppure [] se la divisione è spenta, la domanda è singola o la
+    divisione non riesce.
+
+    Come _query_riscritte: se non riesce (modello spento, risposta non valida, variabile mancante, qualunque
+    altro errore) si cerca con la domanda intera, cioè la ricerca di oggi, e lo si scrive nel log. La divisione
+    è un aiuto, non deve MAI far arrivare un errore all'agente (design, punto 3).
+    """
+    if not divisione.divisione_attiva():
+        return []
+    try:
+        parti = divisione.dividi(query)
+    except Exception as e:  # noqa: BLE001 - voluto: qualunque guasto della divisione porta al ripiego
+        log.warning("divisione non riuscita, si cerca con la domanda intera: %s: %s", type(e).__name__, e)
+        return []
+    if parti:
+        log.info("parti usate: %r", parti)
+    return parti
+
+
+def _scegli_a_turno(liste: list[list[dict]], k: int) -> list[dict]:
+    """Al massimo `k` risultati presi a turno dalle liste: il 1° di ogni lista, poi il 2° di ogni lista, ...
+
+    Così ogni parte di una domanda doppia ha almeno un posto (se ha risultati): con una lista unica ordinata per
+    coseno, la parte con i coseni più alti prenderebbe tutti i posti. Un frammento già preso si salta (stesso
+    `id` in due liste: compare una volta), una lista finita si salta. Restituisce i risultati nell'ordine dei
+    turni (l'ordine per punteggio lo fa chi chiama). Funzione pura: liste ricevute intatte.
+    """
+    scelti: list[dict] = []
+    presi: set[str] = set()
+    lunghezza_massima = max((len(lista) for lista in liste), default=0)
+    for posto in range(lunghezza_massima):  # posto 0: il 1° di ogni lista; posto 1: il 2°; ...
+        for lista in liste:
+            if posto >= len(lista) or lista[posto]["id"] in presi:
+                continue
+            presi.add(lista[posto]["id"])
+            scelti.append(lista[posto])
+            if len(scelti) == k:
+                return scelti
+    return scelti
+
+
 def _riordina(query: str, risultati: list[dict]) -> list[dict]:
     """I risultati riordinati dal voto del reranker più alto, con ``punteggio`` = voto (0..1, 2 decimali).
 
@@ -402,11 +457,20 @@ def _cerca_normativa(query: object, titolo: object, allegato: object, k: object)
     #      try qui sotto: un suo guasto non diventa mai SERVIZIO_NON_DISPONIBILE, ma un ripiego sulla sola
     #      domanda (_query_riscritte). Con più query la fusione RRF ha bisogno di più candidati per lista
     #      (un frammento al 10° posto di una lista può salire): 50, come per il reranker.
+    #      La divisione delle domande doppie (se accesa) si usa solo con reranker e riscrittura spenti: sono
+    #      esperimenti separati, misurati uno per volta. Con parti, una ricerca per PARTE (la domanda intera
+    #      solo al posto di una parte incompleta, vedi divisione.py), k candidati per lista: al massimo k ne
+    #      restano comunque dopo la scelta a turno. Come
+    #      la riscrittura, sta fuori dal try: un suo guasto è un ripiego sulla domanda intera (_parti).
     attivo = rerank.reranker_attivo()
     query_usate = [query, *_query_riscritte(query)]
     fusione = len(query_usate) > 1
+    parti = [] if (attivo or riscrittura.riscrittura_attiva()) else _parti(query)
     try:
-        liste = _cerca_piu(query_usate, titolo, allegato, CANDIDATI_RERANK if (attivo or fusione) else k)
+        if parti:
+            liste = _cerca_piu(parti, titolo, allegato, k)
+        else:
+            liste = _cerca_piu(query_usate, titolo, allegato, CANDIDATI_RERANK if (attivo or fusione) else k)
     except (ErroreConfigurazione, ErroreEmbedding, ErroreServizio) as e:
         return _risposta(query, titolo, allegato, [], _errore("SERVIZIO_NON_DISPONIBILE", str(e)))
     except Exception as e:  # noqa: BLE001
@@ -427,7 +491,16 @@ def _cerca_normativa(query: object, titolo: object, allegato: object, k: object)
         )
         return _risposta(query, titolo, allegato, [], _errore("NESSUN_RISULTATO", messaggio))
 
-    # 6. Fusione (solo con più query): una lista sola, ordinata dal voto RRF, senza doppioni.
+    # 6a. Domanda doppia: k posti a turno tra le parti, poi in ordine di punteggio (coseno) decrescente.
+    #     Si ordina DOPO la scelta, non prima: ordinando prima, la parte con i coseni più alti prenderebbe
+    #     tutti i posti (proprio il problema che la divisione risolve). E si ordina perché il contratto §1
+    #     vuole i risultati "ordinati dal più alto". sorted è stabile: a parità resta l'ordine dei turni.
+    if parti:
+        scelti = _scegli_a_turno(sopra_soglia, k)
+        ordinati = sorted(scelti, key=lambda r: r["punteggio"], reverse=True)
+        return _risposta(query, titolo, allegato, ordinati, None)
+
+    # 6b. Fusione (solo con più query): una lista sola, ordinata dal voto RRF, senza doppioni.
     candidati = _fondi_rrf(sopra_soglia) if fusione else sopra_soglia[0]
 
     if not attivo:

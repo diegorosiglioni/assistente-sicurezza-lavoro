@@ -6,6 +6,7 @@ domanda) lo si è verificato leggendo il testo del decreto (piano, Task 1 Passo 
 """
 
 import re
+from pathlib import Path
 
 from retrieval.ingest.chunk import crea_frammenti
 from retrieval.ingest.parse import PERCORSO_PREDEFINITO, leggi_decreto
@@ -117,3 +118,88 @@ def test_attesi_estesi_esistono_nel_decreto() -> None:
         for prefisso in caso.attesi:
             trovati = [i for i in ids if i == prefisso or i.startswith(prefisso + "_")]
             assert trovati, f"{caso.codice}: nessun frammento per l'atteso {prefisso!r}"
+
+
+# --- Casi doppi (domande doppie del 15/12, design 2026-12-15-domande-doppie-design.md) ---
+
+
+def test_dodici_casi_doppi() -> None:
+    from retrieval.valutazione.casi import CASI_DOPPI
+
+    assert len(CASI_DOPPI) == 12
+    assert [c.codice for c in CASI_DOPPI] == [f"M{i:02d}" for i in range(1, 13)]
+
+
+def test_doppi_almeno_due_parti_con_attesi() -> None:
+    from retrieval.valutazione.casi import CASI_DOPPI
+
+    for caso in CASI_DOPPI:
+        assert caso.domanda.strip(), caso.codice
+        # Una domanda doppia ha almeno due parti; al massimo tre (design: "al massimo 1 delle 12 con tre parti").
+        assert 2 <= len(caso.parti) <= 3, caso.codice
+        # Ogni parte ha almeno un atteso: altrimenti la sua copertura non si potrebbe misurare.
+        assert all(parte for parte in caso.parti), caso.codice
+
+
+def test_attesi_doppi_esistono_nel_decreto() -> None:
+    """Come test_attesi_esistono_nel_decreto, su ogni parte dei casi doppi (stessa regola del prefisso)."""
+    from retrieval.valutazione.casi import CASI_DOPPI
+
+    ids = [f.id for f in crea_frammenti(leggi_decreto(PERCORSO_PREDEFINITO))]
+    for caso in CASI_DOPPI:
+        for numero, parte in enumerate(caso.parti, start=1):
+            for prefisso in parte:
+                trovati = [i for i in ids if i == prefisso or i.startswith(prefisso + "_")]
+                assert trovati, f"{caso.codice} parte {numero}: nessun frammento per l'atteso {prefisso!r}"
+
+
+# --- Casi nuovi della regola sulle parti incomplete (design 2026-12-15-domande-doppie-regola-design.md) ---
+
+# retrieval/tests/ -> retrieval/docs/
+DESIGN_REGOLA = Path(__file__).parents[1] / "docs" / "2026-12-15-domande-doppie-regola-design.md"
+
+
+def test_casi_nuovi_conteggi_e_codici() -> None:
+    from retrieval.valutazione.casi import CASI_DOPPI_NUOVI, CASI_SINGOLI_NUOVI
+
+    assert [c.codice for c in CASI_DOPPI_NUOVI] == [f"P{i:02d}" for i in range(1, 9)]
+    for caso in CASI_DOPPI_NUOVI:
+        # Ogni doppia nuova ha due parti, ognuna con almeno un atteso.
+        assert len(caso.parti) == 2 and all(caso.parti), caso.codice
+    assert [c.codice for c in CASI_SINGOLI_NUOVI] == [f"S{i:02d}" for i in range(1, 16)]
+    for caso in CASI_SINGOLI_NUOVI:
+        assert (caso.tipo, caso.forma) == ("coperta", "utente"), caso.codice
+        assert caso.attesi and caso.titolo is None and caso.allegato is None, caso.codice
+
+
+def test_casi_nuovi_uguali_al_design() -> None:
+    # Le domande sono congelate nel design (d3b1fe6): copiate alla lettera, mai ritoccate.
+    from retrieval.valutazione.casi import CASI_DOPPI_NUOVI, CASI_SINGOLI_NUOVI
+
+    testo = DESIGN_REGOLA.read_text(encoding="utf-8")
+    for caso in CASI_DOPPI_NUOVI:
+        attesi = " | ".join(", ".join(parte) for parte in caso.parti)
+        assert f"| {caso.codice} | {caso.domanda} | {attesi} |" in testo, caso.codice
+    for caso in CASI_SINGOLI_NUOVI:
+        assert f"| {caso.codice} | {caso.domanda} | {', '.join(caso.attesi)} |" in testo, caso.codice
+
+
+def test_attesi_nuovi_esistono_nel_decreto() -> None:
+    from retrieval.valutazione.casi import CASI_DOPPI_NUOVI, CASI_SINGOLI_NUOVI
+
+    ids = [f.id for f in crea_frammenti(leggi_decreto(PERCORSO_PREDEFINITO))]
+    gruppi = [(c.codice, c.attesi) for c in CASI_SINGOLI_NUOVI]
+    gruppi += [(f"{c.codice} parte {n}", parte) for c in CASI_DOPPI_NUOVI for n, parte in enumerate(c.parti, 1)]
+    for dove, attesi in gruppi:
+        for prefisso in attesi:
+            trovati = [i for i in ids if i == prefisso or i.startswith(prefisso + "_")]
+            assert trovati, f"{dove}: nessun frammento per l'atteso {prefisso!r}"
+
+
+def test_casi_nuovi_codici_e_domande_non_in_casi() -> None:
+    from retrieval.valutazione.casi import CASI_DOPPI, CASI_DOPPI_NUOVI, CASI_ESTESI, CASI_SINGOLI_NUOVI
+
+    vecchi = CASI + CASI_ESTESI + CASI_DOPPI
+    nuovi = CASI_DOPPI_NUOVI + CASI_SINGOLI_NUOVI
+    assert not {c.codice for c in nuovi} & {c.codice for c in vecchi}
+    assert not {c.domanda for c in nuovi} & {c.domanda for c in vecchi}

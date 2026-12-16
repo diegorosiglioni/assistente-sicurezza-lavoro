@@ -183,6 +183,41 @@ Scartati (`docs/2026-12-11-reranker-design.md:58-74`):
 - il ripiego silenzioso (falserebbe la misura);
 - 20 candidati, o candidati proporzionali a `k` (con `k=5` sarebbero solo 10).
 
+### 2.8 Divisione delle domande doppie (accesa per predefinito, 15–16/12)
+
+**Il problema** (`valutazione-ricerca.md`, §8.4): con una domanda che chiede due cose ("chi deve fare X e ogni
+quanto?") la ricerca unica porta frammenti di una parte sola. Delle 12 doppie, solo 1 aveva tutte e due le parti
+nei primi 3.
+
+**Come funziona** (`divisione.py` più un ramo in `search.py`; README, "Domande doppie"):
+
+- il modello dell'agente (`qwen2.5-7b-instruct-1m`, JSON con schema) dice se la domanda è doppia e la riscrive in
+  2–3 domande complete;
+- una ricerca per parte; i `k` risultati si scelgono **a turno** (il 1° di ogni parte, poi il 2°...) e si ordinano
+  per coseno, quindi il contratto §1 non cambia;
+- **regola**, nel codice: una parte incompleta (meno di 4 parole, minuscola iniziale o ":" finale) si cerca con la
+  domanda intera;
+- qualunque guasto del modello fa tornare alla ricerca di oggi, con un avviso nel log, mai un errore. Senza le
+  `LLM_*` è spenta; si spegne anche con `RETRIEVAL_DIVIDI_DOMANDE=0`.
+
+**Numeri** (§8.5, criterio fissato prima della misura):
+
+- doppie coperte entro i primi 3: da 1 a **4 su 8** sulle domande nuove, da 1 a **6 su 12** sulle vecchie;
+- singole dentro i margini (sulle 30 estese MRR −0,031 contro −0,033 ammessi: **margine stretto**);
+- costo: circa **+5–9 s** a ricerca.
+
+**Sul sistema vero** (16/12): accesa, tutte e due le parti stanno nei primi 3 in **9 doppie su 9**, spenta in 0
+su 9. L'agente cerca in 6 su 9 e, quando cerca, cita le due parti in 6 su 6.
+
+**Limite noto**: una parte con un pronome non viene presa dalla regola. Esempio del preposto: "Quali sanzioni
+rischia se non li rispetta?". L'art. 56 sparisce e l'agente cita l'art. 14 c.15.
+
+**Domande per la demo**:
+
+- buone: **M08** (segnaletica e segnali con le mani: art. 163, 164, Allegato XXXII), **M05** (progettisti e
+  macchine vendute), **M03** (lavori sotto tensione e lavoro a distanza);
+- da evitare: il preposto e M01, dove l'agente aggiunge un "art. 46" inventato.
+
 ---
 
 ## 3. Il contratto §1 e il suo rispetto

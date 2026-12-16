@@ -11,7 +11,7 @@ import httpx
 import pytest
 from qdrant_client.http.exceptions import ResponseHandlingException
 
-from retrieval import rerank, riscrittura, search
+from retrieval import divisione, rerank, riscrittura, search
 from retrieval.valutazione import valuta
 from retrieval.valutazione.casi import CASI, Caso
 from retrieval.valutazione.valuta import (
@@ -90,6 +90,16 @@ def test_misura_caso_senza_risultati():
     assert misura.trovato is None
     assert misura.punteggio_max == 0.0
     assert misura.primo is None
+
+
+def test_misura_caso_punteggio_max_anche_se_non_ordinati():
+    # La ricerca "doppie" restituisce i risultati nell'ordine dei turni, non per punteggio: il massimo va
+    # cercato in tutta la lista, non preso dal primo (che è il massimo della PRIMA parte).
+    tempi = iter([0.0, 0.1])
+    misura = misura_caso(_coperto("D01-u"), lambda q, t, a, n: [("a", 0.5), ("b", 0.9)],
+                         orologio=lambda: next(tempi))
+    assert misura.punteggio_max == 0.9
+    assert misura.primo == "a"  # il primo resta il primo restituito
 
 
 # --- riepilogo_forma --------------------------------------------------------------------------
@@ -243,13 +253,23 @@ def test_main_riscrittura_punteggio_e_soglia(ricerca_finta, monkeypatch, tmp_pat
 
 def test_ricerche_disponibili():
     # "base" deve restare (la misura di oggi si rifà uguale); "reranker" è la misura della fase 4;
-    # "riscrittura" l'esperimento della lezione 8.
-    assert set(valuta.RICERCHE) == {"base", "reranker", "riscrittura"}
+    # "riscrittura" l'esperimento della lezione 8; "doppie" la divisione delle domande doppie.
+    assert set(valuta.RICERCHE) == {"base", "reranker", "riscrittura", "doppie"}
 
 
 def test_ogni_ricerca_ha_il_suo_tipo_di_punteggio():
     # Dalla revisione finale (minore 3): un'etichetta nuova in RICERCHE va aggiunta anche a PUNTEGGI.
     assert set(valuta.PUNTEGGI) == set(valuta.RICERCHE)
+
+
+def test_main_doppie_punteggio_coseno(ricerca_finta, monkeypatch, tmp_path):
+    # La misura "doppie": i punteggi restano coseni (scelti a turno), quindi la sezione della soglia è quella
+    # di "base" (conta i casi scartati), non quella neutra di reranker e riscrittura.
+    monkeypatch.setitem(valuta.RICERCHE, "doppie", valuta.RICERCHE["base"])  # la stessa ricerca finta
+    testo = main(["--etichetta", "doppie"], cartella=tmp_path, oggi=OGGI).read_text(encoding="utf-8")
+    assert "- **punteggio**: coseno (una ricerca per parte, scelta a turno)" in testo
+    assert "non sono coseni" not in testo
+    assert "casi scartati" in testo
 
 
 def test_main_etichetta_senza_punteggio_si_ferma_prima_di_cercare(ricerca_finta, monkeypatch, tmp_path):
@@ -277,6 +297,26 @@ def test_main_non_sovrascrive(ricerca_finta, tmp_path):
         main(["--etichetta", "base"], cartella=tmp_path, oggi=OGGI)
     assert ricerca_finta == []  # fermo PRIMA di qualunque ricerca
     assert vecchio.read_text(encoding="utf-8") == "misura di stamattina"
+
+
+def test_main_suffisso(ricerca_finta, tmp_path):
+    # Una seconda misura della stessa etichetta nello stesso giorno (es. con la regola sulle parti incomplete).
+    scritto = main(["--etichetta", "base", "--suffisso", "regola"], cartella=tmp_path, oggi=OGGI)
+    assert scritto == tmp_path / "2026-12-10-base-regola.md"
+    # Anche con il suffisso una misura non si sovrascrive, e ci si ferma PRIMA di cercare.
+    ricerca_finta.clear()
+    with pytest.raises(SystemExit, match="esiste già"):
+        main(["--etichetta", "base", "--suffisso", "regola"], cartella=tmp_path, oggi=OGGI)
+    assert ricerca_finta == []
+
+
+@pytest.mark.parametrize("suffisso", ["a/b", "Regola", "due parole", "-regola", ""])
+def test_main_suffisso_non_valido(ricerca_finta, tmp_path, suffisso):
+    # Il suffisso finisce nel nome del file: solo minuscole, cifre e trattini interni (come --nome di query_reali).
+    with pytest.raises(SystemExit):
+        main(["--etichetta", "base", "--suffisso", suffisso], cartella=tmp_path, oggi=OGGI)
+    assert ricerca_finta == []
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_main_etichetta_sconosciuta(ricerca_finta, tmp_path):
@@ -411,6 +451,37 @@ def test_controlla_servizi_riscrittura_registra(monkeypatch):
     assert righe["riscrittura_base_url"] == "http://127.0.0.1:1234/v1"
     assert righe["riscrittura_model"] == "modello-che-riscrive"
     assert "rerank_base_url" not in righe
+
+
+def test_controlla_servizi_doppie_senza_llm(monkeypatch):
+    # Misurare "doppie" a divisione spenta misurerebbe la ricerca di oggi con un altro nome: stop subito.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setattr(valuta, "collezione_completa", lambda client, nome, attesi, metadati: True)
+    with pytest.raises(SystemExit, match=r"^Errore: .*LLM_"):
+        valuta.controlla_servizi("doppie")
+
+
+def test_controlla_servizi_doppie_interruttore_a_zero(monkeypatch):
+    # Anche con le LLM_* impostate: RETRIEVAL_DIVIDI_DOMANDE=0 vuol dire divisione spenta.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:1234/v1")
+    monkeypatch.setenv("LLM_MODEL", "modello-che-divide")
+    monkeypatch.setenv("RETRIEVAL_DIVIDI_DOMANDE", "0")
+    monkeypatch.setattr(valuta, "collezione_completa", lambda client, nome, attesi, metadati: True)
+    with pytest.raises(SystemExit, match=r"^Errore: .*RETRIEVAL_DIVIDI_DOMANDE"):
+        valuta.controlla_servizi("doppie")
+
+
+def test_controlla_servizi_doppie_registra(monkeypatch):
+    # Indirizzo (tempi) e modello (le parti dipendono dal modello) vanno nel file dei risultati.
+    _imposta_variabili(monkeypatch)
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:1234/v1")
+    monkeypatch.setenv("LLM_MODEL", "modello-che-divide")
+    monkeypatch.setattr(valuta, "collezione_completa", lambda client, nome, attesi, metadati: True)
+    righe = valuta.controlla_servizi("doppie")
+    assert righe["llm_base_url"] == "http://127.0.0.1:1234/v1"
+    assert righe["llm_model"] == "modello-che-divide"
+    assert "riscrittura_base_url" not in righe and "rerank_base_url" not in righe
 
 
 def test_main_qdrant_spento(monkeypatch, tmp_path):
@@ -588,3 +659,47 @@ def test_ricerca_riscrittura_errore_non_ripiega(monkeypatch):
     with pytest.raises(riscrittura.ErroreRiscrittura, match="risposta non valida"):
         valuta.ricerca_riscrittura("q", None, None, 50)
     assert ricevuti == []  # nessuna ricerca con la sola domanda
+
+
+# --- ricerca_doppie (design delle domande doppie, 2026-12-15) ------------------------------------------
+
+
+def test_ricerca_doppie_a_turno(monkeypatch):
+    # Una lista per parte, poi a turno: il 1° di ogni parte, poi il 2°... NELL'ORDINE DEI TURNI (non per
+    # punteggio): così i primi k sono quelli che cerca_normativa sceglierebbe per l'agente.
+    ricevuti: list = []
+    monkeypatch.setattr(divisione, "dividi", lambda domanda: ["p1", "p2"])
+    monkeypatch.setattr(search, "_cerca_piu", _cerca_piu_finta(ricevuti, [_LISTA_DOMANDA, _LISTA_RISCRITTA]))
+    risultati = valuta.ricerca_doppie("q", "I", None, 50)
+    assert ricevuti == [(["p1", "p2"], "I", None, 50)]  # le parti, non la domanda intera
+    assert risultati == [("a", 0.8), ("b", 0.9), ("c", 0.6)]  # b compare una volta sola
+
+
+def test_ricerca_doppie_taglia_a_n(monkeypatch):
+    monkeypatch.setattr(divisione, "dividi", lambda domanda: ["p1", "p2"])
+    monkeypatch.setattr(search, "_cerca_piu", _cerca_piu_finta([], [_LISTA_DOMANDA, _LISTA_RISCRITTA]))
+    assert valuta.ricerca_doppie("q", None, None, 2) == [("a", 0.8), ("b", 0.9)]
+
+
+def test_ricerca_doppie_singola_come_base(monkeypatch):
+    # Domanda singola: la ricerca di oggi con la domanda intera.
+    ricevuti: list = []
+    monkeypatch.setattr(divisione, "dividi", lambda domanda: [])
+    monkeypatch.setattr(search, "_cerca_piu", _cerca_piu_finta(ricevuti, [_LISTA_DOMANDA]))
+    assert valuta.ricerca_doppie("q", None, None, 50) == [("a", 0.8), ("b", 0.7)]
+    assert ricevuti == [(["q"], None, None, 50)]
+
+
+def test_ricerca_doppie_errore_si_propaga(monkeypatch):
+    # Nella misura un errore della divisione NON diventa la ricerca di oggi (come la riscrittura): si propaga, e
+    # la misura si ferma dicendo il caso.
+    ricevuti: list = []
+
+    def dividi_guasta(domanda):
+        raise divisione.ErroreDivisione("risposta non valida")
+
+    monkeypatch.setattr(divisione, "dividi", dividi_guasta)
+    monkeypatch.setattr(search, "_cerca_piu", _cerca_piu_finta(ricevuti, [_LISTA_DOMANDA]))
+    with pytest.raises(divisione.ErroreDivisione, match="risposta non valida"):
+        valuta.ricerca_doppie("q", None, None, 50)
+    assert ricevuti == []

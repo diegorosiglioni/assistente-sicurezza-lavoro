@@ -4,6 +4,304 @@ Storia del lavoro, dalla sessione più recente. **Non serve leggerlo per riparti
 cose da fare sono in `retrieval/docs/HANDOFF.md`. Qui si cerca il perché di una decisione passata.
 A ogni `/chiudi-sessione` si aggiunge in cima la sezione della sessione appena chiusa.
 
+## Cinquantesima sessione (16/12): decisione "accesa", Task 5 chiuso, prova sul sistema vero
+
+**Novità della repo**: nessuna; `origin/main` resta a `7a15a64` (su `main` dopo `b36fdc7` solo documenti di
+`agent/`), nessuna PR nuova, issue #8 aperta.
+
+**Decisioni di Diego**: divisione con la regola **accesa** ("accesa, procedi con il Task 5"). Dopo la prova sul
+sistema vero (preposto peggiora) Claude ha proposto di spegnerla per predefinito nel codice; Diego ha **confermato
+accesa** ("io voglio accenderla e voglio far vedere che funziona"), predefinito invariato (assente = accesa).
+Revisione finale e finishing rimandati alla prossima sessione.
+
+**Fatto**:
+- Ledger: decisione scritta in tutti e due; piano della regola **Task 2 complete** (chiuso, piano finito).
+- **Task 5 del piano vecchio complete** (`804d32a`, ledger `31b7342..804d32a`, suite **588 passed, 5 skipped**):
+  - `valutazione-ricerca.md` **§8.5** nuovo: criterio (nuove e vecchie, senza e con regola), numeri ricontati dai
+    file (script `confronta.py` nello scratchpad, coincidono con il ledger), casi che cambiano, giudizi, domanda con
+    la precedente, sovrapposizione M04/E15-u/D05 (nessuno conta a favore), prova sul sistema vero, decisione,
+    avvertenze (pronome, margine stretto, costo); riga del §9; frase "Fatto: §8.5" in fondo al §8.4. README: stato
+    "accesa" e limite noto.
+  - **Prova sul sistema vero**: `mcp_server` ricostruito dal branch (16/12 00:34; agente invariato, immagine del 15/12
+    14:41). Le 3 domande del §8.4 (`risultati/2026-12-16-domande-doppie-agente.json`): delega/RLS e visita/medico
+    l'agente non cerca (come il 15/12); **preposto peggiora**: parti "Quali sono gli obblighi del preposto?" +
+    "Quali sanzioni rischia se non li rispetta?" (pronome, 6 parole: la regola non la prende), k=3 spenta art. 19,
+    19, **56 c.1 a)**; accesa art. 19, 19, 14 c.15 (art. 56 sparisce anche con k=5); l'agente cita l'art. 14 c.15.
+  - **9 doppie coperte nelle misure** (M01 M02 M03 M05 M08 M10 P01 P07 P08): ricerca diretta nel container k=3,
+    accesa tutte e due le parti in 9/9, spenta una sola in 9/9. Agente (`risultati/2026-12-16-domande-doppie-demo.json`):
+    cerca in 6/9 e cita le due parti in 6/6; M10 chiede un dipendente, P01 risposta fissa, P08 JSON inventato; M01
+    aggiunge un "art. 46" con dei lux (segnalato dall'avvertenza).
+
+**Scoperte**: una parte con un pronome ("li", "lo") e almeno 4 parole passa la regola e si cerca senza soggetto
+(limite scritto, non corretto: cambiare la regola dopo le misure vorrebbe dire rifarle tutte). Domande buone per la
+demo: M08 (segnaletica + segnali con le mani: accesa art. 163, 164, **Allegato XXXII**; spenta 163, 164, 163), M05,
+M03; da evitare preposto e M01. `cerca_normativa` eseguito con `docker compose exec ... python -` scrive "parti
+usate" sull'output dell'exec, non nei log del container. Uno script Python con l'output rediretto su file non mostra
+niente fino alla fine (buffer: servirebbe `-u`).
+
+**Ruling**: nessuno nuovo.
+
+**Fotografia delle scoperte tolte dall'HANDOFF** (non servono più per ripartire):
+- prova di un prompt senza toccare il file: nello script `divisione.PROMPT_SISTEMA = (...)` (`dividi` legge la
+  costante a ogni chiamata); un esempio completo di un altro campo funziona, un esempio-schema no;
+- domande doppie nei nostri casi (`casi.py`): 4 su 61 testi, in tutte la seconda parte dipende dalla prima;
+- M12 parte 2 ha come unico atteso una tabella (`allIX_p2`): severo ma uguale per base e divisione;
+- diagnosi per lista (§8.3.2): per capire una fusione guardare la posizione dell'atteso in ogni lista;
+- punteggi grezzi: `cerca_normativa` con `RETRIEVAL_SOGLIA_PUNTEGGIO=0` e `RERANK_BASE_URL=""`;
+- rapporto di valutazione: la versione vera è `docs/rapporto_valutazione.md` su `main` (PR #20);
+- `cerca_normativa` dall'host: `PYTHONPATH="$PWD"` e le variabili su `127.0.0.1`; il nome di `--nome` di
+  `query_reali` si usa una volta al giorno, `--suffisso` per una seconda misura della stessa etichetta;
+- basi delle misure doppie: `2026-12-15-base.md` e `2026-12-15-query-reali-estesi-base.md`; misure in un colpo con
+  `misure.sh` nelle cartelle dei due ledger (~15 e ~25 min, in background).
+
+**Resta**: revisione finale del branch (tutti e due i piani; Diego sceglie se in sessione o con un subagente
+revisore), finishing (push e PR solo con il sì di Diego); proposta di un paragrafo sulle domande doppie in
+`documento-retrieval.md` (non ancora decisa); pulizia locale; domande di verifica.
+
+## Quarantanovesima sessione (15/12): regola sulle parti incomplete, il criterio passa
+
+**Novità della repo**: nessuna; `origin/main` resta a `7a15a64`, nessuna PR nuova.
+
+**Decisioni di Diego**: design della regola approvato con il **criterio doppio** (domande nuove **e** vecchie;
+"approvo il piano continua"); piano nuovo approvato ("si va bene"); execution in sessione, pausa a fine Task.
+**Decisione accesa/spenta non ancora presa** (la sessione si è chiusa sulla domanda).
+
+**Fatto** (piano `retrieval/docs/2026-12-15-domande-doppie-regola-piano.md`, ledger
+`.superpowers/sdd/2026-12-15-domande-doppie-regola-piano/progress.md`, Task 1 e 2 completi, Task 2 in pausa per la
+decisione):
+- `390460b`: le 5 misure del Task 5 vecchio (senza regola), finalmente committate. `bad9442`: il piano.
+- **Task 1** (`d72ff7a`): in `divisione.py` `PAROLE_MINIME = 4`, `parte_incompleta(parte)` (meno di 4 parole,
+  minuscola iniziale con `testo[:1].islower()`, ":" finale; fa `strip()` da sola) e `_completa(domanda, parti)`
+  (domanda intera al posto di ogni parte incompleta, doppioni tolti con `_chiave`, `[]` se restano meno di 2);
+  `dividi` = `_completa(domanda, _pulisci(...))`: **l'ordine conta** (`_pulisci` toglie le parti uguali alla
+  domanda). 15 test nuovi; `test_pulizia_delle_parti` ora chiama `_pulisci` (parti "a", "b" sarebbero
+  incomplete). 7 mutazioni tutte prese. README: paragrafo sulla regola.
+- **Task 2** (`6dd8f40`): `CASI_DOPPI_NUOVI` (P01–P08) e `CASI_SINGOLI_NUOVI` (S01–S15) in `casi.py`, con un test
+  che controlla che ogni riga sia **alla lettera** nel design; `valuta.py`: `suffisso_valido`, `con_suffisso`,
+  `--suffisso`; `doppie.py`: `--gruppo vecchie|nuove` (nuove: copertura delle 8 doppie + sezione "Domande singole
+  nuove" con primi 5, MRR, tempi; giudizi sulle 15) e `--suffisso`. 6 mutazioni prese. README: comandi nuovi e
+  comando delle 30 estese corretto (`--nome estesi --da-file ...`). Suite **588 passed, 5 skipped**.
+- **Misure** (`ce3ba76`, 7 file, commit misurato `6dd8f40-modificato`):
+  - nuove: doppie coperte entro 3 **1 → 4** (+3) ✅; 15 singole primi 5 13 → 14, MRR 0,742 → 0,725 (−0,017, soglia
+    0,067) ✅; tempo +8,3 s (doppie), +5,3 s (singole) ✅;
+  - vecchie con la regola: copertura 1 → 6 (uguale a senza regola) ✅; casi fissi utente 8/0,448 → 8/0,404 ✅
+    (senza regola 7/0,385); agente 10/0,688 → **10/0,688** ✅ (senza regola 0,584 ❌); 30 estese utente
+    25/0,710 → 25/0,679 (−0,031, soglia 0,033: **margine stretto**) ✅ (senza regola 24/0,666 ❌); tempo fissi +5,7 s;
+  - giudizi: vecchie 9 → 8 su 42 (E30-u: tutte e due le parti incomplete → singola); nuove 3 su 15 (S06 tagliata
+    senza segni: "Cosa deve garantire il modello di organizzazione" → 1° → 2°; S11, S12);
+  - estese che cambiano rispetto alla base: E02-u 1 → 2 (senza regola 9), E20-u 9 → 6, E29-u 1 → 2, E30-u 41 → 41.
+
+**Scoperte**: la regola non cambia nulla sulle 12 doppie vecchie (lì il modello scriveva parti complete): ripara
+le **singole** tagliate. Le 23 nuove **non** sono state misurate senza regola (il criterio non lo chiede): il +3 è
+della divisione con la regola contro la ricerca di oggi, non della regola da sola.
+
+**Ruling** (ledger): piano committato a parte; `righe_singole` con righe proprie (niente riga sulla soglia: tra le
+nuove non ci sono estranei); riga "gruppo" nell'intestazione della copertura; percorso del design nel test con
+`Path(__file__).parents[1]`.
+
+**Resta**: decisione di Diego (proposta di Claude: **accesa**, criterio passato sulle domande mai viste; margine
+stretto da scrivere); Task 5 del piano vecchio (documenti, §8.5); revisione finale; finishing.
+
+## Quarantottesima sessione (15/12): misure del Task 5, criterio non passato, design della regola
+
+**Novità della repo**: nessuna; `origin/main` resta a `7a15a64` (ultima la PR #23, unita). Nessuna PR aperta.
+
+**Fatto**:
+- **Task 5, passo 1 (misure)**, commit misurato `45f6c34` (nelle intestazioni `-modificato` per
+  `retrieval/lezioni/`), tutte exit 0; file in `retrieval/valutazione/risultati/` **non ancora committati**:
+  `2026-12-15-doppie.md`, `2026-12-15-query-reali-estesi-doppie.md` (`--nome estesi --da-file`, come la
+  riscrittura), `2026-12-15-copertura-base.md`, `2026-12-15-copertura-doppie.md`, `2026-12-15-giudizi-singole.md`.
+- **Tabella del criterio** (contata dai file e ricontata a mano dalle righe):
+  - criterio 1 (12 doppie, coperte entro 3): base **1**, doppie **6** (+5) ✅; entro 5: 4 → 7. Migliorano M01, M02,
+    M03, M05, M08, M10; peggiorano M07 (prima parte al 4° posto) e M09 (entro 5: no).
+  - criterio 2: casi fissi forma utente primi 5 8 → 7 (−1) ✅, MRR 0,448 → 0,385 (−0,063) ✅; forma agente primi 5
+    10 → 10 ✅, **MRR 0,688 → 0,584 (−0,104 > 0,083) ❌** (D01-a 1→2, D11-a 1→4); 30 estese forma utente primi 5
+    25 → 24 ✅, **MRR 0,710 → 0,666 (−0,045 > 0,033) ❌** (E02-u 1→9, E29-u 1→2); query dell'agente 0,325 → 0,295.
+    Peggiora anche D11-u (3→47); migliorano D04-u (15→8), E20-u (9→6).
+  - criterio 3: per ricerca 0,64 → 7,39 s (+6,75 s) sui casi fissi, 0,7 → 9,2 s sulle doppie ✅.
+  - giudizi: **9 singole su 42** divise; 6,0 s medi a chiamata.
+- **Passo 1.5** (rischio "domanda con la precedente", script nello scratchpad): "Chi è il preposto? Ogni quanto?",
+  "Quando va rielaborato il DVR? Chi lo firma?", "Ogni quanto va aggiornata la formazione dei preposti? E i
+  dirigenti?" → divise tutte e tre, **seconda parte mai completata**; 5,3–7,1 s.
+- **Diagnosi**: (1) la seconda parte dipendente in una frase a sé non viene completata ("Ogni quanto?", "Che
+  requisiti servono?"): cercata da sola porta frammenti a caso; il 7B completa solo quando è nella stessa frase
+  (E20 "e quando serve?" → "Quando serve il coordinatore per la sicurezza?"); (2) singole tagliate su una relativa
+  ("che non può delegare?") o sui due punti ("Elena Conti è RLS:").
+- **Design della regola** (`d3b1fe6`, `retrieval/docs/2026-12-15-domande-doppie-regola-design.md`): parte
+  **incompleta** se ha meno di 4 parole, comincia con la minuscola o finisce con ":"; per quella si cerca con la
+  **domanda intera**; in `divisione.py` dentro `dividi` (dopo `_pulisci`). **23 domande nuove congelate** (8 doppie
+  P01–P08, 15 singole S01–S15, argomenti non in `casi.py`, attesi letti sui frammenti). Criterio proposto: accesa
+  solo se passa sulle **nuove** (+2 su 8; singole ≤1 caso in meno nei primi 5, MRR ≥ −1/15; ≤ ~10 s in più) **e** sulle
+  **vecchie** con il criterio di prima (necessario, non sufficiente).
+- Suite invariata: **559 passed, 5 skipped**.
+
+**Decisioni di Diego**: chiesta la spiegazione di come divide; proposto da Claude di non ritoccare il prompt (misura
+contaminata) con opzione A "unire spento"; Diego: **"proviamo il miglioramento"**, poi **"la regola nel codice"**
+(scartati prompt nuovo e modello più grande, `gemma-4-26b`); **"approvo le domande e gli attesi, continua"**.
+**In sospeso**: approvazione del design, in particolare criterio doppio (nuove **e** vecchie) o solo sulle nuove.
+
+**Ledger**: nota del passo 1 e "Task 5: in pausa per la decisione di Diego". Nessun Ruling nuovo.
+
+**Resta**: approvazione del design → writing-plans (2 Task: regola con TDD; domande nuove nella misura e misure con
+pausa per la decisione) → misure → decisione (accesa/spenta; se spenta, predefinito dell'interruttore) → documenti
+(§8.5, §9, README con il comando delle estese corretto, citazione di M04/E15-u/D05) → revisione finale e finishing.
+
+## Quarantasettesima sessione (15/12): Task 3 e 4 delle domande doppie (`cerca_normativa` e valutazione)
+
+**Novità della repo**: `origin/main` da `e0d904e` a **`7a15a64`** con la **PR #23** di Gabriele (solo
+`app/README.md`: stato finale e limiti noti). Nessuna PR aperta; issue #8 aperta.
+
+**Fatto**:
+- **Commento sopra `PROMPT_SISTEMA`** corretto (`9dee42e`, ok di Diego: "sì, commit separato"): le 7 domande della
+  prova a mano hanno testo diverso da M01–M12 e `casi.py`, ma 3 hanno lo stesso argomento (M04 parte 2, E15-u, D05).
+- **Task 3 completo** (`7434c14`): in `search.py` `_parti` (ripiego con `log.warning`, `log.info` delle parti) e
+  `_scegli_a_turno` (funzione pura, per posto: il 1° di ogni lista, poi il 2°; doppioni per `id` saltati).
+  `_cerca_normativa`: divisione dopo i controlli di parametri e filtri, solo con reranker e riscrittura spenti; con
+  parti una ricerca per parte (`k` per lista, stessi filtri), soglia per lista, scelta a turno, poi `sorted` per
+  punteggio (stabile). 20 test nuovi in `test_search.py` (13 rossi prima, 7 di protezione verificati con 5 prove
+  di mutazione). Docstring (punto 7, variabili) e README (sezione "Domande doppie", tabella delle variabili).
+- **Task 4 completo** (`201d792`): etichetta `doppie` in `valuta.py` (`ricerca_doppie` nell'ordine dei turni, senza
+  ripiego e senza soglia; `controlla_servizi("doppie")` esige `LLM_*` e interruttore non a `"0"`, righe `llm_*`
+  nell'intestazione); nuovo `valutazione/doppie.py` (`copertura`, `MisuraDoppia`, `misura_doppio`,
+  `--etichetta base|doppie` → `AAAA-MM-GG-copertura-<etichetta>.md`, `--giudizi` → `AAAA-MM-GG-giudizi-singole.md`
+  sulle 42 singole in forma utente). 20 test nuovi (`test_valutazione.py`, `test_doppie.py`), 7 prove di mutazione
+  tutte prese. README (struttura, sezione della misura).
+- Suite **559 passed, 5 skipped**; ruff: solo i 3 E741 noti.
+
+**Ruling** (ledger): Task 3: test in più; domanda finta neutra ("domanda doppia di prova") e parti
+["rumore valori", "formazione"] nel test dell'ordine (con "formazione e rumore" l'ordine dei turni coincide già con
+quello per punteggio); "a turno" per posto (l'unica lettura coerente con il test del piano `[[a,b],[a,c]] → [a,b,c]`).
+Task 4: `punteggio_max` = massimo dei punteggi e non il primo (ordine dei turni); `doppie` con la sezione della
+soglia di `base` (`ETICHETTE_COSENO`); niente soglia nella misura (limite scritto: misura prudente); test in più.
+
+**Scoperte**:
+- Il codice di `mcp_server` è **nell'immagine** (nessun volume su `retrieval/`): la demo in esecuzione non cambia;
+  dopo un merge e `--build` la divisione è **accesa** (`LLM_*` in `.env`), si spegne con `RETRIEVAL_DIVIDI_DOMANDE=0`.
+- mypy su `search.py`: **14 errori** (erano 9); i 5 nuovi del Task 3 hanno la causa del minore già rimandato.
+- Nelle prove di mutazione con `subprocess` su Windows: `sys.executable` (un percorso relativo `.venv/...` non si
+  avvia) e `encoding="utf-8", errors="replace"` con `PYTHONIOENCODING=utf-8`.
+- Uno script di modifica di `valuta.py` è stato scritto in un heredoc (contro la regola): diff controllato, integro.
+
+**Resta**: Task 5 (misure, tabella del criterio, decisione di Diego, documenti); il README dice di misurare le
+estese con `query_reali` che interroga l'agente, il piano usa `--da-file`: da correggere nel Task 5.
+
+## Quarantaseiesima sessione (15/12): Task 2 delle domande doppie (`divisione.py`, prompt scelto a mano)
+
+**Novità della repo**: nessuna. `origin/main` ancora `e0d904e`, nessuna PR nuova dopo la #22; issue #8 aperta.
+
+**Fatto**:
+- **Task 2 completo** (`9ac961d`): `retrieval/divisione.py` (`dividi`, `divisione_attiva`, `ErroreDivisione`),
+  modulo autonomo sul modello di `riscrittura.py`: `POST {LLM_BASE_URL}/chat/completions`, `temperature` 0,
+  `max_tokens` 150, timeout 20 s, schema JSON `{doppia, parti}`; parti pulite (non stringhe, vuote, doppioni e
+  uguali alla domanda scartate; max 3, max 200 caratteri); meno di 2 parti = singola; `doppia` non booleano o
+  `parti` non lista = `ErroreDivisione`. Accesa con le due `LLM_*` e `RETRIEVAL_DIVIDI_DOMANDE` diverso da `"0"`.
+  `conftest.py` azzera anche le tre variabili. 30 test in `test_divisione.py`, visti fallire (ImportError) e poi
+  verdi; 4 prove di mutazione (minimo di 2 parti, interruttore, controllo di `doppia`, `max_tokens`) tutte prese.
+  Suite **519 passed, 5 skipped**; ruff pulito.
+- **Prova a mano col 7B e scelta del prompt** (decisione di Diego: "sì, porta il prompt D"). 4 versioni su 7
+  domande (2 del §8.4, 2 doppie con parte dipendente e 3 singole scritte apposta):
+  - **A** (generico, "ripeti l'argomento"): 2 singole su 3 divise per sbaglio (sotto-domande inventate:
+    "formazione continua / iniziale"), "Ogni quanto va fatta" → "Quanto tempo fa", "medico competente" perso;
+  - **B** (stretto: "non inventare domande", "con le parole dell'utente"): singole giuste, ma le parti dipendenti
+    restano mezze domande ("E quando va aggiornato?");
+  - **C** (B + schema astratto "Chi fa <argomento>?"): il 7B **copia l'esempio** come parte ("E chi lo fa?");
+  - **D** (B + esempio completo di un altro campo, il contratto d'affitto): **6 su 7**; resta "Chi li controlla?".
+    3,7–8,3 s a chiamata (media ≈ 6,3 s). Temperatura 0: due giri identici.
+
+**Scoperte**:
+- Il 7B copia alla lettera un esempio-schema nel prompt; un esempio completo e fuori campo funziona meglio.
+- Senza "non inventare domande" il 7B divide in aspetti anche le domande singole.
+- **Sovrapposizione di argomenti** (vista alla chiusura): le domande della prova hanno testo diverso da `casi.py`,
+  ma "scale portatili / chi li controlla" ha l'argomento di **M04** parte 2, "uscita di emergenza" quello di
+  **E15-u** (singola del criterio 2), "formazione dei lavoratori" quello di **D05**. Il testo di M01–M12 non è stato
+  guardato e su M04 il prompt D non cambia nulla; il commento sopra `PROMPT_SISTEMA` e il messaggio di `9ac961d`
+  dicono però "fuori da M01–M12 e da casi.py": da correggere e da citare nella misura.
+
+**Ruling** (ledger): test in più rispetto al brief; prova a mano estesa da 3 a 7 domande e prompt da A a D.
+
+**Resta**: Task 3 (`cerca_normativa`), 4 (valutazione), 5 (misura e decisione); correzione del commento.
+
+## Quarantacinquesima sessione (15/12): piano delle domande doppie approvato, Task 1 (12 domande doppie)
+
+**Novità della repo**: su `main` (ora `e0d904e`, il `main` locale è ancora a `b36fdc7`) sono unite tre PR nuove:
+**#20** (Federica, `agent/integrazione`: rapporto di valutazione, README, 7 casi del 15/12; il rapporto vero è ora
+`docs/rapporto_valutazione.md` su `main`), **#21** (restyling dell'interfaccia, logo FDG), **#22** (rinomina delle
+conversazioni). Nessuna tocca `retrieval/`, `docs/contratti.md`, `mcp_server/`, il Compose o `.env.example`: il
+branch `retrieval/domande-doppie` non ha conflitti. Nessuna PR aperta; issue #8 ancora aperta.
+
+**Fatto**:
+- **Piano delle domande doppie approvato** da Diego ("sì, approvo il piano"); executing-plans in sessione, ledger
+  `.superpowers/sdd/2026-12-15-domande-doppie-piano/progress.md` (pre-flight: interfacce tra i Task coerenti).
+- **Task 1 completo** (`8062a30`): `CasoDoppio` e `CASI_DOPPI` (M01–M12) in fondo a `retrieval/valutazione/casi.py`,
+  tre test in `test_valutazione_casi.py`. Domande approvate da Diego **prima** di leggere i frammenti ("approvo
+  continua"), attesi per parte fissati leggendo il testo con `crea_frammenti` (non con la ricerca) e approvati
+  ("approvo gli attesi, continua"). Varietà: M01–M04 due "?" indipendenti (M04 con tre parti), M05–M08 una frase
+  con "e chi / e quali / e quando / e come", M09–M12 seconda parte dipendente. Argomenti nuovi (illuminazione,
+  ATEX, lavori sotto tensione, telelavoro, notifica preliminare, scale portatili, parapetti, progettisti e
+  fabbricanti, sanzioni dei lavoratori, vigilanza, spogliatoi e refettorio, segnali gestuali, campi
+  elettromagnetici, agenti biologici, tesserino in appalto, linee elettriche). Test visti fallire (ImportError),
+  poi verdi; prova di mutazione (`art181_c20` → il test lo segnala). Suite **489 passed, 5 skipped**.
+
+**Scoperte**:
+- **M12, seconda parte** ("a che distanza minima?"): l'unico frammento che dà i numeri è una **tabella**
+  (`allIX_p2`); `art83_c1` e `art117_c2` rimandano alla tabella senza numeri. Atteso severo ma uguale per la base
+  e per la divisione.
+- Le sanzioni dei lavoratori (`art59_c1_b`) sono atteso sia di M06 sia di M11 (casi diversi, nessun problema).
+- Script di lettura nello scratchpad (non versionati): `leggi_frammenti.py` (testo per prefisso), `inizi.py`
+  (inizio di ogni paragrafo di un allegato), `cerca_parole.py` (id dei frammenti con tutte le regex date).
+
+**Decisioni di Diego**: piano approvato; 12 domande approvate; attesi approvati. Nessun Ruling nel ledger.
+
+**Resta**: Task 2–5 del piano (divisione, `cerca_normativa`, valutazione, misure e decisione), revisione finale,
+PR solo con il sì di Diego.
+
+## Quarantaquattresima sessione (15/12): PR #18 e #19 unite, design e piano delle domande doppie
+
+**Novità della repo**: Federica ha 5 commit nuovi su `agent/integrazione` (15/12 16:35, senza PR): README radice,
+`docs/rapporto_valutazione.md` quasi completo (casi del 15/12, modello, parametri, più di 20 limiti, §6.3 con gli
+esiti vuoti) e i risultati dei casi. Nel rapporto scrive che il codice dell'agente è **congelato**.
+`agent/tempi-e-scadenze` è già contenuto in `main`.
+
+**Fatto**:
+- **PR #18** (riscrittura della query, spenta) aperta e **unita** (`a59a987`). Dentro c'è anche la **prova delle
+  domande doppie** (`18105ca`): `retrieval/valutazione/domande_doppie_ricerca.py` e `domande_doppie_agente.py`,
+  risultati `2026-12-15-domande-doppie-*.json`, §8.4 di `valutazione-ricerca.md`, una riga nel §9 e il README. La
+  ricerca diretta è stata rieseguita per salvarne l'output: stessi numeri del 15/12 (1 doppia su 3 coperta). Le
+  risposte dell'agente salvate hanno ancora l'avvertenza: immagine del container delle 09:29, prima delle PR #16/#17.
+- **PR #19** (`docs/requisiti.md`, righe 13, 24, 25, 31, 60 spuntate) **unita** (`b36fdc7`). Verifica dentro il
+  container `mcp_server`: ricerca, filtri per titolo e allegato, `FILTRO_NON_VALIDO`, `NESSUN_RISULTATO`.
+- Ledger `.superpowers/sdd/2026-12-15-riscrittura-query-piano/` cancellato.
+- **Domande doppie**: brainstorming, design (`57b8cda`, `retrieval/docs/2026-12-15-domande-doppie-design.md`) e piano
+  (`98c9326`, `...-domande-doppie-piano.md`, 5 Task) sul branch nuovo `retrieval/domande-doppie` (da `main`
+  `b36fdc7`, solo locale).
+
+**Scoperte**:
+- `mcp_server` legge tutto `.env` (`env_file: .env`): vede già `LLM_BASE_URL` e `LLM_MODEL`. Una chiamata al modello
+  dentro `cerca_normativa` si può accendere nella demo **senza** toccare il Compose (la riscrittura usava variabili
+  sue per scelta).
+- Nel container "ricetta della carbonara" e una stringa senza senso passano la soglia 0,35 (5 risultati): già noto
+  (§5, fuori tema 0,33–0,41), nella demo li rifiuta l'agente.
+- `agent/domande.py` (`testo_domanda`): se l'ultima domanda ha meno di 4 parole l'agente passa la precedente più
+  l'ultima. Con la divisione potrebbe sembrare una domanda doppia (rischio nel design).
+
+**Decisioni di Diego**:
+- niente righe nel rapporto di valutazione e **niente messaggio a Federica** ("andiamo noi avanti");
+- il branch di Federica non si tocca;
+- domande doppie: **il modello giudica ogni domanda** (approccio A; scartati B "filtro a regole + modello" e C "solo
+  regole", che non completa "Ogni quanto?");
+- **al massimo k risultati** (non k per parte: contratto, 10–40 s di lettura in più per il 7B su CPU, contesto 8192);
+- **criterio** fissato prima: copertura delle 12 doppie entro i primi 3 almeno +2; sulle singole al massimo 1 caso in
+  meno nei primi 5 e MRR non peggiore del valore di un caso, su ogni misura; tempo al massimo ~10 s in più;
+- design approvato ("sì, approvo il design"). **Piano scritto, non ancora approvato.**
+
+**Scelte di Claude nel design** (presentate a Diego): con una domanda doppia si cercano solo le parti (non la
+domanda intera); scelta strettamente a turno poi ordine per punteggio (contratto §1 invariato); al massimo 3 parti;
+interruttore facoltativo `RETRIEVAL_DIVIDI_DOMANDE=0`; `max_tokens` ~150 e timeout ~20 s; divisione non usata con
+reranker o riscrittura accesi. Nel piano: nella misura la lista resta nell'ordine dei turni, così i primi k sono quelli
+che riceverebbe l'agente.
+
+**Resta**: approvazione del piano, poi Task 1 (12 domande, due approvazioni di Diego).
+
 ## Quarantatreesima sessione (15/12): revisione finale della riscrittura, prova sulle domande doppie
 
 **Novità della repo**: nessuna (`origin/main` = `49cf6b4`; il `main` locale `b7352f8` è indietro di 4 commit, ma è

@@ -1,0 +1,224 @@
+[
+  {
+    "domanda": "Come devono essere illuminati i luoghi di lavoro? I lavoratori devono pagare qualcosa per le misure di sicurezza?",
+    "secondi": 63.6,
+    "http": 200,
+    "risposta": "I luoghi di lavoro devono disporre di sufficiente luce naturale e dotarsi di illuminazione artificiale adeguata (Allegato IV, 1.10). La luminosità minima è di 500 lux in ambienti generali e 3200 lux nei punti di lavoro (art. 46, comma 1). Le finestre e i lucernari devono evitare un soleggiamento eccessivo considerando il tipo di attività e la natura del luogo di lavoro (Allegato IV, 1.9.2.4). Le misure di sicurezza non possono comportare oneri finanziari per i lavoratori (art. 15, comma 2).\n\n⚠️ **Attenzione:** questi riferimenti non compaiono nei passaggi del D.Lgs. 81/2008 recuperati per questa domanda e non sono stati verificati: art. 46, comma 1.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "Allegato IV",
+        "url": null
+      },
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 15, comma 2",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art15"
+      }
+    ],
+    "strumenti": [
+      {
+        "nome": "cerca_normativa",
+        "argomenti": {
+          "query": "Come devono essere illuminati i luoghi di lavoro? I lavoratori devono pagare qualcosa per le misure di sicurezza?",
+          "k": 3
+        },
+        "esito": "ok",
+        "durata_ms": 8361
+      }
+    ],
+    "errore": null
+  },
+  {
+    "domanda": "Come si classificano le zone dove ci può essere un'atmosfera esplosiva? Che obblighi ha un lavoratore autonomo?",
+    "secondi": 62.0,
+    "http": 200,
+    "risposta": "Le zone dove ci può essere un'atmosfera esplosiva vengono classificate in Zona 1 (probabile formazione occasionalmente), Zona 2 (non probabile durante le normali attività) e altre basandosi sulla permanenza o frequenza della formazione di tale atmosfera. Le aree sono definite in base al sistema di classificazione previsto dall'Allegato XLIX del D.Lgs. 81/2008 (fonte: Allegato XLIX).\n\nUn lavoratore autonomo ha l'obbligo di adeguarsi alle indicazioni fornite dal coordinatore per l'esecuzione dei lavori, ai fini della sicurezza (art. 94, comma 1).\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "Allegato XLIX",
+        "url": null
+      },
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 94, comma 1",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art94"
+      }
+    ],
+    "strumenti": [
+      {
+        "nome": "cerca_normativa",
+        "argomenti": {
+          "query": "Come si classificano le zone dove ci può essere un'atmosfera esplosiva? Che obblighi ha un lavoratore autonomo?",
+          "k": 3
+        },
+        "esito": "ok",
+        "durata_ms": 8786
+      }
+    ],
+    "errore": null
+  },
+  {
+    "domanda": "Chi può fare lavori elettrici sotto tensione? Le norme di sicurezza valgono anche per chi lavora a distanza da casa?",
+    "secondi": 116.7,
+    "http": 200,
+    "risposta": "Per poter eseguire lavori elettrici sotto tensione è necessario che i lavoratori siano riconosciuti come idonei per tale attività secondo le indicazioni della normativa tecnica (art. 82, comma 1, lettera b). Le regole di sicurezza valgono indipendentemente dal luogo del lavoro; chi lavora a distanza da casa deve rispettare le norme generali di sicurezza applicabili ai dipendenti dell'azienda (art. 3, comma 10).\n\nNon sono presenti specifiche normative che differenziano la condizione di un lavoratore eseguendo attività a distanza da casa rispetto al luogo fisico dell'azienda.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 82, comma 1, lettera b)",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art82"
+      },
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 82, comma 1, lettera c)",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art82"
+      },
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 3, comma 10",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art3"
+      }
+    ],
+    "strumenti": [
+      {
+        "nome": "cerca_normativa",
+        "argomenti": {
+          "query": "Chi può fare lavori elettrici sotto tensione? Le norme di sicurezza valgono anche per chi lavora a distanza da casa?",
+          "k": 3
+        },
+        "esito": "ok",
+        "durata_ms": 8880
+      }
+    ],
+    "errore": null
+  },
+  {
+    "domanda": "Quali obblighi hanno i progettisti dei luoghi di lavoro e chi deve garantire che le macchine vendute siano sicure?",
+    "secondi": 59.4,
+    "http": 200,
+    "risposta": "I progettisti dei luoghi e dei posti di lavoro devono rispettare i principi generali di prevenzione al momento delle scelte progettuali (art. 22, comma 1). Il coordinatore per la progettazione deve predisporre un fascicolo contenente le informazioni utili alla prevenzione e protezione dai rischi (art. 91, comma 1, lettera b). Chiunque venda macchine deve attestare che queste siano conformi ai requisiti di sicurezza al momento della consegna (art. 72, comma 1).\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 22, comma 1",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art22"
+      },
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 91, comma 1, lettera b)",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art91"
+      },
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 72, comma 1",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art72"
+      }
+    ],
+    "strumenti": [
+      {
+        "nome": "cerca_normativa",
+        "argomenti": {
+          "query": "Quali obblighi hanno i progettisti dei luoghi di lavoro e chi deve garantire che le macchine vendute siano sicure?",
+          "k": 3
+        },
+        "esito": "ok",
+        "durata_ms": 9132
+      }
+    ],
+    "errore": null
+  },
+  {
+    "domanda": "Quali obblighi ha il datore di lavoro sulla segnaletica di sicurezza e come devono essere fatti i segnali con le mani per guidare le manovre?",
+    "secondi": 67.1,
+    "http": 200,
+    "risposta": "Il datore di lavoro deve fornire mediante la segnaletica di sicurezza le indicazioni relative a situazioni di rischio (art. 163, comma 2). Deve anche informare il rappresentante dei lavoratori e i lavoratori sull'uso della segnaletica di sicurezza (art. 164, comma 1, lettera a)).\n\nPer i segnali con le mani per guidare le manovre, questi devono essere precisi, semplici, ampi, facili da eseguire e comprendere, nettamente distinti e impiegati in modo simmetrico (Allegato XXXII). Il significato deve essere chiaro e comprensibile.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 163, comma 2",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art163"
+      },
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 164, comma 1, lettera a)",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art164"
+      },
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "Allegato XXXII",
+        "url": null
+      }
+    ],
+    "strumenti": [
+      {
+        "nome": "cerca_normativa",
+        "argomenti": {
+          "query": "Quali obblighi ha il datore di lavoro sulla segnaletica di sicurezza e come devono essere fatti i segnali con le mani per guidare le manovre?",
+          "k": 3
+        },
+        "esito": "ok",
+        "durata_ms": 10855
+      }
+    ],
+    "errore": null
+  },
+  {
+    "domanda": "Chi lavora con agenti biologici deve fare la sorveglianza sanitaria? E chi tiene il registro degli esposti?",
+    "secondi": 25.4,
+    "http": 200,
+    "risposta": "Non posso rispondere senza sapere a chi ti riferisci. Indica il nome completo o l'ID del dipendente che lavora con agenti biologici. Grazie!\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [],
+    "strumenti": [],
+    "errore": null
+  },
+  {
+    "domanda": "Quali titoli deve avere il medico competente? Si possono usare come luogo di lavoro i locali sotterranei?",
+    "secondi": 61.5,
+    "http": 200,
+    "risposta": "Non sono riuscito a completare la richiesta con gli strumenti disponibili: riprova riformulando la domanda.\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [],
+    "strumenti": [],
+    "errore": null
+  },
+  {
+    "domanda": "Come devono essere le porte dei locali di lavoro e chi deve valutare i rischi delle radiazioni ottiche artificiali?",
+    "secondi": 51.6,
+    "http": 200,
+    "risposta": "Le porte dei locali di lavoro devono consentire una rapida uscita in caso d'urgenza e essere agevolmente apribili dall'interno (Allegato IV, punti 1.6.1-2). Il rischio delle radiazioni ottiche artificiali deve essere valutato da un esperto qualificato, utilizzando metodologie conformi alle norme internazionali (art. 216, comma 1).\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "Allegato IV",
+        "url": null
+      },
+      {
+        "documento": "D.Lgs. 81/2008",
+        "sezione": "art. 216, comma 1",
+        "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2008-04-09;81~art216"
+      }
+    ],
+    "strumenti": [
+      {
+        "nome": "cerca_normativa",
+        "argomenti": {
+          "query": "Come devono essere le porte dei locali di lavoro e chi deve valutare i rischi delle radiazioni ottiche artificiali?",
+          "k": 3
+        },
+        "esito": "ok",
+        "durata_ms": 8718
+      }
+    ],
+    "errore": null
+  },
+  {
+    "domanda": "Entro quanto tempo va comunicato un infortunio all'INAIL e chi deve sorvegliare i lavori di demolizione?",
+    "secondi": 63.6,
+    "http": 200,
+    "risposta": "{\n\"risultati\": [\n    {\n        \"titolo\": \"III\",\n        \"allegato\": \"VI\",\n        \"numero\": 1,\n        \"testo\": \"Il coordinatore della sicurezza sul lavoro è responsabile dell'organizzazione e del coordinamento delle misure di prevenzione.\"\n    },\n    {\n        \"titolo\": \"IV\",\n        \"allegato\": \"VI\",\n        \"numero\": 1,\n        \"testo\": \"Sono obbligatori i lavori di demolizione eseguiti da persone dotate di competenze appropriate, che siano state formate e certificate.\"\n    }\n]\n}\n\n---\n_Le informazioni fornite hanno solo scopo di supporto e non sostituiscono la consulenza di un professionista della sicurezza sul lavoro._",
+    "fonti": [],
+    "strumenti": [],
+    "errore": null
+  }
+]

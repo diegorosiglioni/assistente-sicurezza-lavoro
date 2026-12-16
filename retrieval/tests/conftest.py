@@ -47,6 +47,11 @@ _VARIABILI_RETRIEVAL = (
     # le due variabili impostate dall'esterno, i test di oggi di test_search.py chiamerebbero il modello.
     "RISCRITTURA_BASE_URL",
     "RISCRITTURA_MODEL",
+    # La divisione delle domande doppie usa le variabili dell'agente (LLM_*), che nei container ci sono già
+    # (design del 2026-12-15 sulle domande doppie): senza toglierle, i test di oggi chiamerebbero LM Studio.
+    "LLM_BASE_URL",
+    "LLM_MODEL",
+    "RETRIEVAL_DIVIDI_DOMANDE",
 )
 
 

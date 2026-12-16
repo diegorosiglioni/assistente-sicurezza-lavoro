@@ -287,3 +287,70 @@ Si comincia dalla 4 del mock (proposta di nuovo il 2026-12-09 e rimandata). A og
   - perché una fusione a turno lascerebbe `punteggio` un coseno, mentre la RRF no;
   - perché le ripetizioni identiche con un modello a temperatura 0 non bastano a dire che il risultato è
     "giusto", e perché serviva il confronto con le metà.
+- **domande doppie: design** (quarantaquattresima sessione):
+  - perché la divisione con le regole sui "?" non basta nei nostri casi, e che cosa sa fare il modello in più;
+  - perché la chiamata al modello dentro `cerca_normativa` si può accendere nella demo senza toccare il Compose
+    (`env_file: .env`);
+  - perché si restituiscono al massimo k risultati e non k per parte (contratto, token da leggere per il 7B su CPU);
+  - come funziona la scelta a turno con k=3 e due parti, e perché dopo si riordina per punteggio;
+  - perché con una domanda doppia non si cerca anche la domanda intera;
+  - perché nella misura la lista resta nell'ordine dei turni e non per punteggio;
+  - perché il criterio si fissa prima della misura e perché le 12 domande si scrivono prima di leggere i frammenti;
+  - quale rischio porta `testo_domanda` dell'agente (domanda precedente più una corta) alla divisione.
+- **domande doppie: le 12 domande e gli attesi** (quarantacinquesima sessione):
+  - perché le domande si approvano prima di leggere i frammenti e gli attesi dopo, in due momenti separati;
+  - perché nelle domande dipendenti (M09–M12) la seconda parte punta a un articolo diverso dalla prima;
+  - che cosa vuol dire "copertura" di una domanda doppia e perché si conta entro 3;
+  - perché `art83_c1` non è atteso per "a che distanza minima?" e che effetto ha sulla misura un atteso che è una
+    tabella;
+  - a che cosa serve la prova di mutazione su un atteso scritto male, e che cosa proverebbe se il test non fallisse.
+- **domande doppie: `divisione.py` e il prompt** (quarantaseiesima sessione):
+  - perché `max_tokens` piccolo e timeout breve sono una difesa contro il 7B che deraglia, e che cosa succede alla
+    ricerca se scattano;
+  - perché "doppia: true" con una parte sola, o con parti uguali alla domanda, si tratta come domanda singola;
+  - perché `doppia: "sì"` (stringa) è un errore e non si interpreta come vero;
+  - perché un modulo autonomo e non una funzione HTTP in comune con `riscrittura.py`;
+  - che cosa è andato storto con le versioni A, B e C del prompt, e perché l'esempio di D è di un altro campo;
+  - perché scegliere il prompt su poche domande è rischioso, e che effetto può avere la sovrapposizione di
+    argomenti con M04, E15-u e D05 sulla misura;
+  - che cosa dimostra una prova di mutazione sul controllo "almeno 2 parti".
+- **domande doppie: `cerca_normativa` e la valutazione** (quarantasettesima sessione):
+  - perché la divisione si chiama DOPO i controlli di parametri e filtri, e che cosa costerebbe il contrario;
+  - perché si ordina per punteggio dopo la scelta a turno e non prima, e perché `sorted` deve essere stabile;
+  - con `[[a, b], [a, c]]` e k=2, che cosa sceglie `_scegli_a_turno` e perché la seconda parte resta senza un
+    frammento solo suo;
+  - perché la divisione non si usa con reranker o riscrittura accesi;
+  - perché un guasto della divisione in `cerca_normativa` è un ripiego, mentre nella misura ferma tutto;
+  - perché `ricerca_doppie` restituisce i risultati nell'ordine dei turni e non per punteggio, e che cosa ha
+    obbligato a cambiare `punteggio_max` in `misura_caso`;
+  - perché la misura senza soglia è "prudente" per la copertura delle domande doppie;
+  - perché nei test la domanda finta non contiene parole dell'embedding finto, e che cosa proverebbe un test che
+    passa anche senza la divisione;
+  - perché dopo un `docker compose up --build` la divisione sarebbe accesa senza toccare `.env`, e come si spegne.
+- **domande doppie: misura, criterio e regola** (quarantottesima sessione):
+  - perché un MRR che scende di 0,104 su 12 casi supera la soglia "un caso", e quanto vale un caso su 12 e su 30;
+  - perché il 7B completa "e quando serve?" ma non "Ogni quanto?" scritto come frase a sé, e che cosa cerca
+    Qdrant con "Ogni quanto?";
+  - perché non si ritocca il prompt guardando gli errori delle domande di misura (misura contaminata);
+  - la regola delle parti incomplete in una frase: quali tre segni e perché proprio 4 parole;
+  - perché per una parte incompleta si cerca con la domanda intera invece di scartare la divisione, e che danno
+    massimo può fare;
+  - perché "E se sono stranieri?" (P05) è una prova di generalizzazione della regola;
+  - perché il criterio sulle domande vecchie è "necessario ma non sufficiente".
+- **regola sulle parti incomplete e misura** (quarantanovesima sessione):
+  - perché `_completa` va applicata **dopo** `_pulisci` e che cosa succederebbe invertendo l'ordine;
+  - perché una prima lettera minuscola si controlla con `testo[:1].islower()` e che cosa succede con «, una cifra o
+    "è";
+  - perché la regola non ha cambiato nulla sulle 12 doppie vecchie ma ha riportato la forma agente a 0,688;
+  - perché il +3 sulle 8 doppie nuove non è "merito della regola" da sola;
+  - che cosa vuol dire un margine di 0,002 sulla soglia delle estese, e perché un 7B a `temperature` 0 può
+    comunque cambiare una parte;
+  - perché S06 ("Cosa deve garantire il modello di organizzazione") sfugge alla regola;
+  - a che cosa serve `--suffisso` e perché le basi vecchie non si sono rimisurate;
+  - come un test controlla che le 23 domande siano copiate alla lettera dal design.
+- **domande doppie sul sistema vero** (cinquantesima sessione):
+  - perché "Quali sanzioni rischia se non li rispetta?" sfugge alla regola e che cosa trova da sola;
+  - perché la prova sul sistema vero è un'osservazione e non un criterio, e perché la decisione resta "accesa";
+  - perché in 3 domande doppie su 9 la divisione non serve a niente (l'agente non chiama `cerca_normativa`);
+  - come si mostra in demo che la divisione funziona (log "parti usate", M08 accesa contro spenta);
+  - che cosa costa in tempo la divisione anche su una domanda singola, e perché.

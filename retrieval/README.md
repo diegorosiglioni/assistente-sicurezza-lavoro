@@ -25,11 +25,13 @@ retrieval/
 ├── search.py              cerca_normativa(query, titolo, allegato, k) -> dict  (embedding + Qdrant)
 ├── rerank.py              riordina: voti del reranker da llama-server (esperimento, spento)
 ├── riscrittura.py         riscrivi: 0-3 query con il lessico del decreto da LM Studio (esperimento, spento)
+├── divisione.py           dividi: le 2-3 parti di una domanda doppia da LM Studio (accesa)
 ├── valutazione/
 │   ├── casi.py            i 31 casi fissi della valutazione della ricerca (domande e frammenti attesi)
 │   ├── valuta.py          misura la ricerca sui casi e scrive una tabella Markdown (--etichetta base)
 │   ├── query_reali.py     chiede all'agente vero le domande utente e misura le query che passa alla ricerca
 │   ├── domande_doppie_*.py prova osservativa sulle domande doppie (ricerca diretta e agente), §8.4
+│   ├── doppie.py          copertura delle 12 domande doppie (--etichetta base|doppie) e giudizi sulle singole
 │   └── risultati/         un file per misura (AAAA-MM-GG-<etichetta>.md), mai sovrascritto
 └── tests/                 test pytest (conftest.py azzera le variabili del retrieval prima di ogni test)
 ```
@@ -94,6 +96,8 @@ imprevisti in `SERVIZIO_NON_DISPONIBILE`.
 | `RETRIEVAL_SOGLIA_PUNTEGGIO` | punteggio minimo per restituire un passaggio; se non è un numero si usa il predefinito | `0.35` (definitiva: vedi sotto) |
 | `RERANK_BASE_URL` | indirizzo di `llama-server` con il reranker (es. `http://127.0.0.1:8081/v1`): se c'è, i candidati vengono riordinati, vedi "Reranker (esperimento)" | nessuno: **reranker spento** (anche vuota o di soli spazi) |
 | `RISCRITTURA_BASE_URL`, `RISCRITTURA_MODEL` | LM Studio e modello di chat che riscrive la domanda: se ci sono **tutte e due**, si cerca anche con le query riscritte, vedi "Riscrittura della query (esperimento)" | nessuno: **riscrittura spenta** (anche se ne manca una) |
+| `LLM_BASE_URL`, `LLM_MODEL` | le variabili dell'**agente** (già in `.env`): se ci sono tutte e due, le domande doppie si dividono, vedi "Domande doppie" | nessuno: **divisione spenta** (anche se ne manca una) |
+| `RETRIEVAL_DIVIDI_DOMANDE` | interruttore della divisione: `0` la spegne anche con le `LLM_*` impostate | nessuno: accesa (se ci sono le `LLM_*`) |
 
 La soglia 0,35 viene da una prova su 9 frammenti (design §7). Ricontrollata su tutto il decreto (§7.1): nessuna
 soglia separa le domande pertinenti da quelle fuori tema ("quanti giorni di ferie spettano?" arriva a 0,50,
@@ -239,6 +243,61 @@ vero" e le due della riscrittura:
 Stessi 31 casi di `base`, 50 candidati per query, fusi, **senza soglia**; nel file la riga `punteggio` dice "RRF
 normalizzato (domanda + query riscritte)". Nella misura **non c'è ripiego**: se la riscrittura non riesce la misura
 si ferma dicendo il caso (ripiegare vorrebbe dire misurare `base` chiamandola "riscrittura").
+
+## Domande doppie
+
+Design: [`docs/2026-12-15-domande-doppie-design.md`](docs/2026-12-15-domande-doppie-design.md); piano:
+[`docs/2026-12-15-domande-doppie-piano.md`](docs/2026-12-15-domande-doppie-piano.md). **Accesa** (decisione del
+16/12): ha passato il criterio fissato prima della misura (copertura delle domande doppie, domande singole non
+peggiori, tempo), sulle domande nuove e su quelle vecchie, con un margine stretto sulle 30 estese e ~5–9 s in più a
+ricerca. Numeri e casi che cambiano in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §8.5.
+**Limite noto**: una parte che si riferisce alla prima con un pronome ("Quali sanzioni rischia se non **li**
+rispetta?") ha abbastanza parole per passare la regola e si cerca senza il suo soggetto (domanda del preposto: l'art.
+56 sparisce, §8.5).
+
+**Il problema** ([`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md), §8.4). Con una domanda che ne
+contiene due ("chi deve fare X e ogni quanto?") una sola ricerca trova gli articoli di **tutte e due** le parti tra
+i primi 5 solo in 1 caso su 3: la parte con i coseni più alti prende tutti i posti.
+
+**Cosa fa.** Il modello dell'agente (LM Studio, `temperature` 0, risposta in JSON con schema, al massimo 150 token e
+20 s) dice se la domanda è doppia e, se sì, la riscrive come 2–3 domande **complete** ("Ogni quanto?" diventa
+"Ogni quanto va fatta la formazione?"), in [`divisione.py`](divisione.py).
+
+**Regola sulle parti incomplete** (design
+[`docs/2026-12-15-domande-doppie-regola-design.md`](docs/2026-12-15-domande-doppie-regola-design.md)). Il 7B non
+sempre completa le parti: una parte con **meno di 4 parole**, che **comincia con la minuscola** o che **finisce con
+":"** si cerca con la **domanda intera** al suo posto (`parte_incompleta`, nel codice e non nel prompt). Esempio:
+"Le macchine dell'officina vanno controllate? Ogni quanto?" → ricerche "Le macchine dell'officina vanno
+controllate?" e la domanda intera (non "Ogni quanto?"). Se così restano meno di 2 ricerche diverse, si fa la
+ricerca di oggi.
+
+Poi `cerca_normativa`:
+
+1. fa una ricerca per **parte** (la domanda intera si cerca solo al posto di una parte incompleta), `k`
+   candidati per lista, con lo stesso filtro `titolo`/`allegato` per tutte e un solo embedding per tutte le parti;
+2. applica la soglia al coseno di ogni lista; se **tutte** sono vuote, `NESSUN_RISULTATO` come oggi (una parte
+   senza risultati lascia i posti alle altre);
+3. sceglie i `k` risultati **a turno** (`_scegli_a_turno`): il 1° di ogni parte, poi il 2° di ogni parte, e così
+   via; un frammento già preso si salta. Con `k=3` e 2 parti: 2 posti alla prima e 1 alla seconda;
+4. li ordina per `punteggio` decrescente: `punteggio` resta il **coseno** e il contratto non cambia (al massimo
+   `k` risultati, ordinati dal più alto, `query` = la domanda ricevuta).
+
+Domanda singola, oppure divisione non riuscita (modello spento, timeout, risposta non valida): la ricerca di
+sempre con la domanda intera; il guasto si scrive nel log (`divisione non riuscita, si cerca con la domanda
+intera`), mai un errore all'agente. Le parti usate si scrivono nel log (`parti usate: [...]`). I controlli di
+parametri e filtri vengono **prima**: un errore del contratto non costa secondi di modello.
+
+**Quando è accesa.** Se `LLM_BASE_URL` e `LLM_MODEL` sono impostate e `RETRIEVAL_DIVIDI_DOMANDE` non vale `0`, con
+reranker e riscrittura spenti (esperimenti separati, misurati uno per volta). Nei container le `LLM_*` ci sono già
+(`mcp_server` legge tutto `.env`): dopo un `docker compose up --build` con questo codice è **accesa**. Per
+spegnerla senza toccare il codice:
+
+```bash
+# in .env, poi docker compose up -d mcp_server
+RETRIEVAL_DIVIDI_DOMANDE=0
+```
+
+Nei test è sempre spenta (`conftest.py` toglie le tre variabili): i test sostituiscono `divisione.dividi`.
 
 ## Ingestion
 
@@ -599,10 +658,11 @@ vuota) non si misurano: la tabella dice perché.
 
 Limiti: il modello non risponde sempre allo stesso modo, quindi **una passata è un campione**, non una certezza.
 L'agente riceve solo i primi `k` risultati con coseno sopra la soglia (0,35), mentre qui si misura senza soglia:
-"Punteggio max" è il punteggio del **primo** risultato, non dell'atteso. Se è sotto la soglia l'agente non ha
-ricevuto niente (esito `vuoto`); un atteso nei primi 5 ma con coseno sotto la soglia non gli sarebbe arrivato, e
-questa tabella non lo mostra (vale anche per "entro il k" e per i passi). Con `--casi estesi` il riepilogo "Forma
-agente" dà 0 su 30: i casi estesi non hanno la forma agente, quella riga non ha significato. Solo domande a un turno.
+"Punteggio max" è il punteggio più alto tra i risultati (con `base`, `reranker` e `riscrittura` quello del
+**primo**), non dell'atteso. Se è sotto la soglia l'agente non ha ricevuto niente (esito `vuoto`); un atteso nei
+primi 5 ma con coseno sotto la soglia non gli sarebbe arrivato, e questa tabella non lo mostra (vale anche per
+"entro il k" e per i passi). Con `--casi estesi` il riepilogo "Forma agente" dà 0 su 30: i casi estesi non hanno
+la forma agente, quella riga non ha significato. Solo domande a un turno.
 
 ### Domande doppie (`valutazione/domande_doppie_ricerca.py`, `domande_doppie_agente.py`)
 
@@ -610,6 +670,59 @@ Prova osservativa del 15/12, senza criterio fissato prima: 3 domande che ne cont
 `cerca_normativa` (domanda intera e metà) e mandate all'agente vero. Risultati in `valutazione/risultati/` e
 commento in [`docs/valutazione-ricerca.md`](docs/valutazione-ricerca.md) §8.4: la domanda intera copre le due
 parti in 1 caso su 3. Uso nella docstring di ciascuno script.
+
+### Misura della divisione delle domande doppie (`valutazione/doppie.py`, etichetta `doppie`)
+
+Criterio fissato **prima** della misura nel design
+([`docs/2026-12-15-domande-doppie-design.md`](docs/2026-12-15-domande-doppie-design.md), "Misura e criterio"). Con
+Qdrant e LM Studio accesi (embedding **e** modello di chat), le 4 variabili di "Prova sul sistema vero" e le due
+dell'agente:
+
+```bash
+export LLM_BASE_URL="http://127.0.0.1:1234/v1"
+export LLM_MODEL="qwen2.5-7b-instruct-1m"
+
+# 1. copertura delle 12 domande doppie (CASI_DOPPI): ricerca di oggi e divisione
+.venv/Scripts/python -m retrieval.valutazione.doppie --etichetta base
+.venv/Scripts/python -m retrieval.valutazione.doppie --etichetta doppie
+# 2. domande singole: i 31 casi fissi e le 30 estese con la divisione accesa
+.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta doppie
+#    (le 30 estese si rileggono dalla raccolta già salvata, senza richiamare l'agente)
+.venv/Scripts/python -m retrieval.valutazione.query_reali --nome estesi --casi estesi --etichetta doppie \
+    --da-file retrieval/valutazione/risultati/2026-12-15-query-reali-estesi.json
+# 3. quante delle 42 singole in forma utente il modello giudica doppie (informazione, non criterio)
+.venv/Scripts/python -m retrieval.valutazione.doppie --giudizi
+```
+
+**Regola sulle parti incomplete** (design
+[`docs/2026-12-15-domande-doppie-regola-design.md`](docs/2026-12-15-domande-doppie-regola-design.md), criterio
+doppio). Decidono le **23 domande nuove** congelate nel design (`CASI_DOPPI_NUOVI` P01–P08, `CASI_SINGOLI_NUOVI`
+S01–S15 in `casi.py`); le vecchie si rimisurano con la regola. `--suffisso` (in `valuta.py` e `doppie.py`) aggiunge
+un pezzo al nome del file, per rifare una misura lo stesso giorno senza sovrascrivere la prima.
+
+```bash
+# domande nuove: copertura delle 8 doppie e posizioni delle 15 singole, poi i giudizi sulle 15 singole
+.venv/Scripts/python -m retrieval.valutazione.doppie --gruppo nuove --etichetta base
+.venv/Scripts/python -m retrieval.valutazione.doppie --gruppo nuove --etichetta doppie
+.venv/Scripts/python -m retrieval.valutazione.doppie --gruppo nuove --giudizi
+# domande vecchie con la regola (le basi non cambiano: la regola non tocca la ricerca di oggi)
+.venv/Scripts/python -m retrieval.valutazione.doppie --etichetta doppie --suffisso regola
+.venv/Scripts/python -m retrieval.valutazione.valuta --etichetta doppie --suffisso regola
+.venv/Scripts/python -m retrieval.valutazione.query_reali --nome estesi-regola --casi estesi --etichetta doppie \
+    --da-file retrieval/valutazione/risultati/2026-12-15-query-reali-estesi.json
+.venv/Scripts/python -m retrieval.valutazione.doppie --giudizi --suffisso regola
+```
+
+- **Copertura** (`AAAA-MM-GG-copertura-<etichetta>.md`): per ogni domanda doppia la posizione del primo atteso di
+  **ogni parte** tra i 50 risultati; coperta se ogni parte ha un atteso entro 3 (il `k` dell'agente), si riporta
+  anche entro 5. Criterio 1: `doppie` almeno +2 coperte rispetto a `base`.
+- **Etichetta `doppie`** di `valuta.py` (e quindi di `query_reali.py`): `ricerca_doppie` divide la domanda con il
+  modello, fa una ricerca per parte e restituisce i risultati **nell'ordine dei turni**, così i primi `k` sono
+  quelli che l'agente riceverebbe. Domanda singola: la ricerca di oggi. **Nessun ripiego**: se la divisione non
+  riesce la misura si ferma dicendo il caso. Niente soglia, come le altre etichette: in `cerca_normativa` una
+  parte con tutti i coseni sotto 0,35 lascerebbe i suoi turni alle altre, qui no (misura prudente).
+- **Giudizi** (`AAAA-MM-GG-giudizi-singole.md`): per ogni singola le parti date dal modello (`—` = singola) e i
+  secondi per chiamata.
 
 ## Metadati minimi per frammento (traccia §2.2)
 

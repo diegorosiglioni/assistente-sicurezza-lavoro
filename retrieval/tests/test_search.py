@@ -6,7 +6,7 @@ import pytest
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams
 
-from retrieval import rerank, riscrittura, search
+from retrieval import divisione, rerank, riscrittura, search
 from retrieval.configurazione import ErroreConfigurazione
 from retrieval.embedding import ErroreEmbedding
 from retrieval.ingest.index import indicizza
@@ -595,3 +595,187 @@ def test_riscrittura_con_il_reranker(monkeypatch):
     assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [
         ("art37_c1", 0.9), ("allVI_p1", 0.5), ("art73_c4", 0.1),
     ]
+
+
+# --- Domande doppie: una ricerca per parte e scelta a turno (design del 2026-12-15) -------------------
+# Il modello vero non serve: divisione.dividi è sostituita da una funzione che restituisce parti scelte dal test.
+# Coseni calcolati a mano (vettori [formazione, attrezzature, rumore, valori, 0.1]):
+#   "formazione"      → art37_c1 1,0; art73_c4 √(1,01/2,01) = 0,71; gli altri 0,01;
+#   "rumore"          → art190_c1 1,0; gli altri 0,01;
+#   "rumore valori"   → art190_c1 e allXLIII-ter_p1 1,01/(√2,01·√1,01) = 0,71; gli altri 0,01;
+#   "parola estranea" → tutti 0,10 (sotto la soglia 0,35).
+# DOMANDA_DOPPIA non contiene nessuna delle parole finte: cercata intera darebbe NESSUN_RISULTATO, quindi un
+# test che trova risultati prova che si è cercato con le parti.
+DOMANDA_DOPPIA = "domanda doppia di prova"
+
+
+def _divisione_finta(monkeypatch, parti: list[str] | Exception) -> list[str]:
+    """Accende la divisione con parti (o un errore) scelte dal test; restituisce le domande ricevute."""
+    monkeypatch.setenv("LLM_BASE_URL", "http://lm-finto:1234/v1")
+    monkeypatch.setenv("LLM_MODEL", "modello-finto")
+    domande = []
+
+    def dividi_finta(domanda):
+        domande.append(domanda)
+        if isinstance(parti, Exception):
+            raise parti
+        return list(parti)
+
+    monkeypatch.setattr(divisione, "dividi", dividi_finta)
+    return domande
+
+
+def _frammenti(*ids: str) -> list[dict]:
+    """Risultati minimi per _scegli_a_turno: basta l'id."""
+    return [{"id": i} for i in ids]
+
+
+def test_a_turno_alterna_le_liste():
+    a, b, c = _frammenti("a", "b", "c")
+    x, y = _frammenti("x", "y")
+    assert search._scegli_a_turno([[a, b, c], [x, y]], 4) == [a, x, b, y]
+
+
+def test_a_turno_salta_i_doppioni():
+    # a è il 1° di tutte e due le liste: compare una volta sola e al suo posto entra il successivo del turno.
+    a, b, c = _frammenti("a", "b", "c")
+    assert search._scegli_a_turno([[a, b], [a, c]], 3) == [a, b, c]
+
+
+def test_a_turno_lista_finita():
+    a, x, y, z = _frammenti("a", "x", "y", "z")
+    assert search._scegli_a_turno([[a], [x, y, z]], 3) == [a, x, y]
+    assert search._scegli_a_turno([[], [x]], 3) == [x]
+
+
+def test_a_turno_non_cambia_le_liste():
+    prima, seconda = _frammenti("a", "b"), _frammenti("a", "c")
+    search._scegli_a_turno([prima, seconda], 1)
+    assert prima == _frammenti("a", "b") and seconda == _frammenti("a", "c")
+
+
+def test_divisione_spenta_non_chiama_il_modello(monkeypatch):
+    # Variabili LLM_* assenti (le toglie conftest.py): la ricerca di oggi, il modello non si chiama.
+    domande = []
+    monkeypatch.setattr(divisione, "dividi", lambda domanda: domande.append(domanda) or ["formazione", "rumore"])
+    r = cerca_normativa("formazione")
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
+    assert domande == []
+
+
+def test_divisione_con_interruttore_a_zero(monkeypatch):
+    # LLM_* impostate ma RETRIEVAL_DIVIDI_DOMANDE=0: spenta (per la demo, senza cambiare codice).
+    domande = _divisione_finta(monkeypatch, ["formazione", "rumore"])
+    monkeypatch.setenv("RETRIEVAL_DIVIDI_DOMANDE", "0")
+    r = cerca_normativa("formazione")
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
+    assert domande == []
+
+
+def test_domanda_doppia_una_ricerca_per_parte(monkeypatch):
+    # k=2: un posto per parte (il 1° di "formazione" e il 1° di "rumore"); punteggi = coseni delle parti.
+    domande = _divisione_finta(monkeypatch, ["formazione", "rumore"])
+    r = cerca_normativa(DOMANDA_DOPPIA, k=2)
+    assert r["errore"] is None
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art190_c1", 1.0)]
+    assert set(r["risultati"][0]) == CAMPI
+    assert r["query"] == DOMANDA_DOPPIA  # il risultato riporta la domanda ricevuta, non le parti
+    assert domande == [DOMANDA_DOPPIA]
+
+
+def test_domanda_doppia_ordinata_per_punteggio(monkeypatch):
+    # A turno: 1° di "rumore valori" (0,71), 1° di "formazione" (1,0), 2° di "rumore valori" (0,71).
+    # Il contratto vuole i risultati dal punteggio più alto: art37_c1 passa davanti.
+    _divisione_finta(monkeypatch, ["rumore valori", "formazione"])
+    risultati = cerca_normativa(DOMANDA_DOPPIA, k=3)["risultati"]
+    assert [x["punteggio"] for x in risultati] == [1.0, 0.71, 0.71]
+    assert risultati[0]["id"] == "art37_c1"
+    assert {x["id"] for x in risultati[1:]} == {"art190_c1", "allXLIII-ter_p1"}
+
+
+def test_parte_senza_risultati(monkeypatch):
+    # "parola estranea" non ha nulla sopra la soglia: i posti vanno all'altra parte, nessun NESSUN_RISULTATO.
+    _divisione_finta(monkeypatch, ["formazione", "parola estranea"])
+    r = cerca_normativa(DOMANDA_DOPPIA, k=2)
+    assert r["errore"] is None
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
+
+
+def test_stesso_frammento_in_cima_a_due_parti(monkeypatch):
+    # Review Focus 3, attraverso cerca_normativa: le due parti contengono "formazione" e nessun'altra parola finta,
+    # quindi hanno lo stesso vettore e le stesse liste (art37_c1 1,0; art73_c4 0,71). art37_c1 compare una volta
+    # sola e al suo posto entra il successivo (art73_c4), non un doppione.
+    _divisione_finta(monkeypatch, ["formazione", "formazione e obblighi"])
+    r = cerca_normativa(DOMANDA_DOPPIA, k=2)
+    assert r["errore"] is None
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
+
+
+def test_divisione_tutte_le_parti_senza_risultati(monkeypatch):
+    # Nessuna parte sopra la soglia: NESSUN_RISULTATO come oggi, con il massimo tra le liste (0,10).
+    _divisione_finta(monkeypatch, ["parola estranea", "altra estranea"])
+    e = cerca_normativa(DOMANDA_DOPPIA)["errore"]
+    assert e["codice"] == "NESSUN_RISULTATO" and "0.10 < soglia 0.35" in e["messaggio"]
+
+
+def test_divisione_singola_ricerca_di_oggi(monkeypatch):
+    # dividi → []: domanda singola, la ricerca di oggi con lo stesso k.
+    domande = _divisione_finta(monkeypatch, [])
+    k_ricevuti = _spia_su_cerca(monkeypatch)
+    r = cerca_normativa("formazione")
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
+    assert k_ricevuti == [5]
+    assert domande == ["formazione"]
+
+
+@pytest.mark.parametrize("guasto", [divisione.ErroreDivisione("x"), ErroreConfigurazione("y"), RuntimeError("z")],
+                         ids=["divisione", "configurazione", "imprevisto"])
+def test_divisione_guasta_ripiego(monkeypatch, caplog, guasto):
+    # Mai un errore verso l'agente per colpa della divisione: si cerca con la domanda intera, e lo si scrive nel
+    # log.
+    _divisione_finta(monkeypatch, guasto)
+    with caplog.at_level(logging.WARNING, logger="retrieval.search"):
+        r = cerca_normativa("formazione")
+    assert r["errore"] is None
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0), ("art73_c4", 0.71)]
+    avvisi = [x for x in caplog.records if x.levelno == logging.WARNING]
+    assert len(avvisi) == 1 and "divisione non riuscita" in avvisi[0].getMessage()
+
+
+def test_divisione_parti_nel_log(monkeypatch, caplog):
+    _divisione_finta(monkeypatch, ["formazione", "rumore"])
+    with caplog.at_level(logging.INFO, logger="retrieval.search"):
+        cerca_normativa(DOMANDA_DOPPIA)
+    assert any("formazione" in x.getMessage() and "rumore" in x.getMessage() for x in caplog.records)
+
+
+@pytest.mark.parametrize("argomenti,codice", [({"titolo": "XXX"}, "FILTRO_NON_VALIDO"),
+                                              ({"k": 0}, "PARAMETRI_NON_VALIDI")])
+def test_parametri_non_validi_senza_chiamare_il_modello(monkeypatch, argomenti, codice):
+    # I controlli vengono PRIMA della divisione: un errore del contratto non costa secondi di modello.
+    domande = _divisione_finta(monkeypatch, ["formazione", "rumore"])
+    assert cerca_normativa(DOMANDA_DOPPIA, **argomenti)["errore"]["codice"] == codice
+    assert domande == []
+
+
+def test_divisione_con_filtro(monkeypatch):
+    # Il filtro vale per TUTTE le parti: con il titolo I, "attrezzature" non trova allVI_p1 (allegato) e
+    # art73_c4 (titolo III); resta solo art37_c1 dalla parte "formazione".
+    _divisione_finta(monkeypatch, ["formazione", "attrezzature"])
+    r = cerca_normativa(DOMANDA_DOPPIA, titolo="I")
+    assert [(x["id"], x["punteggio"]) for x in r["risultati"]] == [("art37_c1", 1.0)]
+
+
+def test_divisione_non_usata_con_la_riscrittura(monkeypatch):
+    # Riscrittura accesa: la divisione non si usa (esperimenti separati, misurati uno per volta).
+    domande = _divisione_finta(monkeypatch, ["formazione", "rumore"])
+    _riscrittura_finta(monkeypatch, [])
+    cerca_normativa("formazione")
+    assert domande == []
+
+
+def test_divisione_non_usata_con_il_reranker(monkeypatch):
+    domande = _divisione_finta(monkeypatch, ["formazione", "rumore"])
+    _reranker_finto(monkeypatch, VOTI)
+    cerca_normativa("formazione")
+    assert domande == []
